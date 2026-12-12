@@ -1,0 +1,396 @@
+-- Tiny polished helper pets. Models are built from primitives with welded details (eyes with shine, ears, tails,
+-- wings, horns), then follow their owner with springy motion, blink, hop on strikes and send Chi sparks.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+
+local Pets = {}
+local C = Color3.fromRGB
+local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
+
+local folder = Instance.new("Folder")
+folder.Name = "PetsFx"
+folder.Parent = workspace
+
+local function part(props, parent)
+	local p = Instance.new("Part")
+	p.Anchored = false
+	p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow, p.Massless = false, false, false, false, true
+	p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+	p.Material = Enum.Material.SmoothPlastic
+	for k, v in props do
+		p[k] = v
+	end
+	p.Parent = parent
+	return p
+end
+
+-- ============================================================ models
+-- Returns model, anim table { ears = {weld...}, tail = {weld...}, eyes = {part...}, wings = {...}, root = part }
+function Pets.build(def, scale: number?)
+	local s = (scale or 1)
+	local m = Instance.new("Model")
+	m.Name = def.id
+	local c1, c2 = def.c1, def.c2
+	local shape = def.shape
+	local anim = { ears = {}, tails = {}, eyes = {}, wings = {}, bobAmp = 0.35 }
+
+	local rootSize = shape == "wisp" and 1.3 or 1.5
+	local root = part({ Name = "Root", Shape = Enum.PartType.Ball, Size = Vector3.one * rootSize * s, Color = c1, Anchored = true }, m)
+	m.PrimaryPart = root
+	anim.root = root
+	local function attach(p, off, rot)
+		local w = Instance.new("Weld")
+		w.Part0, w.Part1 = root, p
+		w.C0 = CFrame.new(off * s) * (rot or CFrame.identity)
+		w.Parent = root
+		return w
+	end
+	local function ball(size, off, color, mat)
+		local p = part({ Shape = Enum.PartType.Ball, Size = Vector3.one * size * s, Color = color, Material = mat or Enum.Material.SmoothPlastic }, m)
+		return p, attach(p, off)
+	end
+	local function block(size, off, color, rot, mat)
+		local p = part({ Size = size * s, Color = color, Material = mat or Enum.Material.SmoothPlastic }, m)
+		return p, attach(p, off, rot)
+	end
+
+	-- head
+	local headSize = shape == "wisp" and 0 or 1.2
+	local headY = 0.95
+	if headSize > 0 then
+		local head = ball(headSize, Vector3.new(0, headY, -0.12), c1)
+		head.Name = "Head"
+	end
+	local face = Vector3.new(0, headY, -0.12)
+	-- belly patch
+	if shape ~= "wisp" then
+		ball(1.0, Vector3.new(0, -0.1, -0.35), c2).Transparency = 0.05
+	end
+	-- eyes (black bead + shine)
+	if shape ~= "wisp" then
+		for _, x in { -0.28, 0.28 } do
+			local e = ball(0.28, face + Vector3.new(x, 0.05, -0.5), C(20, 14, 28))
+			ball(0.1, face + Vector3.new(x + 0.05, 0.14, -0.62), C(255, 255, 255), Enum.Material.Neon)
+			table.insert(anim.eyes, e)
+		end
+		ball(0.14, face + Vector3.new(0, -0.14, -0.58), shape == "panda" and C(30, 30, 40) or C(255, 140, 150))
+	else
+		for _, x in { -0.2, 0.2 } do
+			local e = ball(0.26, Vector3.new(x, 0.1, -0.58), C(20, 14, 28))
+			ball(0.09, Vector3.new(x + 0.04, 0.17, -0.7), C(255, 255, 255), Enum.Material.Neon)
+			table.insert(anim.eyes, e)
+		end
+	end
+
+	local function ear(x, h, w, tilt, color)
+		local p, wd = block(Vector3.new(w, h, 0.22), face + Vector3.new(x, 0.55 + h * 0.3, 0), color, CFrame.Angles(0, 0, tilt))
+		table.insert(anim.ears, { weld = wd, base = wd.C0, side = x > 0 and 1 or -1 })
+		return p
+	end
+	local function tail(size, off, color, shapeType)
+		local p = ball(size, off, color)
+		local wd = p:FindFirstChildOfClass("Weld") or root:FindFirstChildWhichIsA("Weld")
+		return p
+	end
+
+	if shape == "bunny" then
+		for _, x in { -0.3, 0.3 } do
+			ear(x, 1.5, 0.38, x * -0.35, c1)
+			block(Vector3.new(0.2, 1.0, 0.1), face + Vector3.new(x, 1.0, -0.08), c2, CFrame.Angles(0, 0, x * -0.35))
+		end
+		ball(0.5, Vector3.new(0, -0.1, 0.72), C(255, 255, 255))
+	elseif shape == "fox" or shape == "fox9" then
+		for _, x in { -0.4, 0.4 } do
+			ear(x, 0.7, 0.4, x * -0.5, c1)
+			ear(x, 0.38, 0.22, x * -0.5, c2).Transparency = 0
+		end
+		local count = shape == "fox9" and 9 or 1
+		for i = 1, count do
+			local ang = count == 1 and 0 or (i - 5) / 8 * 2.2
+			local p, wd = ball(0.95, Vector3.new(math.sin(ang) * 0.9, 0.1 + math.abs(ang) * 0.1, 0.8 + math.cos(ang) * 0.1), i % 2 == 0 and c2 or c1)
+			p.Size = Vector3.new(0.5, 0.5, 1.35) * s
+			wd.C0 = CFrame.new(Vector3.new(math.sin(ang) * 0.75, 0.15 + math.abs(ang) * 0.15, 0.85) * s) * CFrame.Angles(-0.4, ang * 0.9, 0)
+			table.insert(anim.tails, { weld = wd, base = wd.C0, phase = i })
+		end
+		if shape == "fox9" then
+			anim.glow = true
+		end
+	elseif shape == "tanuki" then
+		for _, x in { -0.45, 0.45 } do
+			ball(0.45, face + Vector3.new(x, 0.62, 0.05), c2)
+		end
+		ball(0.7, face + Vector3.new(0, -0.05, -0.38), c2).Transparency = 0.35
+		local p, wd = ball(0.7, Vector3.new(0, 0.1, 0.8), c1)
+		p.Size = Vector3.new(0.5, 0.5, 1.2) * s
+		table.insert(anim.tails, { weld = wd, base = wd.C0, phase = 0 })
+	elseif shape == "owl" then
+		for _, x in { -0.42, 0.42 } do
+			block(Vector3.new(0.3, 0.5, 0.3), face + Vector3.new(x, 0.7, 0), c2, CFrame.Angles(0, 0, x * -1.2))
+			ball(0.6, face + Vector3.new(x * 0.65, 0.1, -0.35), C(255, 245, 210))
+		end
+		for _, x in { -1, 1 } do
+			local p, wd = block(Vector3.new(0.18, 0.9, 0.9), Vector3.new(x * 0.82, 0, 0.1), c2, CFrame.Angles(0, 0, x * 0.35))
+			table.insert(anim.wings, { weld = wd, base = wd.C0, side = x })
+		end
+		anim.bobAmp = 0.5
+	elseif shape == "panda" then
+		for _, x in { -0.5, 0.5 } do
+			ball(0.5, face + Vector3.new(x, 0.55, 0.08), c2)
+			ball(0.32, face + Vector3.new(x * 0.62, 0.06, -0.52), c2).Transparency = 0.0
+		end
+		for _, x in { -0.5, 0.5 } do
+			ball(0.5, Vector3.new(x, -0.45, -0.1), c2)
+		end
+		ball(0.34, Vector3.new(0, -0.05, 0.78), C(255, 255, 255))
+		block(Vector3.new(0.12, 1.3, 0.12), Vector3.new(0.9, 0.1, -0.5), C(110, 170, 70), CFrame.Angles(0, 0, 0.3))
+	elseif shape == "wisp" then
+		for i = 1, 3 do
+			local p, wd = ball(0.9 - i * 0.18, Vector3.new(0, -0.55 - i * 0.28, 0.1 + i * 0.12), c1)
+			p.Transparency = 0.15 * i
+			p.Material = Enum.Material.Neon
+			table.insert(anim.tails, { weld = wd, base = wd.C0, phase = i })
+		end
+		root.Material = Enum.Material.Neon
+		root.Transparency = 0.12
+		anim.bobAmp = 0.55
+	elseif shape == "dragon" or shape == "kirin" then
+		for _, x in { -1, 1 } do
+			block(Vector3.new(0.18, 0.7, 0.18), face + Vector3.new(x * 0.4, 0.75, 0.05), c2, CFrame.Angles(0.4, 0, x * -0.25))
+		end
+		if shape == "dragon" then
+			for _, x in { -1, 1 } do
+				local p, wd = block(Vector3.new(0.12, 0.9, 1.2), Vector3.new(x * 0.82, 0.25, 0.1), c2, CFrame.Angles(0, 0, x * 0.5))
+				p.Material = Enum.Material.Neon
+				p.Transparency = 0.3
+				table.insert(anim.wings, { weld = wd, base = wd.C0, side = x })
+			end
+			for i = 1, 4 do
+				local p, wd = ball(0.65 - i * 0.1, Vector3.new(0, 0.05 - i * 0.05, 0.55 + i * 0.5), i % 2 == 0 and c2 or c1)
+				table.insert(anim.tails, { weld = wd, base = wd.C0, phase = i })
+			end
+		else
+			ball(0.28, face + Vector3.new(0, 0.05, -0.58), c2).Material = Enum.Material.Neon
+			for i = 1, 3 do
+				local p, wd = ball(0.55 - i * 0.08, Vector3.new(0, 0.2 + i * 0.12, 0.6 + i * 0.35), c2)
+				p.Material = Enum.Material.Neon
+				table.insert(anim.tails, { weld = wd, base = wd.C0, phase = i })
+			end
+			for _, z in { -0.5, 0.5 } do
+				ball(0.42, Vector3.new(-0.55, -0.55, z * 0.9), c2)
+				ball(0.42, Vector3.new(0.55, -0.55, z * 0.9), c2)
+			end
+		end
+		anim.glow = true
+	elseif shape == "bird" then
+		for _, x in { -1, 1 } do
+			local p, wd = block(Vector3.new(0.14, 1.6, 1.0), Vector3.new(x * 0.9, 0.2, 0.15), c2, CFrame.Angles(0, 0, x * 0.7))
+			p.Material = Enum.Material.Neon
+			table.insert(anim.wings, { weld = wd, base = wd.C0, side = x })
+		end
+		block(Vector3.new(0.2, 0.2, 0.5), face + Vector3.new(0, -0.1, -0.7), C(255, 200, 60), nil)
+		for i = 1, 4 do
+			local p, wd = block(Vector3.new(0.14, 0.14, 1.2 + i * 0.3), Vector3.new((i - 2.5) * 0.28, 0.1, 1.0 + i * 0.15), i % 2 == 0 and c2 or c1, CFrame.Angles(0, (i - 2.5) * 0.12, 0), Enum.Material.Neon)
+			table.insert(anim.tails, { weld = wd, base = wd.C0, phase = i })
+		end
+		anim.glow = true
+		anim.bobAmp = 0.6
+	end
+	return m, anim
+end
+
+-- ============================================================ following
+local owners: { [Player]: any } = {} -- player -> { list of {def, model, anim, pos, vel}, key }
+
+local SLOTS = {
+	Vector3.new(-3.2, 0, 3.2), Vector3.new(3.2, 0, 3.2), Vector3.new(0, 0, 5.8),
+	Vector3.new(-5.4, 0, 5.8), Vector3.new(5.4, 0, 5.8), Vector3.new(0, 0, 9),
+}
+
+local function rarityFx(model, def)
+	local col = Config.rarity[def.rarity].color
+	local root = model.PrimaryPart
+	local e = Instance.new("ParticleEmitter")
+	e.Texture = SPARK
+	e.Color = ColorSequence.new(col, C(255, 255, 255))
+	e.LightEmission = 1
+	e.Rate = 2 + def.rarity * 2
+	e.Lifetime = NumberRange.new(0.6, 1.2)
+	e.Speed = NumberRange.new(0.5, 1.5)
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 0) })
+	e.Transparency = NumberSequence.new(0.1, 1)
+	e.SpreadAngle = Vector2.new(180, 180)
+	e.Parent = root
+	if def.rarity >= 4 then
+		local l = Instance.new("PointLight")
+		l.Color = col
+		l.Range = 7 + def.rarity
+		l.Brightness = 0.8
+		l.Shadows = false
+		l.Parent = root
+	end
+end
+
+local function rebuild(player: Player)
+	local o = owners[player]
+	if o then
+		for _, p in o.list do
+			p.model:Destroy()
+		end
+	end
+	o = { list = {}, key = player:GetAttribute("pets") or "" }
+	owners[player] = o
+	local i = 0
+	for id in string.gmatch(o.key, "[^,]+") do
+		local def = Config.petById[id]
+		if def then
+			i += 1
+			local model, anim = Pets.build(def)
+			rarityFx(model, def)
+			model.Parent = folder
+			local char = player.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			local start = hrp and (hrp.Position + Vector3.new(0, 1, 0)) or Vector3.zero
+			table.insert(o.list, { def = def, model = model, anim = anim, pos = start, vel = Vector3.zero, slot = i, hop = 0, snap = true, blink = os.clock() + math.random() * 3 })
+		end
+	end
+end
+
+function Pets.hop(player: Player)
+	local o = owners[player]
+	if o then
+		for _, p in o.list do
+			p.hop = 1
+		end
+	end
+end
+
+-- little flying chi orbs from each pet to its owner
+function Pets.chiSpark(player: Player, color: Color3)
+	local o = owners[player]
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not o or not hrp then
+		return
+	end
+	for _, p in o.list do
+		local orb = part({ Anchored = true, Shape = Enum.PartType.Ball, Size = Vector3.one * 0.5, Color = color, Material = Enum.Material.Neon }, folder)
+		local a, b = p.model.PrimaryPart.Position, hrp.Position
+		orb.Position = a
+		local t0 = os.clock()
+		local conn
+		conn = RunService.Heartbeat:Connect(function()
+			local u = (os.clock() - t0) / 0.38
+			if u >= 1 or not hrp.Parent then
+				conn:Disconnect()
+				orb:Destroy()
+				return
+			end
+			local target = hrp.Position + Vector3.new(0, 0.5, 0)
+			local mid = a:Lerp(target, u) + Vector3.new(0, math.sin(u * math.pi) * 2.2, 0)
+			orb.Position = mid
+			orb.Size = Vector3.one * (0.5 * (1 - u * 0.6))
+		end)
+	end
+end
+
+local clock = 0
+RunService.RenderStepped:Connect(function(dt)
+	clock += dt
+	local cam = workspace.CurrentCamera
+	for player, o in owners do
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if not hrp or not player.Parent then
+			if not player.Parent then
+				for _, p in o.list do
+					p.model:Destroy()
+				end
+				owners[player] = nil
+			end
+			continue
+		end
+		local near = cam and (cam.CFrame.Position - hrp.Position).Magnitude < 140
+		local cf = hrp.CFrame
+		local vel = hrp.AssemblyLinearVelocity
+		for _, p in o.list do
+			local slotOff = SLOTS[p.slot] or SLOTS[1]
+			-- trail behind the owner (moving) or settle at the slot (still)
+			local target = cf.Position + cf:VectorToWorldSpace(Vector3.new(slotOff.X, -1.2, slotOff.Z))
+			local bob = math.sin(clock * 3 + p.slot * 1.7) * p.anim.bobAmp
+			p.hop = math.max(0, p.hop - dt * 3)
+			local hopY = math.sin((1 - p.hop) * math.pi) * (p.hop > 0 and 1.6 or 0)
+			target += Vector3.new(0, 1.8 + bob + hopY, 0)
+			if p.snap then
+				p.pos, p.vel, p.snap = target, Vector3.zero, nil
+			end
+			-- critically-damped-ish spring
+			local to = target - p.pos
+			p.vel += to * (60 * dt)
+			p.vel *= math.exp(-9 * dt)
+			p.pos += p.vel * dt
+			local lookAt = cf.Position + cf.LookVector * 20
+			local root = p.model.PrimaryPart
+			if near then
+				root.CFrame = CFrame.lookAt(p.pos, Vector3.new(lookAt.X, p.pos.Y, lookAt.Z)) * CFrame.Angles(math.clamp(-vel.Y * 0.004, -0.3, 0.3) + hopY * -0.12, 0, math.sin(clock * 2 + p.slot) * 0.06)
+				local a = p.anim
+				for _, e in a.ears do
+					e.weld.C0 = e.base * CFrame.Angles(math.sin(clock * 4 + p.slot) * 0.08 * e.side, 0, math.sin(clock * 3 + p.slot) * 0.1)
+				end
+				for _, t in a.tails do
+					t.weld.C0 = t.base * CFrame.Angles(0, math.sin(clock * 5 + t.phase * 0.8) * 0.28, 0)
+				end
+				for _, w in a.wings do
+					w.weld.C0 = w.base * CFrame.Angles(0, 0, w.side * math.sin(clock * 9 + p.slot) * 0.35)
+				end
+				if os.clock() > p.blink then
+					p.blink = os.clock() + 2 + math.random() * 3
+					for _, e in a.eyes do
+						e.Size = Vector3.new(e.Size.X, e.Size.Y * 0.15, e.Size.Z)
+						task.delay(0.1, function()
+							if e.Parent then
+								e.Size = Vector3.one * e.Size.X
+							end
+						end)
+					end
+				end
+			end
+		end
+	end
+end)
+
+local function hook(player: Player)
+	local function sync()
+		local key = player:GetAttribute("pets") or ""
+		local o = owners[player]
+		if not o or o.key ~= key then
+			rebuild(player)
+		end
+	end
+	player:GetAttributeChangedSignal("pets"):Connect(sync)
+	player.CharacterAdded:Connect(function()
+		task.wait(0.5)
+		rebuild(player)
+	end)
+	sync()
+end
+
+function Pets.start()
+	for _, p in Players:GetPlayers() do
+		hook(p)
+	end
+	Players.PlayerAdded:Connect(hook)
+	Players.PlayerRemoving:Connect(function(p)
+		local o = owners[p]
+		if o then
+			for _, x in o.list do
+				x.model:Destroy()
+			end
+			owners[p] = nil
+		end
+	end)
+end
+
+return Pets

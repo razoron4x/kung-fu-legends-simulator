@@ -1,0 +1,352 @@
+-- Combat visuals: slash arcs (curved beams), shockwaves, element impact bursts, floating gain numbers,
+-- dummy reactions, rank-up / rebirth / boss cinematics and camera shake. All client-side, all cleaned up by Debris.
+local Debris = game:GetService("Debris")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
+local Anims = require(script.Parent.Anims)
+local Gear = require(script.Parent.Gear)
+local Pets = require(script.Parent.Pets)
+local Poser = require(script.Parent.Poser)
+
+local Vfx = {}
+local C = Color3.fromRGB
+local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
+local rng = Random.new()
+local localPlayer = Players.LocalPlayer
+Vfx.soundOn = not RunService:IsStudio() -- Studio test runs are silent unless a clip session turns sound on
+
+local fx = Instance.new("Folder")
+fx.Name = "CombatFx"
+fx.Parent = workspace
+
+local function tween(inst, secs, props, style, dir)
+	local t = TweenService:Create(inst, TweenInfo.new(secs, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out), props)
+	t:Play()
+	return t
+end
+Vfx.tween = tween
+
+local function anchor(cf)
+	local p = Instance.new("Part")
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+	p.Transparency = 1
+	p.Size = Vector3.one
+	p.CFrame = cf
+	p.Parent = fx
+	return p
+end
+
+function Vfx.sound(id: string, vol: number?, pitch: number?, parent: Instance?)
+	if not Vfx.soundOn then
+		return
+	end
+	local s = Instance.new("Sound")
+	s.SoundId = id
+	s.Volume = vol or 0.5
+	s.PlaybackSpeed = pitch or 1
+	s.RollOffMaxDistance = 90
+	s.Parent = parent or workspace
+	s:Play()
+	Debris:AddItem(s, 3)
+end
+
+-- ===== camera shake (local player only), a decaying offset applied each render step
+local shakeAmt, shakeT = 0, 0
+function Vfx.shake(amount: number, secs: number?)
+	shakeAmt = math.max(shakeAmt, amount)
+	shakeT = math.max(shakeT, secs or 0.25)
+end
+RunService:BindToRenderStep("CamShake", Enum.RenderPriority.Camera.Value + 1, function(dt)
+	if shakeAmt > 0.001 then
+		local cam = workspace.CurrentCamera
+		local a = shakeAmt
+		cam.CFrame = cam.CFrame * CFrame.Angles(rng:NextNumber(-a, a) * 0.02, rng:NextNumber(-a, a) * 0.02, rng:NextNumber(-a, a) * 0.01)
+		shakeAmt = math.max(0, shakeAmt - dt * (shakeAmt / math.max(0.05, shakeT)) * 3)
+	end
+end)
+
+-- ===== primitives
+function Vfx.ring(cf: CFrame, color: Color3, from: number, to: number, secs: number, thick: number?)
+	local p = Instance.new("Part")
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+	p.Shape = Enum.PartType.Cylinder
+	p.Material = Enum.Material.Neon
+	p.Color = color
+	p.Transparency = 0.15
+	p.Size = Vector3.new(thick or 0.25, from, from)
+	p.CFrame = cf * CFrame.Angles(0, 0, math.pi / 2)
+	p.Parent = fx
+	tween(p, secs, { Size = Vector3.new(thick or 0.25, to, to), Transparency = 1 }, Enum.EasingStyle.Quint)
+	Debris:AddItem(p, secs + 0.1)
+end
+
+function Vfx.burst(pos: Vector3, c1: Color3, c2: Color3, count: number, speed: number?, size: number?)
+	local a = anchor(CFrame.new(pos))
+	local e = Instance.new("ParticleEmitter")
+	e.Texture = SPARK
+	e.LightEmission = 1
+	e.Color = ColorSequence.new(c2, c1)
+	e.Lifetime = NumberRange.new(0.35, 0.8)
+	e.Speed = NumberRange.new((speed or 22) * 0.5, speed or 22)
+	e.SpreadAngle = Vector2.new(180, 180)
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size or 1.2), NumberSequenceKeypoint.new(1, 0) })
+	e.Transparency = NumberSequence.new(0, 1)
+	e.Drag = 4
+	e.Rate = 0
+	e.Parent = a
+	e:Emit(count)
+	Debris:AddItem(a, 1.2)
+end
+
+-- curved slash ribbon between two points in front of the character
+function Vfx.arc(cf: CFrame, a: Vector3, b: Vector3, bend: number, c1: Color3, c2: Color3, width: number, secs: number)
+	local p = anchor(cf)
+	local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
+	a0.Position, a1.Position = a, b
+	a0.Parent, a1.Parent = p, p
+	local beam = Instance.new("Beam")
+	beam.Attachment0, beam.Attachment1 = a0, a1
+	beam.FaceCamera = true
+	beam.LightEmission = 1
+	beam.Segments = 24
+	beam.CurveSize0, beam.CurveSize1 = bend, -bend
+	beam.Width0, beam.Width1 = width, width
+	beam.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, c1), ColorSequenceKeypoint.new(0.5, c2), ColorSequenceKeypoint.new(1, c1) })
+	beam.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.15, 0.1), NumberSequenceKeypoint.new(0.85, 0.1), NumberSequenceKeypoint.new(1, 1) })
+	beam.Parent = p
+	tween(beam, secs, { Width0 = 0, Width1 = 0 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	Debris:AddItem(p, secs + 0.1)
+end
+
+function Vfx.floatText(adorn: Instance, text: string, color: Color3, size: number?)
+	local bb = Instance.new("BillboardGui")
+	bb.Size = UDim2.fromOffset(200, 50)
+	bb.StudsOffset = Vector3.new(rng:NextNumber(-1.5, 1.5), 4, 0)
+	bb.AlwaysOnTop = true
+	bb.Adornee = adorn
+	bb.Parent = adorn
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.Size = UDim2.fromScale(1, 1)
+	t.Font = Enum.Font.GothamBlack
+	t.TextSize = size or 26
+	t.Text = text
+	t.TextColor3 = color
+	t.Parent = bb
+	local s = Instance.new("UIStroke")
+	s.Thickness = 2
+	s.Color = C(20, 10, 30)
+	s.Parent = t
+	tween(bb, 0.9, { StudsOffset = bb.StudsOffset + Vector3.new(0, 4.5, 0) }, Enum.EasingStyle.Quad)
+	task.delay(0.45, function()
+		if t.Parent then
+			tween(t, 0.45, { TextTransparency = 1 })
+			tween(s, 0.45, { Transparency = 1 })
+		end
+	end)
+	Debris:AddItem(bb, 1.1)
+end
+
+-- ===== animation driver: keeps a Poser rig alive while strikes keep coming, then hands the body back
+local rigTimers: { [Model]: number } = {}
+local function play(char: Model, clip, speed: number?)
+	local rig = Poser.rig(char)
+	rig:play(clip, { fade = 0.04, speed = speed or 1 })
+	local until_ = os.clock() + clip.len / (speed or 1) + 0.25
+	rigTimers[char] = until_
+	task.delay(clip.len / (speed or 1) + 0.28, function()
+		if rigTimers[char] == until_ then
+			rigTimers[char] = nil
+			if char.Parent then
+				Poser.rig(char):destroy(0.25)
+			end
+		end
+	end)
+end
+Vfx.play = play
+
+local function dummyShake(pos: Vector3)
+	local best, bd = nil, 22
+	for _, d in workspace.World:GetDescendants() do
+		if d.Name == "Dummy" and d:IsA("Model") then
+			local home = d:GetAttribute("Home")
+			if home and (home - pos).Magnitude < bd then
+				best, bd = d, (home - pos).Magnitude
+			end
+		end
+	end
+	if best then
+		local target = best:FindFirstChild("Target")
+		if target and not target:GetAttribute("Busy") then
+			target:SetAttribute("Busy", true)
+			local cf = target.CFrame
+			tween(target, 0.07, { CFrame = cf * CFrame.Angles(0.35, rng:NextNumber(-0.5, 0.5), 0) }, Enum.EasingStyle.Quad)
+			task.delay(0.07, function()
+				tween(target, 0.4, { CFrame = cf }, Enum.EasingStyle.Elastic)
+				task.delay(0.4, function()
+					target:SetAttribute("Busy", false)
+				end)
+			end)
+		end
+	end
+end
+
+-- ===== the main strike effect (all clients draw it for any player in range)
+local BLADE_ARCS = {
+	slashR = { Vector3.new(2.6, 4.2, -4), Vector3.new(-3.2, -1.2, -4.5), 2.4 },
+	slashL = { Vector3.new(-3.4, 1.0, -4), Vector3.new(3.6, 1.6, -4.5), -2.2 },
+	overhead = { Vector3.new(0, 6.2, -3), Vector3.new(0, -1.2, -6), 1.2 },
+}
+
+function Vfx.strike(player: Player, kind: string, anim: string, moveName: string, combo: number, flow: boolean)
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not char or not hrp then
+		return
+	end
+	local clip = Anims[anim]
+	if clip then
+		play(char, clip, 1 + math.min(combo, 40) * 0.006)
+	end
+	local isLocal = player == localPlayer
+	local swordId, styleId = player:GetAttribute("sword"), player:GetAttribute("style")
+	local sw = swordId and Util.byId(Config.swords, swordId)
+	local st = styleId and Util.byId(Config.styles, styleId)
+	local def = kind == "blade" and sw or st
+	local el = Config.elements[(def and def.element) or "spirit"]
+	local cf = hrp.CFrame
+	local front = cf * CFrame.new(0, 0, -5.5)
+	local heavy = combo > 0 and combo % 10 == 0
+
+	if kind == "blade" then
+		Gear.swingTrail(char, true)
+		task.delay(0.35, function()
+			Gear.swingTrail(char, false)
+		end)
+		local a = BLADE_ARCS[anim]
+		if a then
+			task.delay(0.1, function()
+				if hrp.Parent then
+					Vfx.arc(hrp.CFrame, a[1], a[2], a[3], el.c1, el.c2, 3.2 + (sw and sw.tier or 1) * 0.5, 0.28)
+				end
+			end)
+		end
+		Vfx.sound("rbxasset://sounds/swordslash.wav", 0.35, 0.9 + rng:NextNumber() * 0.3, hrp)
+	else
+		-- fist/kick: element shockwave at the point of impact
+		local at = cf * CFrame.new(0, anim == "kick" and 0.5 or 0.8, -4.2)
+		task.delay(0.1, function()
+			Vfx.ring(CFrame.new(at.Position) * CFrame.Angles(math.pi / 2, 0, 0) * (cf - cf.Position), el.c1, 1, 8 + (st and st.tier or 1) * 1.5, 0.35, 0.15)
+			Vfx.arc(hrp.CFrame, Vector3.new(-2.5, 0.5, -3.5), Vector3.new(2.5, 0.8, -4.5), 1.6, el.c1, el.c2, 2.0 + (st and st.tier or 1) * 0.3, 0.2)
+		end)
+		Vfx.sound("rbxasset://sounds/swordlunge.wav", 0.28, 1.15 + rng:NextNumber() * 0.3, hrp)
+		if anim == "slam" then
+			task.delay(0.28, function()
+				Vfx.ring(CFrame.new(hrp.Position - Vector3.new(0, 2.9, 0)), el.c1, 2, 24, 0.6, 0.3)
+				Vfx.ring(CFrame.new(hrp.Position - Vector3.new(0, 2.8, 0)), el.c2, 1, 16, 0.45, 0.3)
+				if isLocal then
+					Vfx.shake(0.9, 0.3)
+				end
+			end)
+		end
+		if anim == "spinkick" then
+			task.delay(0.2, function()
+				for i = 1, 3 do
+					task.delay(i * 0.05, function()
+						if hrp.Parent then
+							Vfx.ring(CFrame.new(hrp.Position - Vector3.new(0, 1.2, 0)), el.c1, 3, 14, 0.3, 0.12)
+						end
+					end)
+				end
+			end)
+		end
+	end
+	task.delay(0.16, function()
+		Vfx.burst(front.Position + Vector3.new(0, 1.5, 0), el.c1, el.c2, heavy and 36 or 12, heavy and 34 or 22, heavy and 1.8 or 1.1)
+		dummyShake(front.Position)
+	end)
+	if heavy then
+		task.delay(0.16, function()
+			Vfx.ring(CFrame.new(hrp.Position - Vector3.new(0, 2.8, 0)), el.c2, 2, 30, 0.55, 0.3)
+			if isLocal then
+				Vfx.shake(1.2, 0.35)
+			end
+			Vfx.sound("rbxasset://sounds/unsheath.wav", 0.4, 0.7, hrp)
+		end)
+	end
+	if isLocal then
+		Vfx.shake(heavy and 0.8 or 0.18, 0.12)
+	end
+	Pets.hop(player)
+end
+
+-- gain popup + pet chi sparks for the local player
+function Vfx.gain(kind: string, amount: number, mult: number?)
+	local char = localPlayer.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not hrp then
+		return
+	end
+	local col = kind == "blade" and C(255, 214, 80) or C(120, 240, 255)
+	Vfx.floatText(hrp, "+" .. Util.fmt(amount), col, mult and mult > 1 and 30 or 24)
+	if kind ~= "blade" then
+		Pets.chiSpark(localPlayer, col)
+	end
+end
+
+-- ===== big moments
+function Vfx.rankUp(player: Player, rankName: string, rankIndex: number)
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not hrp then
+		return
+	end
+	local el = Config.elements[Config.islands[math.clamp(math.floor((rankIndex + 1) / 2), 1, 7)].element]
+	play(char, Anims.triumph)
+	for i = 1, 4 do
+		task.delay(i * 0.12, function()
+			if hrp.Parent then
+				Vfx.ring(CFrame.new(hrp.Position - Vector3.new(0, 2.8, 0)), i % 2 == 0 and el.c1 or el.c2, 3, 26 + i * 6, 0.9, 0.25)
+			end
+		end)
+	end
+	-- pillar of light
+	local pillar = Instance.new("Part")
+	pillar.Anchored, pillar.CanCollide, pillar.CanQuery, pillar.CastShadow = true, false, false, false
+	pillar.Shape = Enum.PartType.Cylinder
+	pillar.Material = Enum.Material.Neon
+	pillar.Color = el.c2
+	pillar.Transparency = 0.3
+	pillar.Size = Vector3.new(200, 4, 4)
+	pillar.CFrame = CFrame.new(hrp.Position + Vector3.new(0, 96, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+	pillar.Parent = fx
+	tween(pillar, 1.4, { Size = Vector3.new(200, 0.4, 0.4), Transparency = 1 }, Enum.EasingStyle.Quint)
+	Debris:AddItem(pillar, 1.5)
+	Vfx.burst(hrp.Position, el.c1, el.c2, 80, 40, 1.8)
+	Vfx.sound("rbxasset://sounds/unsheath.wav", 0.6, 0.6, hrp)
+	if player == localPlayer then
+		Vfx.shake(1.0, 0.5)
+	end
+end
+
+function Vfx.bossSlam(pos: Vector3, el)
+	for i = 1, 3 do
+		task.delay(i * 0.1, function()
+			Vfx.ring(CFrame.new(pos + Vector3.new(0, 0.6, 0)), i % 2 == 0 and el.c1 or el.c2, 4, 64, 0.8, 0.5)
+		end)
+	end
+	Vfx.shake(1.3, 0.4)
+end
+
+-- hatch / reveal sparkle
+function Vfx.revealBurst(pos: Vector3, color: Color3)
+	Vfx.burst(pos, color, C(255, 255, 255), 50, 30, 1.6)
+	Vfx.ring(CFrame.new(pos), color, 2, 20, 0.6, 0.2)
+end
+
+return Vfx
