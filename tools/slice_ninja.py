@@ -17,6 +17,10 @@ SHEETS = {
  "ui_buttons": ["ui_btn_shop","ui_btn_pets","ui_btn_codes","ui_btn_boards","ui_btn_wheel","ui_btn_settings","ui_btn_rebirth","ui_btn_trade","ui_btn_map"],
  "rarity_frames": ["frame_common","frame_uncommon","frame_rare","frame_epic","frame_legendary","button_green","button_red","button_blue","button_gold"],
  "ui_panels": ["panel_window","banner_title","button_close","tab_button","bar_progress","pill_currency","sign_shop","button_round","scroll_banner"],
+ "styles_2_themed": ["style_bamboo_staff","style_wood_fist","style_grass_dance","style_ice_palm","style_electro_fist","style_shadow_step","style_diamond_body","style_quantum_fist","style_supermaster"],
+ "pets_2_themed": ["pet_leaf_sprout","pet_bamboo_cub","pet_lava_pup","pet_frost_penguin","pet_storm_cat","pet_shadow_wolf","pet_diamond_turtle","pet_quantum_fox","pet_demon_imp"],
+ "mixed_3_demon_angel": ["sword_demon_king","sword_sorcerer_staffblade","sword_angelic","style_demon_king_sorcerer","style_angelic_wings","style_sorcerer_palm","pet_sorcerer_cat","pet_angel_dove","pet_demon_dragon"],
+ "eggs_auras_2": ["egg_tempest","egg_shadow","egg_diamond","egg_demon","egg_angelic","aura_shadow","aura_diamond","aura_quantum","aura_electro"],
 }
 TIGHT = ("frame_","button_","panel_","banner_","tab_","bar_","pill_","sign_","scroll_")
 def tight(cell, maxside=640):
