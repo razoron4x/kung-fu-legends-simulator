@@ -621,8 +621,8 @@ local function buildIsland(world, def)
 	end
 	disc(m, c + Vector3.new(0, -0.02, 0), 14, 0.4, def.accent, { Material = Enum.Material.Neon })
 	disc(m, c + Vector3.new(0, 0.01, 0), 10.5, 0.4, th.path:Lerp(C(255, 255, 255), 0.3))
-	local glowAnchor = P({ Size = Vector3.new(56, 1, 56), Position = c + Vector3.new(0, 1, 0), Transparency = 1 }, m)
-	emitter(glowAnchor, { Color = ColorSequence.new(el.c1, el.c2), Rate = 24, Lifetime = NumberRange.new(2, 3.5), Speed = NumberRange.new(2, 5), EmissionDirection = Enum.NormalId.Top, Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.2, 0.9), NumberSequenceKeypoint.new(1, 0) }), Shape = Enum.ParticleEmitterShape.Box })
+	local glowAnchor = P({ Size = Vector3.new(56, 1, 56), Position = c + Vector3.new(0, 1, 0), Transparency = 1, Name = "RingGlow" }, m)
+	emitter(glowAnchor, { Color = ColorSequence.new(el.c1, el.c2), Rate = 17, Lifetime = NumberRange.new(2, 3), Speed = NumberRange.new(2, 4), EmissionDirection = Enum.NormalId.Top, Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.2, 0.7), NumberSequenceKeypoint.new(1, 0) }), Shape = Enum.ParticleEmitterShape.Box })
 	sign(m, c + Vector3.new(0, 30, 0), def.name, "TRAINING RING  x" .. tostring(def.ring), def.accent:Lerp(C(255, 255, 255), 0.3), 300, 200)
 
 	-- paths out to the four diagonals
@@ -865,7 +865,7 @@ local function buildIsland(world, def)
 	-- ambient motes
 	local sky = P({ Size = Vector3.new(R * 1.6, 2, R * 1.6), Position = c + Vector3.new(0, 22, 0), Transparency = 1 }, m)
 	emitter(sky, {
-		Color = th.snow and ColorSequence.new(C(255, 255, 255)) or ColorSequence.new(el.c1, el.c2), Lifetime = NumberRange.new(6, 9), Rate = th.snow and 40 or 16, Speed = NumberRange.new(1, 3),
+		Color = th.snow and ColorSequence.new(C(255, 255, 255)) or ColorSequence.new(el.c1, el.c2), Lifetime = NumberRange.new(6, 9), Rate = th.snow and 40 or 12, Speed = NumberRange.new(1, 3),
 		SpreadAngle = Vector2.new(180, 180), Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.2, 0.6), NumberSequenceKeypoint.new(1, 0) }),
 		Acceleration = Vector3.new(0, th.snow and -2.5 or (th.lava and 3 or 0.4), 0), Shape = Enum.ParticleEmitterShape.Box, LightEmission = th.snow and 0.3 or 1,
 	})

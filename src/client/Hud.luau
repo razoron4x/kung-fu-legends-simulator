@@ -120,17 +120,17 @@ function Hud.build(app, ctx)
 	end
 
 	-- ===== top: rank banner
-	local rank = Ui.button(root, { Name = "Rank", Text = "", Color = "navy", Size = UDim2.fromOffset(380, 62), Position = UDim2.new(0.5, 0, 0, 12), AnchorPoint = Vector2.new(0.5, 0), Radius = 18, Click = function()
+	local rank = Ui.button(root, { Name = "Rank", Text = "", Color = "navy", Size = UDim2.fromOffset(270, 42), Position = UDim2.new(0.5, 0, 0, 6), AnchorPoint = Vector2.new(0.5, 0), Radius = 13, Click = function()
 		ctx.open("shop", "ranks")
 	end })
-	local rankName = Ui.text(rank.inst, { Position = UDim2.fromOffset(14, 2), Size = UDim2.new(1, -28, 0, 30), Text = "", TextSize = 22, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 2 })
-	local rankMult = Ui.text(rank.inst, { Position = UDim2.fromOffset(14, 2), Size = UDim2.new(1, -28, 0, 30), Text = "", TextSize = 20, TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = Ui.GOLD, ZIndex = 2 })
-	local rbar = new("Frame", { Position = UDim2.new(0, 14, 1, -27), Size = UDim2.new(1, -28, 0, 15), BackgroundColor3 = Ui.INK, ZIndex = 2 }, rank.inst)
+	local rankName = Ui.text(rank.inst, { Position = UDim2.fromOffset(12, 1), Size = UDim2.new(1, -24, 0, 22), Text = "", TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 2 })
+	local rankMult = Ui.text(rank.inst, { Position = UDim2.fromOffset(12, 1), Size = UDim2.new(1, -24, 0, 22), Text = "", TextSize = 14, TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = Ui.GOLD, ZIndex = 2 })
+	local rbar = new("Frame", { Position = UDim2.new(0, 12, 1, -19), Size = UDim2.new(1, -24, 0, 11), BackgroundColor3 = Ui.INK, ZIndex = 2 }, rank.inst)
 	Ui.corner(rbar, 8)
 	local rfill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Ui.GOLD, ZIndex = 2 }, rbar)
 	Ui.corner(rfill, 8)
-	local rtext = Ui.text(rbar, { Size = UDim2.fromScale(1, 1), Text = "", TextSize = 12, ZIndex = 3, Outline = 2 })
-	local rankBadge = new("ImageLabel", { Position = UDim2.new(0, -30, 0.5, 0), AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(84, 84), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, ZIndex = 4 }, rank.inst)
+	local rtext = Ui.text(rbar, { Size = UDim2.fromScale(1, 1), Text = "", TextSize = 10, ZIndex = 3, Outline = 2 })
+	local rankBadge = new("ImageLabel", { Position = UDim2.new(0, -22, 0.5, 0), AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(56, 56), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, ZIndex = 4 }, rank.inst)
 	local function drawRank()
 		local d = ctx.state
 		local r = player:GetAttribute("rank") or 1
@@ -154,8 +154,8 @@ function Hud.build(app, ctx)
 	player:GetAttributeChangedSignal("rank"):Connect(drawRank)
 
 	-- boost timers under the rank banner
-	local boosts = new("Frame", { Position = UDim2.new(0.5, 0, 0, 80), AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(600, 30), BackgroundTransparency = 1 }, root)
-	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 8) }, boosts)
+	local boosts = new("Frame", { Name = "Boosts", Position = UDim2.new(0.5, 0, 0, 53), AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(600, 30), BackgroundTransparency = 1 }, root)
+	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8) }, boosts)
 	local boostPills = {}
 	for _, b in { { "coins", "x2 COINS", "yellow" }, { "chi", "x2 CHI", "teal" }, { "autosell", "AUTO-SELL", "green" }, { "auto", "AUTO-TRAIN", "blue" } } do
 		local pill = new("Frame", { Size = UDim2.fromOffset(142, 28), Visible = false, BackgroundColor3 = Ui.WHITE }, boosts)
@@ -246,10 +246,10 @@ function Hud.build(app, ctx)
 	end
 
 	-- zone tag: tells you whether other players can hit you where you stand
-	local zone = new("Frame", { Position = UDim2.new(0.5, 0, 0, 96), AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(170, 26), BackgroundColor3 = C(70, 200, 110) }, root)
+	local zone = new("Frame", { Name = "Zone", LayoutOrder = -1, Size = UDim2.fromOffset(130, 22), BackgroundColor3 = C(70, 200, 110) }, boosts)
 	Ui.corner(zone, 13)
 	Ui.stroke(zone, 2.5, Ui.INK)
-	local zoneText = Ui.text(zone, { Size = UDim2.fromScale(1, 1), Text = "SAFE ZONE", TextSize = 14 })
+	local zoneText = Ui.text(zone, { Size = UDim2.fromScale(1, 1), Text = "SAFE ZONE", TextSize = 11 })
 	task.spawn(function()
 		local last
 		while true do
@@ -359,7 +359,7 @@ function Hud.build(app, ctx)
 	end
 
 	-- ===== toasts
-	local toasts = new("Frame", { Position = UDim2.new(0.5, 0, 0, 116), AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(640, 200), BackgroundTransparency = 1, ZIndex = 40 }, app)
+	local toasts = new("Frame", { Name = "Toasts", Position = UDim2.new(0.5, 0, 0, 86), AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(640, 200), BackgroundTransparency = 1, ZIndex = 40 }, app)
 	new("UIListLayout", { Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder }, toasts)
 	local toastN = 0
 	function hud.toast(text, kind)
@@ -450,7 +450,7 @@ function Hud.build(app, ctx)
 	end
 
 	-- ===== duel bar
-	local duel = new("Frame", { Position = UDim2.new(0.5, 0, 0, 116), AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(620, 60), BackgroundTransparency = 1, Visible = false, ZIndex = 10 }, root)
+	local duel = new("Frame", { Position = UDim2.new(0.5, 0, 0, 86), AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(620, 60), BackgroundTransparency = 1, Visible = false, ZIndex = 10 }, root)
 	local sides = {}
 	for i = 1, 2 do
 		local f = new("Frame", { Position = UDim2.fromOffset(i == 1 and 0 or 330, 24), Size = UDim2.fromOffset(290, 26), BackgroundColor3 = Ui.INK, ZIndex = 10 }, duel)
