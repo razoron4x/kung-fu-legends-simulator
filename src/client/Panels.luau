@@ -9,6 +9,7 @@ local Util = require(ReplicatedStorage.Shared.Util)
 local Ui = require(script.Parent.Ui)
 local Gear = require(script.Parent.Gear)
 local Pets = require(script.Parent.Pets)
+local Icons = require(ReplicatedStorage.Shared.Icons)
 
 local Panels = {}
 local C = Color3.fromRGB
@@ -82,6 +83,17 @@ function Art.icon(kind)
 		local ic = Ui.icon(parent, kind, 10)
 		ic.Size = UDim2.fromScale(0.8, 0.8)
 		ic.Position = UDim2.fromScale(0.1, 0.1)
+	end
+end
+-- the uploaded picture for an item when there is one, otherwise the drawn fallback
+function Art.image(group, id, fallback, scale)
+	local image = Icons.item(group, id)
+	if not image then
+		return fallback
+	end
+	return function(parent)
+		local s = scale or 0.94
+		new("ImageLabel", { Size = UDim2.fromScale(s, s), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Image = image, ScaleType = Enum.ScaleType.Fit }, parent)
 	end
 end
 function Art.text(text, color)
@@ -308,7 +320,7 @@ function Panels.build(app, ctx)
 				return e.id
 			end,
 			art = function(e)
-				return kind == "sword" and Art.sword(e) or Art.belt(e)
+				return kind == "sword" and Art.image("sword", e.id, Art.sword(e)) or Art.belt(e)
 			end,
 			default = function()
 				-- first thing you do not own yet
@@ -455,7 +467,7 @@ function Panels.build(app, ctx)
 		end,
 		art = function(e)
 			local el = Config.elements[e.element]
-			return Art.orb(el.c1, el.c2, "fist")
+			return Art.image("style", e.id, Art.orb(el.c1, el.c2, "fist"))
 		end,
 		default = function()
 			return S().style
@@ -476,7 +488,7 @@ function Panels.build(app, ctx)
 			local el = Config.elements[e.element]
 			D.title(e.name)
 			D.sub(Config.islands[e.island].name .. "   " .. el.name, el.c1)
-			D.art(Art.orb(el.c1, el.c2, "fist"), 96)
+			D.art(Art.image("style", e.id, Art.orb(el.c1, el.c2, "fist")), 96)
 			D.line("Chi per strike", "+" .. Util.fmt(e.chi * Util.G(d)))
 			D.line("Attacks", e.moves[1][1] .. ", " .. e.moves[2][1])
 			D.line("Finisher", e.moves[3][1])
@@ -515,7 +527,7 @@ function Panels.build(app, ctx)
 		end,
 		art = function(e)
 			local el = Config.elements[e.element]
-			return Art.orb(el.c1, el.c2, "aura")
+			return Art.image("aura", e.id, Art.orb(el.c1, el.c2, "aura"))
 		end,
 		default = function()
 			return S().aura or Config.auras[1].id
@@ -536,7 +548,7 @@ function Panels.build(app, ctx)
 			local el = Config.elements[e.element]
 			D.title(e.name)
 			D.sub(el.name .. " aura   tier " .. e.tier, el.c1)
-			D.art(Art.orb(el.c1, el.c2, "aura"), 120)
+			D.art(Art.image("aura", e.id, Art.orb(el.c1, el.c2, "aura")), 120)
 			D.line("Bonus", "+" .. e.bonus * 100 .. "% everything", C(150, 255, 150))
 			D.note("Match your blade, style and aura elements for Elemental Harmony: +20% each.")
 			if d.aura == e.id then
@@ -666,7 +678,7 @@ function Panels.build(app, ctx)
 			end
 			local open = found(egg.island)
 			table.insert(list, {
-				art = Art.egg(egg), height = 92, title = egg.name .. "   (" .. Config.islands[egg.island].name .. ")",
+				art = Art.image("egg", egg.id, Art.egg(egg)), height = 92, title = egg.name .. "   (" .. Config.islands[egg.island].name .. ")",
 				sub = "Odds: " .. table.concat(odds, ",  "), price = { egg.price, "chi" },
 				button = { open and "HATCH" or "LOCKED", open and (d.chi >= egg.price and "green" or "grey") or "grey", function()
 					if open then

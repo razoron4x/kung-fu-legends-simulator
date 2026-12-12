@@ -86,3 +86,9 @@ Cloud climbs: jump-tested in Studio by a scripted character that walks and jumps
 - The sword only goes back on the back after 0.6 s of fists alone, so mixed combos do not flick it.
 - Short rows with both a price and a button put the price beside the button (Old Master window).
 - Not tested yet: a real two-player trade, a player-versus-player duel, global leaderboards outside Studio, and offline gains across a real leave and rejoin (only through `/demo away`).
+
+## Added in the effects and icons pass
+- Starter auras: Lotus Glow (drifting petals, flower over the head), Meadow Gale (swirling leaves, 4 ribbons), Ember Veil (flame ring, rising sparks). Every aura sends a soft wave out from the feet.
+- Every 10th blade hit throws a slash wave ahead; every 10th Kung Fu hit raises a pillar of light and ground spikes (`Vfx.pillar`, `Vfx.spikes`).
+- Uploaded icon art is wired in through `Icons` (backed by `ArtIds`): currencies, six menu buttons, the rank badge, and sword, style, aura and egg pictures in the windows. Anything without an uploaded picture keeps its drawn icon. Pets keep their 3D previews.
+- Cloud climbs 1 to 4 were climbed with real key presses (hold W, tap Space): each reached the next island. Climb 4 took two tries after one fall at a moving cloud.

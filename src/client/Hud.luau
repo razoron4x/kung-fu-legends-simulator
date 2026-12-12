@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Util = require(ReplicatedStorage.Shared.Util)
 local Ui = require(script.Parent.Ui)
+local Icons = require(ReplicatedStorage.Shared.Icons)
 
 local Hud = {}
 local C = Color3.fromRGB
@@ -111,7 +112,8 @@ function Hud.build(app, ctx)
 		local b = Ui.button(menu, { Name = m[1], Text = "", Color = m[3], LayoutOrder = i, Radius = 18, Click = function()
 			ctx.open(m[1])
 		end })
-		Ui.icon(b.inst, m[4], 40, { Position = UDim2.new(0.5, 0, 0.4, 0), AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 2 })
+		local art = Icons.image("menu_" .. m[1]) and ("menu_" .. m[1])
+		Ui.icon(b.inst, art or m[4], art and 50 or 40, { Position = UDim2.new(0.5, 0, 0.4, 0), AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 2 })
 		Ui.text(b.inst, { Position = UDim2.new(0, 0, 1, -24), Size = UDim2.new(1, 0, 0, 18), Text = m[2], TextSize = 14, ZIndex = 3 })
 		hud.menu[m[1]] = b
 	end
@@ -127,9 +129,11 @@ function Hud.build(app, ctx)
 	local rfill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Ui.GOLD, ZIndex = 2 }, rbar)
 	Ui.corner(rfill, 8)
 	local rtext = Ui.text(rbar, { Size = UDim2.fromScale(1, 1), Text = "", TextSize = 12, ZIndex = 3, Outline = 2 })
+	local rankBadge = new("ImageLabel", { Position = UDim2.new(0, -30, 0.5, 0), AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(84, 84), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, ZIndex = 4 }, rank.inst)
 	local function drawRank()
 		local d = ctx.state
 		local r = player:GetAttribute("rank") or 1
+		rankBadge.Image = Icons.rank(r) or ""
 		local def = Config.ranks[math.clamp(r, 1, #Config.ranks)]
 		rankName.Text = ("RANK %d  %s"):format(r, def.name:upper())
 		local g = Util.G(d)

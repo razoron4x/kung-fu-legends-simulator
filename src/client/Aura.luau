@@ -22,9 +22,9 @@ fx.Parent = workspace
 
 -- what makes each aura its own. c1/c2 override the element colours.
 local SPEC = {
-	lotus = { c1 = C(255, 130, 190), c2 = C(255, 226, 240), petals = true },
-	gale = { c1 = C(90, 235, 170), c2 = C(225, 255, 240), ribbons = 3 },
-	ember = { orbit = { kind = "fireball", n = 3, radius = 2.9, speed = 2.2 } },
+	lotus = { c1 = C(255, 130, 190), c2 = C(255, 226, 240), petals = true, bloom = true, orbit = { kind = "petal", n = 6, radius = 2.8, speed = 1.1 } },
+	gale = { c1 = C(90, 235, 170), c2 = C(225, 255, 240), ribbons = 4, orbit = { kind = "leaf", n = 5, radius = 3.0, speed = 2.0 } },
+	ember = { embers = true, orbit = { kind = "fireball", n = 4, radius = 2.9, speed = 2.2 } },
 	tidal = { c1 = C(90, 190, 255), c2 = C(225, 248, 255), orbit = { kind = "shard", n = 6, radius = 3.1, speed = 1.2 } },
 	stone = { c1 = C(110, 225, 255), c2 = C(245, 255, 255), orbit = { kind = "gem", n = 5, radius = 3.2, speed = 1.0 }, halo = "gem" },
 	storm = { c1 = C(170, 110, 255), c2 = C(255, 250, 150), arcs = 5, halo = "crown", orbit = { kind = "bolt", n = 4, radius = 3.0, speed = 2.6 } },
@@ -163,7 +163,28 @@ local function buildGround(a)
 			Shape = Enum.ParticleEmitterShape.Box, ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume,
 		})
 	end
+	-- a soft wave that rolls out from the feet every couple of seconds
+	local wave = newPart({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.06, 1, 1), Color = c2, Transparency = 1 }, a.world, true)
+	if a.spec.embers then
+		-- a low wall of flame round the circle and sparks that climb past the body
+		for i = 1, 8 do
+			local at = Instance.new("Attachment")
+			at.CFrame = CFrame.Angles(0, i / 8 * TAU, 0) * CFrame.new(0, 0.2, R - 0.3)
+			at.Parent = rootB
+			emitter(at, { Texture = FIRE, Color = ColorSequence.new(c2, c1), Rate = 14, Lifetime = NumberRange.new(0.35, 0.6), Speed = NumberRange.new(2.5, 4.5), EmissionDirection = Enum.NormalId.Top, SpreadAngle = Vector2.new(8, 8), Size = seq(0, 1.1, 1, 0.1), Transparency = seq(0, 0.2, 1, 1), LockedToPart = false })
+		end
+		emitter(rootA, { Color = ColorSequence.new(C(255, 240, 170), c1), LightEmission = 1, Rate = 22, Lifetime = NumberRange.new(1.2, 2.2), Speed = NumberRange.new(4, 8), EmissionDirection = Enum.NormalId.Top, SpreadAngle = Vector2.new(12, 12), Acceleration = Vector3.new(0, 2, 0), Size = seq(0, 0.22, 1, 0), Shape = Enum.ParticleEmitterShape.Box, ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume })
+	end
 	table.insert(a.steps, function(clock, s)
+		local u = (clock % 2.2) / 1.0
+		if u < 1 then
+			local d = R * (0.5 + u * 2.3)
+			wave.Size = Vector3.new(0.06, d, d)
+			wave.Transparency = 0.82 + u * 0.18
+			wave.CFrame = CFrame.new(s.ground + Vector3.new(0, 0.06, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+		elseif wave.Transparency < 1 then
+			wave.Transparency = 1
+		end
 		local pulse = 1 + math.sin(clock * 2.4) * 0.02
 		rootA.CFrame = CFrame.new(s.ground) * CFrame.Angles(0, clock * 0.7 * pulse, 0)
 		rootB.CFrame = CFrame.new(s.ground + Vector3.new(0, 0.03, 0)) * CFrame.Angles(0, -clock * 1.1, 0)
@@ -200,6 +221,16 @@ local ORB = {
 		emitter(p, { Texture = FIRE, Color = ColorSequence.new(a.c2, a.c1), Rate = 16, Lifetime = NumberRange.new(0.25, 0.45), Speed = NumberRange.new(0.5, 1.5), Size = seq(0, 1, 1, 0) })
 		return p
 	end,
+	petal = function(a)
+		local p = newPart({ Size = Vector3.new(0.75, 0.07, 0.42), Color = a.c1, Transparency = 0.05 }, a.world, true)
+		attach(p, { Size = Vector3.new(0.4, 0.09, 0.2), Color = a.c2 }, CFrame.new(-0.12, 0, 0))
+		return p
+	end,
+	leaf = function(a)
+		local p = newPart({ Size = Vector3.new(0.85, 0.06, 0.36), Color = a.c1 }, a.world, true)
+		attach(p, { Size = Vector3.new(0.85, 0.08, 0.06), Color = a.c2 }, CFrame.identity)
+		return p
+	end,
 	shard = function(a)
 		return newPart({ Size = Vector3.new(0.3, 1.5, 0.3), Color = a.c1:Lerp(C(255, 255, 255), 0.35), Material = Enum.Material.Ice, Transparency = 0.05 }, a.world, true)
 	end,
@@ -220,7 +251,7 @@ local function buildOrbit(a, o)
 		trail(p, Vector3.new(0, 0.3, 0), a.c1, a.c2, 0.4)
 		list[i] = { part = p, phase = i / o.n * TAU, dir = 1, y = (i % 2 == 0) and 0.9 or -0.3 }
 	end
-	local spin = (o.kind == "shard" or o.kind == "gem") and 1.6 or 0
+	local spin = (o.kind == "shard" or o.kind == "gem") and 1.6 or (o.kind == "petal" or o.kind == "leaf") and 2.6 or 0
 	table.insert(a.steps, function(clock, s)
 		for _, it in list do
 			local ang = clock * o.speed + it.phase
@@ -374,6 +405,23 @@ local function buildArcs(a, n: number)
 	end)
 end
 
+-- a lotus flower that floats and turns above the head
+local function buildBloom(a, head: BasePart)
+	local root = newPart({ Size = Vector3.one * 0.3, Color = C(255, 226, 110), Shape = Enum.PartType.Ball }, a.body)
+	local joint = Instance.new("Weld")
+	joint.Part0, joint.Part1 = head, root
+	joint.Parent = root
+	for ring = 1, 2 do
+		local n = ring == 1 and 6 or 8
+		for i = 1, n do
+			attach(root, { Size = Vector3.new(0.3, 0.06, ring == 1 and 0.6 or 0.8), Color = ring == 1 and a.c2 or a.c1 }, CFrame.Angles(0, (i + ring * 0.5) / n * TAU, 0) * CFrame.Angles(ring == 1 and 0.75 or 0.3, 0, 0) * CFrame.new(0, 0, -(ring == 1 and 0.32 or 0.5)))
+		end
+	end
+	table.insert(a.steps, function(clock)
+		joint.C0 = CFrame.new(0, 1.45 + math.sin(clock * 1.8) * 0.1, 0) * CFrame.Angles(0, clock * 0.9, 0)
+	end)
+end
+
 -- three tilted rings, each with a bright mote racing round it
 local function buildAtom(a, n: number)
 	local rings = {}
@@ -490,6 +538,9 @@ function Aura.apply(char: Model, id: string?)
 	end
 	if spec.halo then
 		buildHalo(a, head, spec.halo)
+	end
+	if spec.bloom then
+		buildBloom(a, head)
 	end
 	if spec.arcs then
 		buildArcs(a, spec.arcs)

@@ -140,19 +140,20 @@ end
 
 -- A crescent slash: an arc of tapered neon segments (coloured outside, white-hot core) that sweeps forward
 -- and fades. The arc lies in cf's flat plane and is centred on cf's forward direction.
-function Vfx.crescent(cf: CFrame, radius: number, sweep: number, thick: number, c1: Color3, c2: Color3, secs: number)
+function Vfx.crescent(cf: CFrame, radius: number, sweep: number, thick: number, c1: Color3, c2: Color3, secs: number, travel: number?)
 	local N = 9
+	local go = travel or 2.2
 	local segLen = radius * sweep / N * 1.1
 	for i = 1, N do
 		local k = (i - 0.5) / N
 		local w = thick * (0.12 + 0.88 * math.sin(k * math.pi))
 		local at = cf * CFrame.Angles(0, (0.5 - k) * sweep, 0)
 		local outer = fxPart({ Size = Vector3.new(segLen, 0.14, w), Color = c1, Transparency = 0.1, CFrame = at * CFrame.new(0, 0, -(radius - w / 2)) })
-		tween(outer, secs, { CFrame = at * CFrame.new(0, 0, -(radius + 2.2 - w * 0.2)), Size = Vector3.new(segLen * 1.25, 0.1, w * 0.4), Transparency = 1 }, Enum.EasingStyle.Quad)
+		tween(outer, secs, { CFrame = at * CFrame.new(0, 0, -(radius + go - w * 0.2)), Size = Vector3.new(segLen * 1.25, 0.1, w * 0.4), Transparency = 1 }, Enum.EasingStyle.Quad)
 		Debris:AddItem(outer, secs + 0.05)
 		if i > 1 and i < N then
 			local core = fxPart({ Size = Vector3.new(segLen, 0.2, w * 0.38), Color = c2, CFrame = at * CFrame.new(0, 0, -(radius - w * 0.22)) })
-			tween(core, secs * 0.8, { CFrame = at * CFrame.new(0, 0, -(radius + 2.4)), Size = Vector3.new(segLen * 1.25, 0.12, w * 0.1), Transparency = 1 }, Enum.EasingStyle.Quad)
+			tween(core, secs * 0.8, { CFrame = at * CFrame.new(0, 0, -(radius + go + 0.2)), Size = Vector3.new(segLen * 1.25, 0.12, w * 0.1), Transparency = 1 }, Enum.EasingStyle.Quad)
 			Debris:AddItem(core, secs)
 		end
 	end
@@ -174,6 +175,34 @@ function Vfx.impact(at: CFrame, c1: Color3, c2: Color3, scale: number)
 		local streak = fxPart({ Size = Vector3.new(0.14, 0.14, len), Color = i % 2 == 0 and c1 or c2, CFrame = dir * CFrame.new(0, 0, -(0.8 + len / 2)) })
 		tween(streak, 0.26, { CFrame = dir * CFrame.new(0, 0, -(3.2 * scale + len)), Size = Vector3.new(0.05, 0.05, len * 0.5), Transparency = 1 }, Enum.EasingStyle.Quad)
 		Debris:AddItem(streak, 0.3)
+	end
+end
+
+-- A pillar of light that shoots up from a point and thins away
+function Vfx.pillar(pos: Vector3, c1: Color3, c2: Color3, height: number, width: number)
+	for i, c in { c1, c2 } do
+		local w = width * (i == 1 and 1 or 0.45)
+		local p = fxPart({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(1, w, w), Color = c, Transparency = i == 1 and 0.45 or 0.05, CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, math.pi / 2) })
+		tween(p, 0.14, { Size = Vector3.new(height, w, w), CFrame = CFrame.new(pos + Vector3.new(0, height / 2, 0)) * CFrame.Angles(0, 0, math.pi / 2) }, Enum.EasingStyle.Quad)
+		task.delay(0.14, function()
+			tween(p, 0.3, { Size = Vector3.new(height * 1.15, 0.05, 0.05), Transparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		end)
+		Debris:AddItem(p, 0.5)
+	end
+end
+
+-- Shards of light that burst out of the ground in a ring
+function Vfx.spikes(pos: Vector3, c1: Color3, c2: Color3, n: number, radius: number)
+	local spin = rng:NextNumber(0, math.pi * 2)
+	for i = 1, n do
+		local h = rng:NextNumber(2.2, 4.2)
+		local base = CFrame.new(pos) * CFrame.Angles(0, spin + i / n * math.pi * 2, 0) * CFrame.new(0, 0, -radius) * CFrame.Angles(-0.45, 0, 0)
+		local p = fxPart({ Size = Vector3.new(0.5, 0.2, 0.5), Color = i % 2 == 0 and c1 or c2, CFrame = base })
+		tween(p, 0.12, { Size = Vector3.new(0.5, h, 0.5), CFrame = base * CFrame.new(0, h / 2, 0) }, Enum.EasingStyle.Back)
+		task.delay(0.3, function()
+			tween(p, 0.25, { Size = Vector3.new(0.05, h, 0.05), Transparency = 1 })
+		end)
+		Debris:AddItem(p, 0.6)
 	end
 end
 
@@ -298,8 +327,12 @@ function Vfx.strike(player: Player, kind: string, anim: string, moveName: string
 				if hrp.Parent then
 					local plane = hrp.CFrame * CFrame.new(0, 0.6, 0.5) * CFrame.Angles(0, 0, roll)
 					Vfx.crescent(plane, 4.6 + tier * 0.3, math.rad(150), 1.3 + tier * 0.22, el.c1, C(255, 255, 255):Lerp(el.c2, 0.35), 0.24)
+					-- sparks where the edge lands
+					Vfx.impact(hrp.CFrame * CFrame.new(0, 0.9, -4.6), el.c1, C(255, 255, 255), 0.5 + tier * 0.04)
 					if heavy then
 						Vfx.crescent(plane * CFrame.Angles(0, 0, math.rad(70)), 5.4 + tier * 0.3, math.rad(165), 1.6 + tier * 0.22, el.c2, C(255, 255, 255), 0.3)
+						-- a blade wave that flies on ahead
+						Vfx.crescent(hrp.CFrame * CFrame.new(0, 0.6, -2), 4, math.rad(110), 2.2 + tier * 0.2, el.c1, C(255, 255, 255), 0.5, 20)
 					end
 				end
 			end)
@@ -310,6 +343,11 @@ function Vfx.strike(player: Player, kind: string, anim: string, moveName: string
 		local at = cf * CFrame.new(0, anim == "kick" and 0.5 or 0.8, -4.2)
 		task.delay(0.1, function()
 			Vfx.impact(at, el.c1, C(255, 255, 255):Lerp(el.c2, 0.4), (heavy and 1.5 or 1) * (0.85 + (st and st.tier or 1) * 0.12))
+			if heavy then
+				local ground = (at * CFrame.new(0, 0, -1.2)).Position - Vector3.new(0, 3.4, 0)
+				Vfx.pillar(ground, el.c1, C(255, 255, 255), 22, 2.2)
+				Vfx.spikes(ground, el.c1, el.c2, 9, 3.4)
+			end
 		end)
 		Vfx.sound("rbxasset://sounds/swordlunge.wav", 0.28, 1.15 + rng:NextNumber() * 0.3, hrp)
 		if anim == "slam" then
