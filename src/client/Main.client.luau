@@ -312,6 +312,7 @@ airJump = function(root)
 		root.AssemblyLinearVelocity = Vector3.new(v.X, Config.AIR_JUMP.speed, v.Z)
 		setFloat(true)
 		task.spawn(Vfx.play, player.Character, Anims.airflip)
+		R.AirJump:FireServer()
 		Vfx.ring(CFrame.new(root.Position - Vector3.new(0, 3, 0)), C(255, 255, 255), 2, 9, 0.35, 0.2)
 		Vfx.burst(root.Position - Vector3.new(0, 3, 0), C(200, 240, 255), C(255, 255, 255), 8, 10, 0.9)
 		return true
@@ -417,7 +418,11 @@ R.Hatch.OnClientEvent:Connect(function(petId, uid, source, evo, n)
 	task.spawn(panels.hatch, petId, uid, source, evo, n)
 end)
 R.Fx.OnClientEvent:Connect(function(kind, a, b, c, d, e)
-	if kind == "strike" then
+	if kind == "airflip" then
+		if a ~= player and a.Character then
+			task.spawn(Vfx.play, a.Character, Anims.airflip)
+		end
+	elseif kind == "strike" then
 		if a ~= player then
 			Vfx.strike(a, b, c, d, e, false)
 			ctx.petsJoin(a)

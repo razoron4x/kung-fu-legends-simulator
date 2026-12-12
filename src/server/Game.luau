@@ -230,6 +230,21 @@ local function petXp(player: Player, d, amount: number)
 	end
 end
 
+-- a player air-jumped: tell everyone else so they see the flip too
+R.AirJump.OnServerEvent:Connect(function(player: Player)
+	local st = state[player]
+	local t = os.clock()
+	if not st or t - (st.lastFlip or 0) < 0.2 then
+		return
+	end
+	st.lastFlip = t
+	for _, other in Players:GetPlayers() do
+		if other ~= player then
+			R.Fx:FireClient(other, "airflip", player)
+		end
+	end
+end)
+
 R.Train.OnServerEvent:Connect(function(player: Player, kind: any, isAuto: any)
 	local d = Data.get(player)
 	local st = state[player]
