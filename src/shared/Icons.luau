@@ -26,8 +26,17 @@ function Icons.image(key: string): string?
 end
 
 -- item art: group is sword, style, pet, aura, egg or element; id is the Config id
+-- Config ids whose picture was drawn under the item's themed name instead of its id
+local ALIAS = {
+	["aura:stone"] = "aura_diamond", -- Diamond Halo
+	["aura:storm"] = "aura_electro", -- Electro Crown
+	["aura:starfall"] = "aura_quantum", -- Quantum Radiance
+	["aura:demon"] = "aura_shadow", -- Demon King's Fury (Shadow path)
+	["egg:storm"] = "egg_tempest",
+}
 function Icons.item(group: string, id: string): string?
-	return ArtIds.icon(group, id)
+	local alias = ALIAS[group .. ":" .. id]
+	return (alias and ArtIds[alias]) or ArtIds.icon(group, id)
 end
 
 -- rank badges are named rank_<index>_<name>; only the index matters here
