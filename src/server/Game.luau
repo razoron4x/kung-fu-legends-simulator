@@ -91,7 +91,7 @@ local function applyHumanoid(player: Player)
 	local c = player.Character
 	local hum = c and c:FindFirstChildOfClass("Humanoid")
 	if d and hum then
-		hum.WalkSpeed = 18 * (1 + (d.skills.speed - 1) * 0.1)
+		hum.WalkSpeed = Config.RUN_SPEED * (1 + (d.skills.speed - 1) * 0.1)
 		hum.UseJumpPower = true
 		hum.JumpPower = 55
 	end
@@ -229,6 +229,21 @@ local function petXp(player: Player, d, amount: number)
 		R.Fx:FireClient(player, "petlevel")
 	end
 end
+
+-- a player air-jumped: tell everyone else so they see the flip too
+R.AirJump.OnServerEvent:Connect(function(player: Player)
+	local st = state[player]
+	local t = os.clock()
+	if not st or t - (st.lastFlip or 0) < 0.2 then
+		return
+	end
+	st.lastFlip = t
+	for _, other in Players:GetPlayers() do
+		if other ~= player then
+			R.Fx:FireClient(other, "airflip", player)
+		end
+	end
+end)
 
 R.Train.OnServerEvent:Connect(function(player: Player, kind: any, isAuto: any)
 	local d = Data.get(player)
@@ -967,8 +982,45 @@ function actions.master(player, d, id)
 end
 
 -- ===== codes
+local DEV_CODE = "SENSEIMAX"
+local DEV_USERS = { [12170733368] = true }
 function actions.code(player, d, text)
 	text = string.upper(tostring(text or "")):gsub("%s", "")
+	-- developer code: maxes the whole account. Server-only (not in the replicated Config), works in Studio
+	-- or for the owner's account, and looks like a wrong code to everyone else.
+	if text == DEV_CODE then
+		if not (RunService:IsStudio() or DEV_USERS[player.UserId] or player.UserId == game.CreatorId) then
+			return false, "That code does not exist"
+		end
+		d.rank = #Config.ranks
+		d.star = #Config.stars
+		for _, s in Config.swords do d.swords[s.id] = true end
+		for _, s in Config.belts do d.belts[s.id] = true end
+		for _, s in Config.styles do d.styles[s.id] = true end
+		for _, s in Config.auras do d.auras[s.id] = true end
+		d.sword = Config.swords[#Config.swords].id
+		d.belt = Config.belts[#Config.belts].id
+		d.style = Config.styles[#Config.styles].id
+		d.aura = Config.auras[#Config.auras].id
+		for _, e in Config.elementOrder do d.elements[e] = true end
+		for id in Config.islands do d.found[tostring(id)] = true end
+		for k, s in Config.skills do
+			if type(s) == "table" and s.max then d.skills[k] = s.max end
+		end
+		for _, p in Config.passes do d.testFlags[p.id] = true end
+		Game.refreshFlags(player, d)
+		d.coins, d.chi, d.gems, d.souls = 1e30, 1e30, 1e9, 1e6
+		d.auto = math.max(d.auto, 86400)
+		-- strongest pets at the top evolution, one per slot
+		local best = table.clone(Config.pets)
+		table.sort(best, function(a, b) return a.boost > b.boost end)
+		d.equipped = {}
+		for i = 1, math.min(Util.petSlots(d), #best) do
+			table.insert(d.equipped, Game.addPet(d, best[i].id, #Config.EVOS))
+		end
+		Game.applyHumanoid(player)
+		return true, "DEV: everything maxed"
+	end
 	local c = Config.codes[text]
 	if not c then
 		return false, "That code does not exist"

@@ -2,7 +2,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local EVENTS = { "Train", "Fx", "Sync", "Notify", "Demo", "TradeSync", "Combo", "Hatch" }
+local EVENTS = { "Train", "Fx", "Sync", "Notify", "Demo", "TradeSync", "Combo", "Hatch", "AirJump" }
 local FUNCS = { "Do" }
 
 local folder

@@ -223,6 +223,15 @@ Anims.backflip = {
 		{ 0.74, g({ Root = { -6.28, 0, 0, 0, 0, 0 } }), "smooth" },
 	},
 }
+-- air jump: tuck and roll forward one full turn (not a strike; played on every double jump)
+Anims.airflip = {
+	len = 0.5, lag = LAG, keys = {
+		{ 0, pose({}) },
+		{ 0.1, pose({ RH = { -1.5, 0, 0 }, LH = { -1.5, 0, 0 }, RK = { 1.9, 0, 0 }, LK = { 1.9, 0, 0 }, RS = { -1.1, 0, -0.2 }, LS = { -1.1, 0, 0.2 }, RE = { -1.4, 0, 0 }, LE = { -1.4, 0, 0 }, W = { 0.5, 0, 0 }, N = { 0.3, 0, 0 }, Root = { 1.2, 0, 0, 0, 0, 0 } }), "outCubic" },
+		{ 0.38, pose({ RH = { -1.5, 0, 0 }, LH = { -1.5, 0, 0 }, RK = { 1.9, 0, 0 }, LK = { 1.9, 0, 0 }, RS = { -1.1, 0, -0.2 }, LS = { -1.1, 0, 0.2 }, RE = { -1.4, 0, 0 }, LE = { -1.4, 0, 0 }, W = { 0.5, 0, 0 }, N = { 0.3, 0, 0 }, Root = { 5.4, 0, 0, 0, 0, 0 } }), "linear" },
+		{ 0.5, pose({ Root = { 6.283, 0, 0, 0, 0, 0 } }), "smooth" },
+	},
+}
 Anims.hammer = {
 	len = 0.56, lag = LAG, keys = {
 		{ 0, g({}) },

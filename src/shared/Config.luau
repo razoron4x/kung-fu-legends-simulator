@@ -413,6 +413,8 @@ Config.boards = {
 -- ===== events
 Config.ORB_EVERY = 240 -- orb shower
 Config.BOSS_EVERY = 300
+Config.RUN_SPEED = 20 -- a little quicker than the Roblox default of 16
+Config.AIR_JUMP = { speed = 50, float = 0.35 } -- air jumps rise 9.8 studs like before, but hang: 35% of gravity is cancelled until you land
 Config.AMBIENT_ORBS = 11 -- Chi and Coin orbs lying around each island
 Config.HILL_ISLAND = 3 -- King of the Hill zone: stand on it for passive Chi
 Config.PETXP_ISLAND = 4 -- pet training ground: x4 pet XP

@@ -1397,10 +1397,15 @@ function Panels.build(app, ctx)
 		local egg = Config.eggById[source]
 		local dim = new("TextButton", { Text = "", AutoButtonColor = false, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Ui.INK, BackgroundTransparency = 1, ZIndex = 60 }, app)
 		Ui.tween(dim, 0.2, { BackgroundTransparency = 0.3 })
-		local skip = false
+		local skip, skipAll = false, false
 		dim.Activated:Connect(function()
 			skip = true
 		end)
+		-- a double-tap of any key (or a double-tap on a phone) skips the whole reveal
+		local skipConn = ctx.skipped.Event:Connect(function()
+			skip, skipAll = true, true
+		end)
+		Ui.text(dim, { Position = UDim2.new(0, 0, 1, -40), Size = UDim2.new(1, 0, 0, 24), Text = "Double-tap any key to skip", TextSize = 16, TextColor3 = Ui.WHITE, TextTransparency = 0.35, ZIndex = 71 })
 		local stage = new("Frame", { Size = UDim2.fromOffset(520, 520), Position = UDim2.fromScale(0.5, 0.48), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, ZIndex = 61 }, dim)
 		if egg then
 			local e = new("Frame", { Size = UDim2.fromOffset(170, 220), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = egg.color, ZIndex = 62 }, stage)
@@ -1561,9 +1566,10 @@ function Panels.build(app, ctx)
 		Ui.text(stage, { Position = UDim2.new(0, 0, 1, -54), Size = UDim2.new(1, 0, 0, 34), Text = rar.name:upper() .. "   +" .. Util.fmt(def.boost * Config.EVOS[evo or 0].mult * 100) .. "% power", TextSize = 26, TextColor3 = rar.color, Outline = 3, ZIndex = 63 })
 		local t0 = os.clock()
 		skip = false
-		while os.clock() - t0 < 2.4 + (hype >= 5 and 2 or hype >= 4 and 1 or 0) and not skip do
+		while os.clock() - t0 < (skipAll and 0.9 or 2.4 + (hype >= 5 and 2 or hype >= 4 and 1 or 0)) and not skip do
 			task.wait(0.05)
 		end
+		skipConn:Disconnect()
 		Ui.tween(dim, 0.15, { BackgroundTransparency = 1 })
 		stage:Destroy()
 		task.wait(0.15)

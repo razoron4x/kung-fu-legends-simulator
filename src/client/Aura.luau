@@ -119,24 +119,24 @@ end
 
 local function buildGround(a)
 	local t, c1, c2 = a.t, a.c1, a.c2
-	local R = 3.5 + t * 0.45
+	-- kept small and light on purpose: one thin ring just wider than the feet, no disc, star or outer bands
+	local R = 2.1 + t * 0.12
 	local rootA = newPart({ Size = Vector3.new(R * 1.5, 0.2, R * 1.5), Transparency = 1 }, a.world, true)
 	local rootB = newPart({ Size = Vector3.one, Transparency = 1 }, a.world, true)
-	segRing(rootA, R, 16 + t * 2, 0.32, 0.1, c1, 0.74)
-	if t >= 2 then
-		segRing(rootB, R - 0.75, 8 + t * 2, 0.22, 0.1, c2, 0.42, 0.02)
+	segRing(rootA, R, 10 + t, 0.12, 0.06, c1, 0.5)
+	if t >= 4 then
+		segRing(rootB, R - 0.45, 6, 0.08, 0.06, c2, 0.3, 0.02)
 	end
 	-- a dark disc under the lines so the circle reads on bright floors
-	attach(rootA, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.05, R * 2 - 0.3, R * 2 - 0.3), Color = c1:Lerp(C(0, 0, 0), 0.85), Material = Enum.Material.SmoothPlastic, Transparency = 0.38 }, CFrame.new(0, -0.04, 0) * CFrame.Angles(0, 0, math.pi / 2))
-	if t >= 3 then
+	if false then
 		starLines(rootA, R - 0.2, 6, 2, 0.14, c2, 0.04)
 	end
-	if t >= 4 then
+	if false then
 		for i = 1, 6 do
 			attach(rootB, { Size = Vector3.new(0.55, 0.1, 0.55), Color = c1 }, CFrame.Angles(0, (i + 0.5) / 6 * TAU, 0) * CFrame.new(0, 0.05, R - 0.4) * CFrame.Angles(0, math.pi / 4, 0))
 		end
 	end
-	if t >= 5 then
+	if false then
 		segRing(rootB, R + 0.95, 30, 0.14, 0.08, c2, 0.5, 0.01)
 		for i = 1, 8 do
 			attach(rootA, { Size = Vector3.new(0.24, 0.1, 1.5), Color = c1 }, CFrame.Angles(0, i / 8 * TAU, 0) * CFrame.new(0, 0.03, R + 1.5))
@@ -144,8 +144,7 @@ local function buildGround(a)
 	end
 	if a.spec.petals then
 		for i = 1, 8 do
-			attach(rootB, { Size = Vector3.new(1.5, 0.07, 1.5), Color = c1, Transparency = 0.1 }, CFrame.Angles(0, i / 8 * TAU, 0) * CFrame.new(0, 0.05, 2.75) * CFrame.Angles(0, math.pi / 4, 0))
-			attach(rootA, { Size = Vector3.new(1.05, 0.07, 1.05), Color = c2, Transparency = 0.05 }, CFrame.Angles(0, (i + 0.5) / 8 * TAU, 0) * CFrame.new(0, 0.08, 1.7) * CFrame.Angles(0, math.pi / 4, 0))
+			attach(rootB, { Size = Vector3.new(0.7, 0.05, 0.7), Color = c1, Transparency = 0.25 }, CFrame.Angles(0, i / 8 * TAU, 0) * CFrame.new(0, 0.05, R) * CFrame.Angles(0, math.pi / 4, 0))
 		end
 	end
 	-- motes that drift up through the circle, and fast thin streaks from tier 2
@@ -169,18 +168,18 @@ local function buildGround(a)
 		-- a low wall of flame round the circle and sparks that climb past the body
 		for i = 1, 8 do
 			local at = Instance.new("Attachment")
-			at.CFrame = CFrame.Angles(0, i / 8 * TAU, 0) * CFrame.new(0, 0.2, R - 0.3)
+			at.CFrame = CFrame.Angles(0, i / 8 * TAU, 0) * CFrame.new(0, 0.2, R - 0.2)
 			at.Parent = rootB
-			emitter(at, { Texture = FIRE, Color = ColorSequence.new(c2, c1), Rate = 14, Lifetime = NumberRange.new(0.35, 0.6), Speed = NumberRange.new(2.5, 4.5), EmissionDirection = Enum.NormalId.Top, SpreadAngle = Vector2.new(8, 8), Size = seq(0, 1.1, 1, 0.1), Transparency = seq(0, 0.2, 1, 1), LockedToPart = false })
+			emitter(at, { Texture = FIRE, Color = ColorSequence.new(c2, c1), Rate = 7, Lifetime = NumberRange.new(0.3, 0.5), Speed = NumberRange.new(2, 3.5), EmissionDirection = Enum.NormalId.Top, SpreadAngle = Vector2.new(8, 8), Size = seq(0, 1.1, 1, 0.1), Transparency = seq(0, 0.2, 1, 1), LockedToPart = false })
 		end
 		emitter(rootA, { Color = ColorSequence.new(C(255, 240, 170), c1), LightEmission = 1, Rate = 22, Lifetime = NumberRange.new(1.2, 2.2), Speed = NumberRange.new(4, 8), EmissionDirection = Enum.NormalId.Top, SpreadAngle = Vector2.new(12, 12), Acceleration = Vector3.new(0, 2, 0), Size = seq(0, 0.22, 1, 0), Shape = Enum.ParticleEmitterShape.Box, ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume })
 	end
 	table.insert(a.steps, function(clock, s)
 		local u = (clock % 2.2) / 1.0
 		if u < 1 then
-			local d = R * (0.5 + u * 2.3)
+			local d = R * (0.8 + u * 1.3)
 			wave.Size = Vector3.new(0.06, d, d)
-			wave.Transparency = 0.82 + u * 0.18
+			wave.Transparency = 0.9 + u * 0.1
 			wave.CFrame = CFrame.new(s.ground + Vector3.new(0, 0.06, 0)) * CFrame.Angles(0, 0, math.pi / 2)
 		elseif wave.Transparency < 1 then
 			wave.Transparency = 1
