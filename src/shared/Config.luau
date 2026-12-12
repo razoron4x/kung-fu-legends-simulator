@@ -473,6 +473,9 @@ Config.PREMIUM = { mult = 1.2, slots = 1, spins = 1 }
 
 -- ===== promo codes (one per TikTok, see docs/PROMO.md)
 Config.codes = {
+	-- beginner boost, about 5 to 7 minutes of early play: enough Coins for the first Sky Jump (30K) plus a
+	-- better blade, enough Chi for a few Kung Fu styles, a free Meadow Egg and 100 Gems
+	START100 = { coins = 35000, chi = 6000, gems = 100, egg = "meadow" },
 	NINJA100 = { chi = 1000 },
 	SWORDDROP = { coins = 5000 },
 	KUNGFUCHI = { chi = 15000 },

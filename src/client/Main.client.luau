@@ -485,7 +485,7 @@ R.Fx.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 			-- the name banner follows once the unlock text and the reward message have cleared
 			task.delay(3.4, hud.islandBanner, isl)
 			-- first time on this island: a proper unlock moment
-			hud.bigText("NEW ISLAND UNLOCKED!", isl.accent:Lerp(C(255, 255, 255), 0.3))
+			hud.bigText("NEW ISLAND UNLOCKED!", isl.accent:Lerp(C(255, 255, 255), 0.3), true)
 			if (c or 0) > 0 then
 				hud.pop("gems", "+" .. Util.fmt(c))
 			end

@@ -1139,7 +1139,9 @@ function Game.refreshFlags(player: Player, d)
 	local roblox = player.MembershipType == Enum.MembershipType.Premium or d.testFlags.premium == true
 	for _, pass in Config.passes do
 		local owned = d.testFlags[pass.id] == true
-		if not owned and pass.passId ~= 0 then
+		-- Roblox counts the creator as owning every pass they make. Skip that for the owner so
+		-- they see the game the way a new player does (the dev code still switches passes on).
+		if not owned and pass.passId ~= 0 and player.UserId ~= game.CreatorId then
 			local ok, res = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, pass.passId)
 			owned = ok and res
 		end
