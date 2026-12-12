@@ -202,6 +202,18 @@ function Pets.build(def, scale: number?)
 end
 
 -- ============================================================ following
+-- welds do not move parts inside a ViewportFrame, so previews place every part by hand
+function Pets.pose(model: Model, cf: CFrame?)
+	model.PrimaryPart.CFrame = cf or CFrame.Angles(0, math.pi, 0)
+	for _ = 1, 3 do
+		for _, w in model:GetDescendants() do
+			if w:IsA("Weld") and w.Part0 and w.Part1 then
+				w.Part1.CFrame = w.Part0.CFrame * w.C0 * w.C1:Inverse()
+			end
+		end
+	end
+end
+
 local owners: { [Player]: any } = {} -- player -> { list of {def, model, anim, pos, vel}, key }
 
 local SLOTS = {
@@ -243,12 +255,34 @@ local function rebuild(player: Player)
 	o = { list = {}, key = player:GetAttribute("pets") or "" }
 	owners[player] = o
 	local i = 0
-	for id in string.gmatch(o.key, "[^,]+") do
+	for token in string.gmatch(o.key, "[^,]+") do
+		local id, evoText = string.match(token, "^([^:]+):?(%d*)$")
 		local def = Config.petById[id]
 		if def then
 			i += 1
-			local model, anim = Pets.build(def)
+			local evo = tonumber(evoText) or 0
+			-- evolved pets are a little bigger and glow in their form's colour
+			local model, anim = Pets.build(def, 0.7 * (1 + evo * 0.14))
 			rarityFx(model, def)
+			if evo > 0 then
+				local col = Config.EVOS[evo].col
+				local glow = Instance.new("ParticleEmitter")
+				glow.Texture = SPARK
+				glow.Color = ColorSequence.new(col, C(255, 255, 255))
+				glow.LightEmission = 1
+				glow.Rate = 6 + evo * 5
+				glow.Lifetime = NumberRange.new(0.5, 1)
+				glow.Speed = NumberRange.new(1, 2.5)
+				glow.SpreadAngle = Vector2.new(180, 180)
+				glow.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5 + evo * 0.15), NumberSequenceKeypoint.new(1, 0) })
+				glow.Parent = model.PrimaryPart
+				local hl = Instance.new("Highlight")
+				hl.FillTransparency = 1
+				hl.OutlineColor = col
+				hl.OutlineTransparency = 0.15
+				hl.DepthMode = Enum.HighlightDepthMode.Occluded
+				hl.Parent = model
+			end
 			model.Parent = folder
 			local char = player.Character
 			local hrp = char and char:FindFirstChild("HumanoidRootPart")

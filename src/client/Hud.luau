@@ -1,5 +1,6 @@
--- HUD: currency cards, rank banner with mastery bar, left/right menu buttons, mode switch + strike button,
--- combo meter with Dual Flow badge, toasts, island banner.
+-- The always-on screen: stat stack on the left edge, square menu buttons on the right edge, rank banner on
+-- top, training buttons and combo meter at the bottom, plus toasts, flying "+N" popups, boost timers, the
+-- tutorial hint, island banner and the duel bar.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -9,215 +10,385 @@ local Ui = require(script.Parent.Ui)
 
 local Hud = {}
 local C = Color3.fromRGB
+local new = Ui.new
 
-function Hud.build(gui, ctx)
-	local h = { buttons = {} }
-	local root = Ui.new("Frame", { Name = "Hud", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, gui)
-	h.root = root
+local STATS = {
+	{ key = "might", name = "MIGHT", color = "orange" },
+	{ key = "coins", name = "COINS", color = "yellow" },
+	{ key = "chi", name = "CHI", color = "teal" },
+	{ key = "gems", name = "GEMS", color = "purple" },
+	{ key = "souls", name = "SOULS", color = "navy" },
+}
+local MENU = {
+	{ "shop", "SHOP", "red", "blade" }, { "styles", "KUNG FU", "blue", "fist" },
+	{ "pets", "PETS", "green", "paw" }, { "auras", "AURAS", "purple", "aura" },
+	{ "travel", "TRAVEL", "teal", "cloud" }, { "rewards", "REWARDS", "yellow", "chest" },
+	{ "trade", "TRADE", "orange", "trade" }, { "boards", "TOP", "pink", "crown" },
+	{ "store", "STORE", "yellow", "gems" }, { "settings", "MENU", "grey", "gear" },
+}
+local HINTS = {
+	"Click to swing your blade and fill your belt with Might!",
+	"Belt full! Walk into the yellow SELL ring to turn Might into Coins.",
+	"Open the SHOP and buy a stronger blade.",
+	"Press Q for Kung Fu, then strike to earn Chi.",
+	"You have enough Chi! Hatch a pet at the Pet Hatchery.",
+}
 
-	-- ===== currency cards (top left)
-	local function currency(name, y, color, icon)
-		local pill = Ui.pill(root, { Name = name, Size = UDim2.fromOffset(250, 54), Position = UDim2.fromOffset(18, y), BackgroundColor3 = Ui.WHITE })
-		Ui.fill(pill, "night", true)
-		local orb = Ui.pill(pill, { Size = UDim2.fromOffset(52, 52), Position = UDim2.fromOffset(-8, -2) })
-		Ui.fill(orb, color, true)
-		Ui.text(orb, { Size = UDim2.fromScale(1, 1), Text = icon, TextSize = 26 })
-		local val = Ui.text(pill, { Name = "Value", Size = UDim2.new(1, -66, 0.6, 0), Position = UDim2.fromOffset(52, 3), Text = "0", TextSize = 28, TextXAlignment = Enum.TextXAlignment.Left })
-		local sub = Ui.text(pill, { Name = "Sub", Size = UDim2.new(1, -66, 0.3, 0), Position = UDim2.new(0, 54, 0.66, 0), Text = name, TextSize = 12, Font = Ui.BODY, TextColor3 = C(190, 180, 230), Outline = 1, TextXAlignment = Enum.TextXAlignment.Left })
-		return { pill = pill, val = val, sub = sub, last = 0 }
+function Hud.build(app, ctx)
+	local player = ctx.player
+	local hud = {}
+	local scale = new("UIScale", {}, app)
+	local function fit()
+		local cam = workspace.CurrentCamera
+		local v = cam and cam.ViewportSize or Vector2.new(1280, 720)
+		scale.Scale = math.clamp(math.min(v.X / 1280, v.Y / 720), 0.55, 1.6)
+		-- UIScale also scales the frame itself, so shrink it back to exactly the screen
+		app.Size = UDim2.fromScale(1 / scale.Scale, 1 / scale.Scale)
 	end
-	h.coins = currency("COINS", 18, "gold", "$")
-	h.chi = currency("CHI", 82, "azure", "~")
-	local function bindNumber(c, attr, fmt)
-		local function upd()
-			local v = ctx.player:GetAttribute(attr) or 0
-			c.val.Text = Util.fmt(v)
-			if v > c.last then
-				Ui.tween(c.pill, 0.08, { Size = UDim2.fromOffset(258, 56) })
-				task.delay(0.08, function()
-					Ui.tween(c.pill, 0.18, { Size = UDim2.fromOffset(250, 54) })
-				end)
-			end
-			c.last = v
+	fit()
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+
+	local root = new("Frame", { Name = "Hud", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, app)
+	hud.root = root
+
+	-- ===== left: stat stack
+	local blocks = {}
+	local stack = new("Frame", { Name = "Stats", Position = UDim2.new(0, 12, 0.5, -150), Size = UDim2.fromOffset(230, 300), BackgroundTransparency = 1 }, root)
+	new("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }, stack)
+	for i, s in STATS do
+		local b = new("Frame", { Name = s.key, Size = UDim2.fromOffset(i == 1 and 230 or 200, i == 1 and 58 or 46), LayoutOrder = i, BackgroundColor3 = Ui.WHITE }, stack)
+		Ui.corner(b, 14)
+		Ui.stroke(b, 3, Ui.INK)
+		Ui.fill(b, s.color, true)
+		Ui.icon(b, s.key, i == 1 and 46 or 38, { Position = UDim2.new(0, -6, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), ZIndex = 3 })
+		local value = Ui.text(b, { Name = "Value", Position = UDim2.fromOffset(46, i == 1 and 2 or 0), Size = UDim2.new(1, -56, 0, i == 1 and 30 or 38), Text = "0", TextSize = i == 1 and 22 or 24, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 2 })
+		local entry = { frame = b, value = value, scale = new("UIScale", {}, b) }
+		if i == 1 then
+			local bar = new("Frame", { Position = UDim2.new(0, 46, 1, -22), Size = UDim2.new(1, -56, 0, 12), BackgroundColor3 = Ui.INK }, b)
+			Ui.corner(bar, 6)
+			entry.fill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = C(255, 255, 255) }, bar)
+			Ui.corner(entry.fill, 6)
 		end
-		ctx.player:GetAttributeChangedSignal(attr):Connect(upd)
-		upd()
+		blocks[s.key] = entry
 	end
-	bindNumber(h.coins, "coins")
-	bindNumber(h.chi, "chi")
 
-	-- ===== rank banner (top centre)
-	local banner = Ui.pill(root, { Name = "Rank", Size = UDim2.fromOffset(470, 62), Position = UDim2.new(0.5, 0, 0, 16), AnchorPoint = Vector2.new(0.5, 0) })
-	Ui.fill(banner, "night", true)
-	h.rankName = Ui.text(banner, { Size = UDim2.new(1, -150, 0, 26), Position = UDim2.fromOffset(18, 4), Text = "Initiate", TextSize = 24, TextColor3 = Ui.GOLD, TextXAlignment = Enum.TextXAlignment.Left })
-	local barBack = Ui.new("Frame", { Size = UDim2.new(1, -170, 0, 16), Position = UDim2.fromOffset(18, 36), BackgroundColor3 = C(14, 8, 26) }, banner)
-	Ui.corner(barBack, UDim.new(0.5, 0))
-	Ui.stroke(barBack, 2, Ui.INK)
-	h.bar = Ui.new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Ui.WHITE }, barBack)
-	Ui.corner(h.bar, UDim.new(0.5, 0))
-	Ui.fill(h.bar, "jade", false)
-	h.barText = Ui.text(barBack, { Size = UDim2.fromScale(1, 1), Text = "0 / 60 Mastery", TextSize = 12, Font = Ui.BODY, Outline = 1.5 })
-	h.rankBtn = Ui.button(banner, { Text = "RANK", Color = "violet", Size = UDim2.fromOffset(120, 44), Position = UDim2.new(1, -130, 0.5, -22), TextSize = 20, Click = function()
-		ctx.panels.rank.toggle()
-	end })
-
-	local function refreshRank()
-		local rank = ctx.player:GetAttribute("rank") or 1
-		local m = ctx.player:GetAttribute("mastery") or 0
-		local nxt = Config.ranks[rank + 1]
-		h.rankName.Text = Config.ranks[rank].name .. (((ctx.player:GetAttribute("rebirths") or 0) > 0) and ("  R" .. ctx.player:GetAttribute("rebirths")) or "")
-		if nxt then
-			local lo = Config.ranks[rank].need
-			local frac = math.clamp((m - lo) / (nxt.need - lo), 0, 1)
-			h.bar.Size = UDim2.fromScale(frac, 1)
-			h.barText.Text = ("%s / %s Mastery"):format(Util.fmt(m), Util.fmt(nxt.need))
-			local ready = m >= nxt.need and (ctx.player:GetAttribute("chi") or 0) >= nxt.chi
-			h.ready = ready
-			h.rankBtn.setColor(ready and "jade" or "violet")
-			h.rankBtn.setText(ready and "RANK UP!" or "RANK")
+	local shown = {}
+	local function setStat(key, v)
+		local e = blocks[key]
+		if not e then
+			return
+		end
+		if key == "might" then
+			local cap = player:GetAttribute("cap") or 60
+			e.value.Text = Util.fmt(v) .. " / " .. Util.fmt(cap)
+			local frac = math.clamp(v / math.max(1, cap), 0, 1)
+			e.fill.Size = UDim2.fromScale(frac, 1)
+			e.fill.BackgroundColor3 = frac >= 1 and C(255, 90, 90) or C(255, 255, 255)
 		else
-			h.bar.Size = UDim2.fromScale(1, 1)
-			h.barText.Text = "MAX RANK - Rebirth available"
-			h.rankBtn.setText("REBIRTH")
+			e.value.Text = Util.fmt(v)
+		end
+		if shown[key] and v > shown[key] then
+			e.scale.Scale = 1.1
+			Ui.tween(e.scale, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
+		end
+		shown[key] = v
+	end
+	for _, s in STATS do
+		player:GetAttributeChangedSignal(s.key):Connect(function()
+			setStat(s.key, player:GetAttribute(s.key) or 0)
+		end)
+		setStat(s.key, player:GetAttribute(s.key) or 0)
+	end
+	player:GetAttributeChangedSignal("cap"):Connect(function()
+		setStat("might", player:GetAttribute("might") or 0)
+	end)
+
+	-- ===== right: menu buttons, two columns
+	local menu = new("Frame", { Name = "Menu", Position = UDim2.new(1, -12, 0.5, -36), AnchorPoint = Vector2.new(1, 0.5), Size = UDim2.fromOffset(170, 430), BackgroundTransparency = 1 }, root)
+	new("UIGridLayout", { CellSize = UDim2.fromOffset(78, 78), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Right }, menu)
+	hud.menu = {}
+	for i, m in MENU do
+		local b = Ui.button(menu, { Name = m[1], Text = "", Color = m[3], LayoutOrder = i, Radius = 18, Click = function()
+			ctx.open(m[1])
+		end })
+		Ui.icon(b.inst, m[4], 40, { Position = UDim2.new(0.5, 0, 0.4, 0), AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 2 })
+		Ui.text(b.inst, { Position = UDim2.new(0, 0, 1, -24), Size = UDim2.new(1, 0, 0, 18), Text = m[2], TextSize = 14, ZIndex = 3 })
+		hud.menu[m[1]] = b
+	end
+
+	-- ===== top: rank banner
+	local rank = Ui.button(root, { Name = "Rank", Text = "", Color = "navy", Size = UDim2.fromOffset(380, 62), Position = UDim2.new(0.5, 0, 0, 12), AnchorPoint = Vector2.new(0.5, 0), Radius = 18, Click = function()
+		ctx.open("shop", "ranks")
+	end })
+	local rankName = Ui.text(rank.inst, { Position = UDim2.fromOffset(14, 2), Size = UDim2.new(1, -28, 0, 30), Text = "", TextSize = 22, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 2 })
+	local rankMult = Ui.text(rank.inst, { Position = UDim2.fromOffset(14, 2), Size = UDim2.new(1, -28, 0, 30), Text = "", TextSize = 20, TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = Ui.GOLD, ZIndex = 2 })
+	local rbar = new("Frame", { Position = UDim2.new(0, 14, 1, -27), Size = UDim2.new(1, -28, 0, 15), BackgroundColor3 = Ui.INK, ZIndex = 2 }, rank.inst)
+	Ui.corner(rbar, 8)
+	local rfill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Ui.GOLD, ZIndex = 2 }, rbar)
+	Ui.corner(rfill, 8)
+	local rtext = Ui.text(rbar, { Size = UDim2.fromScale(1, 1), Text = "", TextSize = 12, ZIndex = 3, Outline = 2 })
+	local function drawRank()
+		local d = ctx.state
+		local r = player:GetAttribute("rank") or 1
+		local def = Config.ranks[math.clamp(r, 1, #Config.ranks)]
+		rankName.Text = ("RANK %d  %s"):format(r, def.name:upper())
+		local g = Util.G(d)
+		rankMult.Text = "x" .. (g < 100 and (string.format("%.1f", g):gsub("%.0$", "")) or Util.fmt(g))
+		local price = Util.rankPrice(d, r + 1)
+		if price == math.huge then
+			rfill.Size = UDim2.fromScale(1, 1)
+			rtext.Text = "MAX RANK"
+		else
+			local frac = math.clamp((player:GetAttribute("coins") or 0) / math.max(1, price), 0, 1)
+			rfill.Size = UDim2.fromScale(frac, 1)
+			rfill.BackgroundColor3 = frac >= 1 and C(120, 255, 120) or Ui.GOLD
+			rtext.Text = frac >= 1 and "RANK UP READY! CLICK" or (Util.fmt(player:GetAttribute("coins") or 0) .. " / " .. Util.fmt(price) .. " Coins")
 		end
 	end
-	for _, a in { "rank", "mastery", "chi", "rebirths" } do
-		ctx.player:GetAttributeChangedSignal(a):Connect(refreshRank)
+	player:GetAttributeChangedSignal("coins"):Connect(drawRank)
+	player:GetAttributeChangedSignal("rank"):Connect(drawRank)
+
+	-- boost timers under the rank banner
+	local boosts = new("Frame", { Position = UDim2.new(0.5, 0, 0, 80), AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(600, 30), BackgroundTransparency = 1 }, root)
+	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 8) }, boosts)
+	local boostPills = {}
+	for _, b in { { "coins", "x2 COINS", "yellow" }, { "chi", "x2 CHI", "teal" }, { "autosell", "AUTO-SELL", "green" }, { "auto", "AUTO-TRAIN", "blue" } } do
+		local pill = new("Frame", { Size = UDim2.fromOffset(142, 28), Visible = false, BackgroundColor3 = Ui.WHITE }, boosts)
+		Ui.corner(pill, 14)
+		Ui.stroke(pill, 3, Ui.INK)
+		Ui.fill(pill, b[3], true)
+		boostPills[b[1]] = { pill = pill, label = Ui.text(pill, { Size = UDim2.fromScale(1, 0.86), Text = "", TextSize = 14 }), name = b[2] }
 	end
-	refreshRank()
-	-- pulse the rank button when ready
-	RunService.RenderStepped:Connect(function()
-		if h.ready then
-			local s = 1 + math.sin(os.clock() * 7) * 0.06
-			h.rankBtn.Size = UDim2.fromOffset(120 * s, 44 * s)
+	local serverOffset = 0
+	function hud.setClock(serverTime)
+		serverOffset = serverTime - os.time()
+	end
+	task.spawn(function()
+		while true do
+			local d = ctx.state
+			local now = os.time() + serverOffset
+			for key, p in boostPills do
+				local left
+				if key == "auto" then
+					left = Util.has(d, "autoswing") and 0 or (player:GetAttribute("auto") or 0)
+					p.pill.Visible = ctx.auto and left > 0
+				else
+					left = ((d.boosts and d.boosts[key]) or 0) - now
+					p.pill.Visible = left > 0
+				end
+				if p.pill.Visible then
+					p.label.Text = p.name .. "  " .. Util.time(left)
+				end
+			end
+			task.wait(1)
 		end
 	end)
 
-	-- ===== menu buttons
-	local function menu(side, index, text, color, onClick)
-		local xs = side == "L" and 0 or 1
-		local b = Ui.button(root, {
-			Text = text, Color = color, Size = UDim2.fromOffset(104, 46), AnchorPoint = Vector2.new(xs, 0),
-			Position = UDim2.new(xs, side == "L" and 18 or -18, 0.5, -170 + (index - 1) * 54), TextSize = 17, Click = onClick,
-		})
-		h.buttons[text] = b
-		return b
+	-- ===== bottom: training buttons + combo meter
+	local bar = new("Frame", { Name = "Actions", Position = UDim2.new(0.5, 0, 1, -14), AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(560, 92), BackgroundTransparency = 1 }, root)
+	local bladeBtn = Ui.button(bar, { Text = "BLADE", Color = "white", Size = UDim2.fromOffset(120, 54), Position = UDim2.fromOffset(0, 34), TextSize = 20, Click = function()
+		ctx.setMode("blade")
+	end })
+	local fistBtn = Ui.button(bar, { Text = "KUNG FU", Color = "white", Size = UDim2.fromOffset(120, 54), Position = UDim2.fromOffset(130, 34), TextSize = 20, Click = function()
+		ctx.setMode("fist")
+	end })
+	hud.strike = Ui.button(bar, { Text = "STRIKE!", Color = "red", Size = UDim2.fromOffset(170, 80), Position = UDim2.fromOffset(260, 8), TextSize = 30, Radius = 22 })
+	local autoBtn = Ui.button(bar, { Text = "AUTO", Color = "grey", Size = UDim2.fromOffset(110, 54), Position = UDim2.fromOffset(440, 34), TextSize = 20, Click = function()
+		ctx.toggleAuto()
+	end })
+	Ui.text(bar, { Position = UDim2.fromOffset(0, 12), Size = UDim2.fromOffset(250, 18), Text = "Q swaps   |   E throws stars", TextSize = 13, TextColor3 = C(235, 240, 255) })
+	function hud.setMode(m)
+		bladeBtn.setColor(m == "blade" and "orange" or "white")
+		fistBtn.setColor(m == "fist" and "teal" or "white")
+		hud.strike.setColor(m == "blade" and "red" or "blue")
 	end
-	menu("L", 1, "BLADES", "red", function() ctx.panels.blades.toggle() end)
-	menu("L", 2, "STYLES", "gold", function() ctx.panels.styles.toggle() end)
-	menu("L", 3, "AURAS", "violet", function() ctx.panels.auras.toggle() end)
-	menu("L", 4, "PETS", "jade", function() ctx.panels.pets.toggle() end)
-	menu("L", 5, "ISLANDS", "azure", function() ctx.panels.islands.toggle() end)
-	menu("L", 6, "REWARDS", "gold", function() ctx.panels.rewards.toggle() end)
-	menu("R", 1, "TRADE", "jade", function() ctx.panels.trade.toggle() end)
-	menu("R", 2, "REBIRTH", "red", function() ctx.panels.rank.toggle() end)
-	menu("R", 3, "SETTINGS", "slate", function() ctx.panels.settings.toggle() end)
-
-	-- ===== bottom: mode switch, strike button, combo meter
-	local bottom = Ui.new("Frame", { Name = "Bottom", Size = UDim2.fromOffset(520, 180), Position = UDim2.new(0.5, 0, 1, -12), AnchorPoint = Vector2.new(0.5, 1), BackgroundTransparency = 1 }, root)
-	h.bottom = bottom
-	local combo = Ui.pill(bottom, { Size = UDim2.fromOffset(330, 34), Position = UDim2.new(0.5, 0, 0, 0), AnchorPoint = Vector2.new(0.5, 0) })
-	Ui.fill(combo, "night", false)
-	h.comboFill = Ui.new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Ui.WHITE }, combo)
-	Ui.corner(h.comboFill, UDim.new(0.5, 0))
-	Ui.fill(h.comboFill, "gold", false)
-	h.comboText = Ui.text(combo, { Size = UDim2.fromScale(1, 1), Text = "COMBO", TextSize = 16, ZIndex = 3 })
-	h.flow = Ui.text(bottom, { Size = UDim2.fromOffset(300, 28), Position = UDim2.new(0.5, 0, 0, 38), AnchorPoint = Vector2.new(0.5, 0), Text = "", TextSize = 20, TextColor3 = C(255, 130, 60) })
-	h.moveText = Ui.text(bottom, { Size = UDim2.fromOffset(300, 22), Position = UDim2.new(0.5, 0, 0, 64), AnchorPoint = Vector2.new(0.5, 0), Text = "", TextSize = 16, Font = Ui.BODY, TextColor3 = C(220, 210, 255) })
-
-	h.modeBlade = Ui.button(bottom, { Text = "BLADE  [1]", Color = "red", Size = UDim2.fromOffset(150, 52), Position = UDim2.new(0.5, -190, 1, -62), TextSize = 20, Click = function() ctx.setMode("blade") end })
-	h.modeFist = Ui.button(bottom, { Text = "KUNG FU  [2]", Color = "azure", Size = UDim2.fromOffset(150, 52), Position = UDim2.new(0.5, 40, 1, -62), TextSize = 20, Click = function() ctx.setMode("fist") end })
-	h.strike = Ui.button(bottom, { Text = "STRIKE", Color = "gold", Size = UDim2.fromOffset(112, 112), Position = UDim2.new(0.5, -56, 1, -128), Radius = 56, TextSize = 24, Name = "StrikeButton" })
-	h.auto = Ui.button(bottom, { Text = "AUTO", Color = "slate", Size = UDim2.fromOffset(80, 36), Position = UDim2.new(0.5, 124, 1, -118), TextSize = 16, Click = function() ctx.toggleAuto() end })
-	h.rate = Ui.text(bottom, { Size = UDim2.fromOffset(240, 20), Position = UDim2.new(0.5, 0, 1, 2), AnchorPoint = Vector2.new(0.5, 1), Text = "", TextSize = 14, Font = Ui.BODY, TextColor3 = C(255, 240, 200) })
-
-	function h.setMode(mode)
-		h.modeBlade.setColor(mode == "blade" and "red" or "slate")
-		h.modeFist.setColor(mode == "fist" and "azure" or "slate")
-		h.strike.setColor(mode == "blade" and "red" or "azure")
-		h.strike.setText(mode == "blade" and "SLASH" or "STRIKE")
-	end
-	function h.setAuto(on)
-		h.auto.setColor(on and "jade" or "slate")
+	function hud.setAuto(on)
+		autoBtn.setColor(on and "green" or "grey")
+		autoBtn.setText(on and "AUTO ON" or "AUTO")
 	end
 
-	function h.updateCombo(count, frac, flow, gain, kind, ringMult, moveName)
-		h.comboFill.Size = UDim2.fromScale(frac, 1)
-		h.comboText.Text = ("COMBO x%d   (+%d%%)"):format(count, math.floor(frac * 100))
-		h.flow.Text = flow and "DUAL FLOW  x1.5" or ""
-		h.moveText.Text = moveName or ""
-		h.rate.Text = ("+%s %s%s"):format(Util.fmt(gain), kind == "blade" and "Coins" or "Chi", ringMult > 1 and ("   (ring x" .. ringMult .. ")") or "")
-		h.lastCombo = os.clock()
-		if frac >= 1 then
-			h.comboFill.Fill.Color = ColorSequence.new(C(255, 255, 255), C(255, 120, 60))
-		else
-			Ui.fill(h.comboFill, "gold", false)
-		end
+	local combo = new("Frame", { Position = UDim2.new(0.5, 0, 1, -116), AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(360, 56), BackgroundTransparency = 1, Visible = false }, root)
+	local comboText = Ui.text(combo, { Size = UDim2.new(1, 0, 0, 34), Text = "", TextSize = 30, TextColor3 = Ui.GOLD, Outline = 3 })
+	local comboScale = new("UIScale", {}, comboText)
+	local cbar = new("Frame", { Position = UDim2.new(0.5, 0, 0, 38), AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(260, 14), BackgroundColor3 = Ui.INK }, combo)
+	Ui.corner(cbar, 7)
+	Ui.stroke(cbar, 3, Ui.INK)
+	local cfill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Ui.GOLD }, cbar)
+	Ui.corner(cfill, 7)
+	local moveText = Ui.text(combo, { Position = UDim2.fromOffset(0, -22), Size = UDim2.new(1, 0, 0, 20), Text = "", TextSize = 17 })
+	local comboT = 0
+	function hud.updateCombo(count, frac, flow, _, kind, ringMult, moveName)
+		comboT = os.clock()
+		combo.Visible = count >= 3
+		comboText.Text = ("COMBO x%d%s"):format(count, flow and "  DUAL FLOW!" or "")
+		comboText.TextColor3 = flow and C(255, 130, 220) or Ui.GOLD
+		cfill.Size = UDim2.fromScale(frac, 1)
+		moveText.Text = (moveName or "") .. (ringMult and ringMult > 1 and ("   RING x" .. ringMult) or "")
+		comboScale.Scale = 1.18
+		Ui.tween(comboScale, 0.15, { Scale = 1 })
 	end
 	RunService.Heartbeat:Connect(function()
-		if h.lastCombo and os.clock() - h.lastCombo > 1.3 then
-			h.lastCombo = nil
-			h.comboFill.Size = UDim2.fromScale(0, 1)
-			h.comboText.Text = "COMBO"
-			h.flow.Text = ""
-			h.rate.Text = ""
-			h.moveText.Text = ""
+		if combo.Visible and os.clock() - comboT > 1.3 then
+			combo.Visible = false
 		end
 	end)
 
-	-- ===== toasts
-	local toastHolder = Ui.new("Frame", { Size = UDim2.fromOffset(420, 300), Position = UDim2.new(0.5, 0, 0, 92), AnchorPoint = Vector2.new(0.5, 0), BackgroundTransparency = 1 }, root)
-	Ui.new("UIListLayout", { HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, toastHolder)
-	local order = 0
-	function h.toast(text, kind)
-		order += 1
-		local col = kind == "good" and "jade" or kind == "bad" and "red" or kind == "event" and "violet" or "night"
-		local t = Ui.pill(toastHolder, { Size = UDim2.fromOffset(400, 40), LayoutOrder = order, BackgroundTransparency = 0 })
-		Ui.fill(t, col, true)
-		local l = Ui.text(t, { Size = UDim2.new(1, -20, 1, 0), Position = UDim2.fromOffset(10, 0), Text = text, TextSize = 15, Font = Ui.BODY, TextWrapped = true })
-		t.Position = UDim2.fromOffset(0, -20)
-		local scale = Ui.new("UIScale", { Scale = 0.6 }, t)
-		Ui.tween(scale, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
-		task.delay(4.2, function()
-			Ui.tween(scale, 0.25, { Scale = 0.01 })
-			task.delay(0.26, function()
-				t:Destroy()
+	-- ===== flying "+N" popups: pop near the middle, then fly to their stat block
+	local pops = 0
+	function hud.pop(kind: string, text: string)
+		if pops > 14 or not root.Visible then
+			return
+		end
+		pops += 1
+		local block = blocks[kind]
+		local f = new("Frame", { Size = UDim2.fromOffset(170, 40), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, ZIndex = 8,
+			Position = UDim2.new(0.5, math.random(-190, 190), 0.5, math.random(-150, 10)) }, root)
+		Ui.icon(f, kind, 34, { Position = UDim2.fromOffset(0, 3), ZIndex = 8 })
+		local label = Ui.text(f, { Position = UDim2.fromOffset(40, 0), Size = UDim2.new(1, -40, 1, 0), Text = text, TextSize = 28, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 8, Outline = 3 })
+		local s = new("UIScale", { Scale = 0.3 }, f)
+		Ui.tween(s, 0.16, { Scale = 1.1 }, Enum.EasingStyle.Back)
+		task.delay(0.42, function()
+			local target = block and UDim2.fromOffset(block.frame.AbsolutePosition.X / scale.Scale + 110, block.frame.AbsolutePosition.Y / scale.Scale + 24) or UDim2.new(0.5, 0, 0.3, 0)
+			Ui.tween(f, 0.38, { Position = target }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			Ui.tween(s, 0.38, { Scale = 0.5 })
+			Ui.tween(label, 0.38, { TextTransparency = 0.4 })
+			task.delay(0.4, function()
+				f:Destroy()
+				pops -= 1
 			end)
 		end)
 	end
+
+	-- ===== toasts
+	local toasts = new("Frame", { Position = UDim2.new(0.5, 0, 0, 116), AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(640, 200), BackgroundTransparency = 1, ZIndex = 40 }, app)
+	new("UIListLayout", { Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder }, toasts)
+	local toastN = 0
+	function hud.toast(text, kind)
+		if not text or text == "" then
+			return
+		end
+		toastN += 1
+		local color = kind == "good" and "green" or kind == "bad" and "red" or kind == "event" and "purple" or "navy"
+		local f = new("Frame", { Size = UDim2.fromOffset(math.clamp(#text * 10 + 50, 220, 640), 40), LayoutOrder = toastN, BackgroundColor3 = Ui.WHITE, ZIndex = 40 }, toasts)
+		Ui.corner(f, 14)
+		Ui.stroke(f, 3, Ui.INK)
+		Ui.fill(f, color, true)
+		Ui.text(f, { Size = UDim2.new(1, -16, 0.86, 0), Position = UDim2.fromOffset(8, 0), Text = text, TextScaled = true, ZIndex = 41 })
+		local s = new("UIScale", { Scale = 0.6 }, f)
+		Ui.tween(s, 0.2, { Scale = 1 }, Enum.EasingStyle.Back)
+		task.delay(kind == "event" and 6 or 3.6, function()
+			Ui.tween(s, 0.15, { Scale = 0 })
+			task.wait(0.16)
+			f:Destroy()
+		end)
+		local kids = toasts:GetChildren()
+		if #kids > 5 then
+			for _, k in kids do
+				if k:IsA("Frame") then
+					k:Destroy()
+					break
+				end
+			end
+		end
+	end
+
+	-- ===== tutorial hint
+	local hint = new("Frame", { Position = UDim2.new(0.5, 0, 1, -182), AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(560, 42), BackgroundColor3 = Ui.WHITE, Visible = false }, root)
+	Ui.corner(hint, 16)
+	Ui.stroke(hint, 3, Ui.INK)
+	Ui.fill(hint, "yellow", true)
+	local hintText = Ui.text(hint, { Size = UDim2.new(1, -20, 0.86, 0), Position = UDim2.fromOffset(10, 0), Text = "", TextScaled = true })
+	local hintScale = new("UIScale", {}, hint)
+	local function drawHint()
+		local step = player:GetAttribute("tut") or 6
+		hint.Visible = HINTS[step] ~= nil
+		hintText.Text = HINTS[step] or ""
+	end
+	player:GetAttributeChangedSignal("tut"):Connect(drawHint)
+	drawHint()
+	task.spawn(function()
+		while true do
+			Ui.tween(hintScale, 0.6, { Scale = 1.05 }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+			task.wait(0.6)
+			Ui.tween(hintScale, 0.6, { Scale = 1 }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+			task.wait(0.6)
+		end
+	end)
 
 	-- ===== island banner
-	local ib = Ui.new("Frame", { Size = UDim2.fromOffset(620, 110), Position = UDim2.new(0.5, 0, 0.22, 0), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Visible = false }, root)
-	h.ibName = Ui.text(ib, { Size = UDim2.new(1, 0, 0.6, 0), Text = "", TextSize = 56, Outline = 4 })
-	h.ibSub = Ui.text(ib, { Size = UDim2.new(1, 0, 0.3, 0), Position = UDim2.fromScale(0, 0.62), Text = "", TextSize = 20, Font = Ui.BODY, TextColor3 = Ui.GOLD })
-	function h.islandBanner(def)
-		h.ibName.Text = def.name
-		h.ibSub.Text = def.blurb .. "   Training ring x" .. def.mult
-		h.ibName.TextColor3 = def.accent
-		ib.Visible = true
-		h.ibName.TextTransparency, h.ibSub.TextTransparency = 1, 1
-		Ui.tween(h.ibName, 0.4, { TextTransparency = 0 })
-		Ui.tween(h.ibSub, 0.4, { TextTransparency = 0 })
+	local banner = new("Frame", { Position = UDim2.fromScale(0.5, 0.26), AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(620, 110), BackgroundTransparency = 1, Visible = false, ZIndex = 30 }, app)
+	local bTitle = Ui.text(banner, { Size = UDim2.new(1, 0, 0, 64), Text = "", TextSize = 56, Outline = 5, ZIndex = 30 })
+	local bSub = Ui.text(banner, { Position = UDim2.fromOffset(0, 66), Size = UDim2.new(1, 0, 0, 30), Text = "", TextSize = 22, TextColor3 = Ui.GOLD, ZIndex = 30 })
+	local bScale = new("UIScale", {}, banner)
+	local bannerN = 0
+	function hud.islandBanner(def)
+		bannerN += 1
+		local n = bannerN
+		bTitle.Text = def.name:upper()
+		bTitle.TextColor3 = def.accent:Lerp(Ui.WHITE, 0.35)
+		bSub.Text = def.blurb .. "   Training ring x" .. tostring(def.ring)
+		banner.Visible = true
+		bScale.Scale = 0.5
+		Ui.tween(bScale, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
 		task.delay(3, function()
-			Ui.tween(h.ibName, 0.6, { TextTransparency = 1 })
-			Ui.tween(h.ibSub, 0.6, { TextTransparency = 1 })
-			task.delay(0.7, function()
-				ib.Visible = false
-			end)
+			if n == bannerN then
+				Ui.tween(bScale, 0.2, { Scale = 0 })
+				task.wait(0.2)
+				banner.Visible = n ~= bannerN
+			end
 		end)
 	end
 
-	-- UIScale so the whole HUD fits any screen
-	local sc = Ui.new("UIScale", {}, gui)
-	local function resize()
-		local v = gui.Parent.AbsoluteSize
-		sc.Scale = math.clamp(math.min(v.X / 1500, v.Y / 820), 0.55, 1.35)
-		gui.Size = UDim2.fromScale(1 / sc.Scale, 1 / sc.Scale)
+	-- ===== duel bar
+	local duel = new("Frame", { Position = UDim2.new(0.5, 0, 0, 116), AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(620, 60), BackgroundTransparency = 1, Visible = false, ZIndex = 10 }, root)
+	local sides = {}
+	for i = 1, 2 do
+		local f = new("Frame", { Position = UDim2.fromOffset(i == 1 and 0 or 330, 24), Size = UDim2.fromOffset(290, 26), BackgroundColor3 = Ui.INK, ZIndex = 10 }, duel)
+		Ui.corner(f, 12)
+		Ui.stroke(f, 3, Ui.INK)
+		local fill = new("Frame", { Size = UDim2.fromScale(1, 1), AnchorPoint = Vector2.new(i == 1 and 0 or 1, 0), Position = UDim2.fromScale(i == 1 and 0 or 1, 0), BackgroundColor3 = i == 1 and C(86, 214, 60) or C(250, 74, 84), ZIndex = 10 }, f)
+		Ui.corner(fill, 12)
+		local name = Ui.text(duel, { Position = UDim2.fromOffset(i == 1 and 0 or 330, 0), Size = UDim2.fromOffset(290, 22), Text = "", TextSize = 18, TextXAlignment = i == 1 and Enum.TextXAlignment.Left or Enum.TextXAlignment.Right, ZIndex = 10 })
+		sides[i] = { fill = fill, name = name }
 	end
-	gui.Parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
-	resize()
-	h.scale = sc
-	return h
+	Ui.text(duel, { Position = UDim2.fromOffset(290, 20), Size = UDim2.fromOffset(40, 34), Text = "VS", TextSize = 24, TextColor3 = Ui.GOLD, ZIndex = 11 })
+	local duelMax = 100
+	function hud.duelStart(a, b, hp)
+		duelMax = hp
+		sides[1].name.Text, sides[2].name.Text = a, b
+		sides[1].fill.Size, sides[2].fill.Size = UDim2.fromScale(1, 1), UDim2.fromScale(1, 1)
+		duel.Visible = true
+		hud.bigText("DUEL!", C(255, 120, 120))
+	end
+	function hud.duelHp(a, b)
+		Ui.tween(sides[1].fill, 0.15, { Size = UDim2.fromScale(a / duelMax, 1) })
+		Ui.tween(sides[2].fill, 0.15, { Size = UDim2.fromScale(b / duelMax, 1) })
+	end
+	function hud.duelEnd(winner)
+		hud.bigText(winner .. " WINS!", Ui.GOLD)
+		task.delay(2.5, function()
+			duel.Visible = false
+		end)
+	end
+
+	-- big centre text for moments (rank up, duel start, sell)
+	function hud.bigText(text, color)
+		local t = Ui.text(app, { Position = UDim2.fromScale(0.5, 0.36), AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(900, 90), Text = text, TextSize = 64, TextColor3 = color or Ui.WHITE, Outline = 5, ZIndex = 35 })
+		local s = new("UIScale", { Scale = 0.3 }, t)
+		Ui.tween(s, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
+		task.delay(1.6, function()
+			Ui.tween(s, 0.2, { Scale = 0 })
+			task.wait(0.2)
+			t:Destroy()
+		end)
+	end
+
+	ctx.onSync(function()
+		drawRank()
+		setStat("might", player:GetAttribute("might") or 0)
+	end)
+	drawRank()
+	return hud
 end
 
 return Hud

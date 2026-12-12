@@ -57,7 +57,11 @@ end
 
 -- ===== camera shake (local player only), a decaying offset applied each render step
 local shakeAmt, shakeT = 0, 0
+Vfx.shakeOn = true
 function Vfx.shake(amount: number, secs: number?)
+	if not Vfx.shakeOn then
+		return
+	end
 	shakeAmt = math.max(shakeAmt, amount)
 	shakeT = math.max(shakeT, secs or 0.25)
 end
@@ -300,13 +304,13 @@ function Vfx.gain(kind: string, amount: number, mult: number?)
 end
 
 -- ===== big moments
-function Vfx.rankUp(player: Player, rankName: string, rankIndex: number)
+function Vfx.rankUp(player: Player, rankName: string, rankIndex: number, element)
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
 	if not hrp then
 		return
 	end
-	local el = Config.elements[Config.islands[math.clamp(math.floor((rankIndex + 1) / 2), 1, 7)].element]
+	local el = element or Config.elements[Config.islands[math.clamp(math.floor((rankIndex + 1) / 2), 1, #Config.islands)].element]
 	play(char, Anims.triumph)
 	for i = 1, 4 do
 		task.delay(i * 0.12, function()
@@ -341,6 +345,74 @@ function Vfx.bossSlam(pos: Vector3, el)
 		end)
 	end
 	Vfx.shake(1.3, 0.4)
+end
+
+-- throwing star: a spinning star flies out ahead of the player and bursts
+function Vfx.star(player: Player, index: number)
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	local def = Config.stars[index]
+	if not hrp or not def then
+		return
+	end
+	if Anims.jab then
+		play(char, Anims.jab, 1.2)
+	end
+	local star = Instance.new("Part")
+	star.Anchored, star.CanCollide, star.CanQuery, star.CanTouch, star.CastShadow = true, false, false, false, false
+	star.Size = Vector3.new(2.2, 0.3, 2.2)
+	star.Color = def.col
+	star.Material = Enum.Material.Neon
+	local second = star:Clone()
+	local from = hrp.CFrame * CFrame.new(0.8, 0.6, -2)
+	local dir = hrp.CFrame.LookVector
+	star.Parent, second.Parent = fx, fx
+	local t0 = os.clock()
+	local conn
+	conn = RunService.RenderStepped:Connect(function()
+		local u = (os.clock() - t0) / 0.45
+		local pos = from.Position + dir * (u * 42)
+		star.CFrame = CFrame.new(pos) * CFrame.Angles(0, u * 28, 0)
+		second.CFrame = star.CFrame * CFrame.Angles(0, math.pi / 4, 0)
+		if u >= 1 then
+			conn:Disconnect()
+			star:Destroy()
+			second:Destroy()
+			Vfx.burst(pos, def.col, C(255, 255, 255), 16, 24, 1.2)
+			Vfx.ring(CFrame.new(pos) * CFrame.Angles(math.pi / 2, 0, 0), def.col, 1, 9, 0.3, 0.15)
+			dummyShake(pos)
+		end
+	end)
+	Vfx.sound("rbxasset://sounds/swordlunge.wav", 0.3, 1.6, hrp)
+end
+
+-- selling: a fountain of coins around the player
+function Vfx.sell(player: Player)
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not hrp then
+		return
+	end
+	Vfx.burst(hrp.Position + Vector3.new(0, 1, 0), C(255, 214, 60), C(255, 250, 200), 40, 30, 1.5)
+	Vfx.ring(CFrame.new(hrp.Position - Vector3.new(0, 2.8, 0)), C(255, 214, 60), 2, 22, 0.5, 0.3)
+	for i = 1, 10 do
+		local coin = Instance.new("Part")
+		coin.Anchored, coin.CanCollide, coin.CanQuery, coin.CanTouch, coin.CastShadow = true, false, false, false, false
+		coin.Shape = Enum.PartType.Cylinder
+		coin.Size = Vector3.new(0.25, 1.3, 1.3)
+		coin.Color = C(255, 205, 50)
+		coin.Material = Enum.Material.Neon
+		local a = i / 10 * math.pi * 2
+		local start = hrp.Position + Vector3.new(math.cos(a) * 2, 0, math.sin(a) * 2)
+		coin.CFrame = CFrame.new(start) * CFrame.Angles(0, a, 0)
+		coin.Parent = fx
+		tween(coin, 0.5, { CFrame = CFrame.new(start + Vector3.new(math.cos(a) * 3, 7, math.sin(a) * 3)) * CFrame.Angles(0, a + 6, 0), Transparency = 0.2 }, Enum.EasingStyle.Quad)
+		task.delay(0.5, function()
+			tween(coin, 0.3, { CFrame = CFrame.new(hrp.Position + Vector3.new(0, 2, 0)), Size = Vector3.new(0.1, 0.3, 0.3) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		end)
+		Debris:AddItem(coin, 0.85)
+	end
+	Vfx.sound("rbxasset://sounds/electronicpingshort.wav", 0.4, 1.4, hrp)
 end
 
 -- hatch / reveal sparkle

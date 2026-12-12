@@ -2,10 +2,3 @@
 *.lock
 clips/
 
-
-*.rbxl
-*.rbxlx
-*.rbxlx.lock
-*.rbxl.lock
-build/
-*.rbxm

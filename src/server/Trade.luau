@@ -1,4 +1,4 @@
--- Player trading: request/accept, both sides add pets, blades, styles, auras and coins, both LOCK, then both
+-- Player trading: request/accept, both sides add pets, blades, styles, auras and gems, both LOCK, then both
 -- CONFIRM. Any change unlocks everyone (no bait-and-switch). A fairness meter compares offered value.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -25,8 +25,8 @@ end
 
 local function itemValue(kind, ident, petId)
 	if kind == "pet" then
-		local def = Config.petById[petId]
-		return def and 25000 * 4 ^ (def.rarity - 1) * (1 + def.boost) or 0
+		local def = Config.petById[petId and petId.id]
+		return def and Config.cloneCost(def, petId.evo or 0) * (1 + ((petId.lvl or 1) - 1) * 0.02) or 0
 	end
 	local list = kind == "sword" and Config.swords or kind == "style" and Config.styles or Config.auras
 	local def = Util.byId(list, ident)
@@ -37,16 +37,17 @@ local function view(s, me: Player)
 	local other = s.a == me and s.b or s.a
 	local function side(p)
 		local o = s.offer[p]
-		local items, val = {}, o.coins
+		local items, val = {}, o.gems
 		local d = Data.get(p)
 		for _, it in o.items do
-			local petId = it.kind == "pet" and find(d, "pet", it.id) and find(d, "pet", it.id).id or nil
-			table.insert(items, { kind = it.kind, id = it.id, petId = petId })
-			val += itemValue(it.kind, it.id, petId)
+			local pet = it.kind == "pet" and find(d, "pet", it.id) or nil
+			table.insert(items, { kind = it.kind, id = it.id, petId = pet and pet.id, evo = pet and pet.evo or 0, lvl = pet and pet.lvl or 1 })
+			val += itemValue(it.kind, it.id, pet)
 		end
-		return { items = items, coins = o.coins, locked = s.locked[p], confirmed = s.confirmed[p], value = val }
+		return { items = items, gems = o.gems, locked = s.locked[p], confirmed = s.confirmed[p], value = val }
 	end
-	return { type = "session", partner = other.DisplayName, partnerId = other.UserId, mine = side(me), theirs = side(other) }
+	local wait = s.lockT and math.max(0, 5 - (os.clock() - s.lockT)) or nil
+	return { type = "session", partner = other.DisplayName, partnerId = other.UserId, mine = side(me), theirs = side(other), wait = wait }
 end
 
 local function push(s)
@@ -64,6 +65,7 @@ local function close(s, text)
 end
 
 local function unlock(s)
+	s.lockT = nil
 	s.locked[s.a], s.locked[s.b] = false, false
 	s.confirmed[s.a], s.confirmed[s.b] = false, false
 end
@@ -77,8 +79,8 @@ local function validate(s)
 		if not d or not pd then
 			return false, "A player left"
 		end
-		if o.coins > d.coins then
-			return false, p.DisplayName .. " does not have those coins"
+		if o.gems > d.gems then
+			return false, p.DisplayName .. " does not have those gems"
 		end
 		for _, it in o.items do
 			if it.kind == "pet" then
@@ -107,13 +109,13 @@ local function finish(s)
 	end
 	local da, db = Data.get(s.a), Data.get(s.b)
 	local function move(from, to, o)
-		from.coins -= o.coins
-		to.coins += o.coins
+		from.gems -= o.gems
+		to.gems += o.gems
 		for _, it in o.items do
 			if it.kind == "pet" then
 				local p = find(from, "pet", it.id)
 				table.remove(from.pets, table.find(from.pets, p))
-				table.insert(to.pets, { uid = to.nextUid, id = p.id })
+				table.insert(to.pets, { uid = to.nextUid, id = p.id, evo = p.evo or 0, lvl = p.lvl or 1, xp = p.xp or 0 })
 				to.nextUid += 1
 			else
 				local key = it.kind == "sword" and "swords" or it.kind == "style" and "styles" or "auras"
@@ -126,8 +128,14 @@ local function finish(s)
 			end
 		end
 	end
+	if #da.pets - #s.offer[s.a].items + #s.offer[s.b].items > Util.petStorage(da) or #db.pets - #s.offer[s.b].items + #s.offer[s.a].items > Util.petStorage(db) then
+		close(s, "Not enough pet storage")
+		return
+	end
 	move(da, db, s.offer[s.a])
 	move(db, da, s.offer[s.b])
+	Game.stat(da, "trades", 1)
+	Game.stat(db, "trades", 1)
 	Game.sync(s.a)
 	Game.sync(s.b)
 	Game.notify(s.a, "Trade complete!", "good")
@@ -171,8 +179,8 @@ function A.trade_accept(player, d, userId)
 		return false, "Busy"
 	end
 	local s = { a = p.from, b = player, offer = {}, locked = {}, confirmed = {} }
-	s.offer[s.a] = { items = {}, coins = 0 }
-	s.offer[s.b] = { items = {}, coins = 0 }
+	s.offer[s.a] = { items = {}, gems = 0 }
+	s.offer[s.b] = { items = {}, gems = 0 }
 	session[s.a], session[s.b] = s, s
 	push(s)
 	return true, ""
@@ -193,10 +201,7 @@ function A.trade_add(player, d, key)
 			return false, "Unequip that pet first"
 		end
 	else
-		local listKey = kind == "sword" and "swords" or kind == "style" and "styles" or kind == "aura" and "auras" or nil
-		if not listKey or not d[listKey][id] or (Util.byId(Config[listKey], id) or { price = 0 }).price == 0 then
-			return false, "Cannot trade that"
-		end
+		return false, "Only pets and Gems can be traded"
 	end
 	local o = s.offer[player]
 	for _, it in o.items do
@@ -230,13 +235,13 @@ function A.trade_remove(player, d, key)
 	return true, ""
 end
 
-function A.trade_coins(player, d, n)
+function A.trade_gems(player, d, n)
 	local s = session[player]
 	n = math.floor(tonumber(n) or 0)
 	if not s then
 		return false
 	end
-	s.offer[player].coins = math.clamp(n, 0, math.floor(d.coins))
+	s.offer[player].gems = math.clamp(n, 0, math.floor(d.gems))
 	unlock(s)
 	push(s)
 	return true, ""
@@ -249,6 +254,8 @@ function A.trade_lock(player)
 	end
 	s.locked[player] = not s.locked[player]
 	s.confirmed[s.a], s.confirmed[s.b] = false, false
+	-- both locked: a 5 second look-it-over delay before anyone can confirm
+	s.lockT = (s.locked[s.a] and s.locked[s.b]) and os.clock() or nil
 	push(s)
 	return true, ""
 end
@@ -257,6 +264,9 @@ function A.trade_confirm(player)
 	local s = session[player]
 	if not s or not (s.locked[s.a] and s.locked[s.b]) then
 		return false, "Both players must lock first"
+	end
+	if not s.lockT or os.clock() - s.lockT < 5 then
+		return false, "Look it over... confirm unlocks in a few seconds"
 	end
 	s.confirmed[player] = true
 	if s.confirmed[s.a] and s.confirmed[s.b] then

@@ -2,7 +2,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
-local Lighting = game:GetService("Lighting")
+local CollectionService = game:GetService("CollectionService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
@@ -15,15 +15,24 @@ local Panels = require(script.Parent.Panels)
 local Gear = require(script.Parent.Gear)
 local Pets = require(script.Parent.Pets)
 local Vfx = require(script.Parent.Vfx)
+local Anims = require(script.Parent.Anims)
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
+local C = Color3.fromRGB
 
-local ctx = { player = player, R = R, auto = false, shakeOn = true, clipMode = false }
+local ctx = { player = player, R = R, auto = false, clipMode = false }
+-- same shape as the server's save data; replaced by the first Sync
 ctx.state = {
-	swords = { bokken = true }, styles = { wanderer = true }, auras = {}, pets = {}, equipped = {}, sword = "bokken", style = "wanderer",
-	rank = 1, rebirths = 0, lastFreeEgg = 0, streak = 0, lastDaily = 0, codes = {}, coins = 0, chi = 0, mastery = 0,
+	might = 0, coins = 0, chi = 0, gems = 0, souls = 0, karma = 0, path = "", rank = 1, island = 1, found = { ["1"] = true },
+	sword = "bokken", belt = "white", style = "wanderer", star = 0, swords = { bokken = true }, belts = { white = true }, styles = { wanderer = true }, auras = {},
+	skills = { jump = 1, speed = 1 }, kskills = {}, elements = {}, styleXp = {}, pets = {}, equipped = {}, boosts = {}, auto = 0, chests = {}, streak = 0,
+	spinDay = 0, spinsUsed = 0, extraSpins = 0, codes = {}, tut = 1, flags = {}, stats = {},
 }
+local clockOffset = 0
+function ctx.now()
+	return os.time() + clockOffset
+end
 local syncHandlers = {}
 function ctx.onSync(fn)
 	table.insert(syncHandlers, fn)
@@ -40,17 +49,17 @@ end
 
 -- ===== gui shell
 local screen = Instance.new("ScreenGui")
-screen.Name = "ChiUI"
+screen.Name = "GameUI"
 screen.ResetOnSpawn = false
 screen.IgnoreGuiInset = true
 screen.DisplayOrder = 5
+screen.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screen.Parent = playerGui
 local app = Instance.new("Frame")
 app.Name = "App"
 app.Size = UDim2.fromScale(1, 1)
 app.BackgroundTransparency = 1
 app.Parent = screen
--- keep the default backpack/health/chat-less look clean
 pcall(function()
 	game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
 	game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
@@ -59,8 +68,13 @@ end)
 ctx.hud = Hud.build(app, ctx)
 local hud = ctx.hud
 ctx.panels = Panels.build(app, ctx)
+local panels = ctx.panels
 
--- ===== mode, auto, clip mode
+local function hrp()
+	return player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+end
+
+-- ===== mode, auto-train, clip mode
 local mode = "blade"
 local holding = false
 local lastStrike = 0
@@ -71,40 +85,26 @@ function ctx.setMode(m)
 end
 ctx.setMode("blade")
 function ctx.toggleAuto()
-	if (player:GetAttribute("rank") or 1) < 3 and not ctx.auto then
-		hud.toast("Auto-train unlocks at Disciple rank", "bad")
-		return
-	end
-	ctx.auto = not ctx.auto
+	local want = not ctx.auto
+	local ok, msg = ctx.call("auto", want and 1 or 0)
+	ctx.auto = ok and want
 	hud.setAuto(ctx.auto)
+	if msg and msg ~= "" then
+		hud.toast(msg, ok and "info" or "bad")
+	end
 end
 function ctx.setClipMode(on)
 	ctx.clipMode = on
 	hud.root.Visible = not on
-	if on then
-		hud.toast("Clip mode on (toggle in Settings or type /clip)", "info")
-	end
-end
-local function anyWindowOpen()
-	for _, p in ctx.panels do
-		if typeof(p) == "table" and p.root and p.root.Visible then
-			return true
-		end
-	end
-	return false
 end
 
-local function strikeOnce(force)
+local function strikeOnce(isAuto)
 	local now = os.clock()
-	if now - lastStrike < 0.15 then
+	if now - lastStrike < 0.13 or not hrp() then
 		return
 	end
 	lastStrike = now
-	local char = player.Character
-	if not char or not char:FindFirstChild("HumanoidRootPart") then
-		return
-	end
-	R.Train:FireServer(mode)
+	R.Train:FireServer(mode, isAuto == true or nil)
 	moveI = moveI % 3 + 1
 	local anim, name
 	if mode == "fist" then
@@ -119,10 +119,30 @@ local function strikeOnce(force)
 end
 ctx.strikeOnce = strikeOnce
 
+local lastStar = 0
+local function throwStar()
+	if (player:GetAttribute("star") or 0) < 1 then
+		hud.toast("Buy Throwing Stars in the SHOP (Skills tab) first", "info")
+		return
+	end
+	if os.clock() - lastStar > 0.85 and hrp() then
+		lastStar = os.clock()
+		R.Train:FireServer("star")
+	end
+end
+
+-- ===== input
+local freshJump = false
 UserInputService.InputBegan:Connect(function(input, processed)
-	if input.UserInputType == Enum.UserInputType.MouseButton1 and not processed and not anyWindowOpen() then
+	if input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.ButtonA then
+		freshJump = true
+	end
+	if processed then
+		return
+	end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 and not panels.anyOpen() then
 		holding = true
-	elseif not processed and input.UserInputType == Enum.UserInputType.Keyboard then
+	elseif input.UserInputType == Enum.UserInputType.Keyboard then
 		if input.KeyCode == Enum.KeyCode.One then
 			ctx.setMode("blade")
 		elseif input.KeyCode == Enum.KeyCode.Two then
@@ -131,6 +151,8 @@ UserInputService.InputBegan:Connect(function(input, processed)
 			ctx.setMode(mode == "blade" and "fist" or "blade")
 		elseif input.KeyCode == Enum.KeyCode.F then
 			holding = true
+		elseif input.KeyCode == Enum.KeyCode.E then
+			throwStar()
 		end
 	end
 end)
@@ -150,92 +172,233 @@ hud.strike.MouseLeave:Connect(function()
 end)
 
 RunService.RenderStepped:Connect(function()
-	if (holding or ctx.auto) and not ctx.demoBusy then
-		if os.clock() - lastStrike >= (holding and 0.17 or 0.22) then
-			strikeOnce()
+	if ctx.demoBusy then
+		return
+	end
+	if holding then
+		if os.clock() - lastStrike >= 0.15 then
+			strikeOnce(false)
+		end
+	elseif ctx.auto and os.clock() - lastStrike >= 0.24 then
+		strikeOnce(true)
+	end
+end)
+
+-- ===== Sky Jump: extra jumps in the air (level from the "jumps" attribute)
+local jumpsUsed, lastJump = 0, 0
+local function hookChar(char)
+	local hum = char:WaitForChild("Humanoid", 10)
+	if not hum then
+		return
+	end
+	hum.StateChanged:Connect(function(_, new)
+		if new == Enum.HumanoidStateType.Landed or new == Enum.HumanoidStateType.Running then
+			jumpsUsed = 0
+		end
+	end)
+end
+player.CharacterAdded:Connect(hookChar)
+if player.Character then
+	task.spawn(hookChar, player.Character)
+end
+UserInputService.JumpRequest:Connect(function()
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = hrp()
+	if not hum or not root then
+		return
+	end
+	local touch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	local state = hum:GetState()
+	local inAir = state == Enum.HumanoidStateType.Freefall or state == Enum.HumanoidStateType.Jumping
+	if not inAir then
+		lastJump = os.clock()
+		freshJump = false
+		return
+	end
+	if (freshJump or touch) and os.clock() - lastJump > 0.25 and jumpsUsed < (player:GetAttribute("jumps") or 1) - 1 then
+		freshJump = false
+		jumpsUsed += 1
+		lastJump = os.clock()
+		local v = root.AssemblyLinearVelocity
+		root.AssemblyLinearVelocity = Vector3.new(v.X, 62, v.Z)
+		Vfx.ring(CFrame.new(root.Position - Vector3.new(0, 3, 0)), C(255, 255, 255), 2, 9, 0.35, 0.2)
+		Vfx.burst(root.Position - Vector3.new(0, 3, 0), C(200, 240, 255), C(255, 255, 255), 8, 10, 0.9)
+	end
+end)
+
+-- ===== walk-up pads: step on one to open its window (or its chest)
+task.spawn(function()
+	local current
+	while true do
+		task.wait(0.15)
+		local root = hrp()
+		local on
+		if root and not ctx.demoBusy then
+			for _, pad in CollectionService:GetTagged("Pad") do
+				local d = root.Position - pad.Position
+				if math.abs(d.Y) < 7 and (d.X * d.X + d.Z * d.Z) < (pad.Size.Y / 2) ^ 2 then
+					on = pad
+					break
+				end
+			end
+		end
+		if on ~= current then
+			current = on
+			if on then
+				ctx.open(on:GetAttribute("Open"))
+			end
+		end
+	end
+end)
+
+-- chest signs show their timers
+task.spawn(function()
+	while true do
+		task.wait(1)
+		local d = ctx.state
+		for _, sign in CollectionService:GetTagged("ChestSign") do
+			local chest = Config.chestById[sign:GetAttribute("Chest")]
+			local bb = sign:FindFirstChildOfClass("BillboardGui")
+			local labels = bb and bb:GetChildren()
+			if chest and labels and labels[2] then
+				local wait = (d.chests[chest.id] or 0) + Util.chestEvery(d, chest) - ctx.now()
+				labels[2].Text = wait > 0 and Util.time(wait) or "READY! Step on the pad"
+				labels[2].TextColor3 = wait > 0 and C(255, 255, 255) or C(150, 255, 150)
+			end
 		end
 	end
 end)
 
 -- ===== remotes
-R.Sync.OnClientEvent:Connect(function(data)
+R.Sync.OnClientEvent:Connect(function(data, serverTime)
 	ctx.state = data
+	if serverTime then
+		clockOffset = serverTime - os.time()
+		hud.setClock(serverTime)
+	end
 	for _, fn in syncHandlers do
 		fn(data)
 	end
-	for _, p in { "blades", "styles", "auras", "pets" } do
-		local w = ctx.panels[p]
-		if w.root.Visible and w.refresh then
-			w.refresh()
-		end
-	end
-	if ctx.panels.rewards.root.Visible then
-		ctx.panels.rewards.refresh()
-	end
-	if ctx.panels.islands.root.Visible then
-		ctx.panels.islands.refresh()
-	end
+	panels.refreshVisible()
 end)
 R.Notify.OnClientEvent:Connect(function(text, kind)
 	hud.toast(text, kind)
 end)
-R.Combo.OnClientEvent:Connect(function(count, frac, flow, gain, kind, ringMult, moveName)
+local lastFull = 0
+R.Combo.OnClientEvent:Connect(function(count, frac, flow, gain, kind, ringMult, moveName, full)
 	ctx.lastCombo = count
 	hud.updateCombo(count, frac, flow, gain, kind, ringMult, moveName)
-	Vfx.gain(kind, gain, ringMult)
+	if kind == "blade" then
+		if full and os.clock() - lastFull > 1.5 then
+			lastFull = os.clock()
+			hud.pop("might", "BELT FULL!")
+		elseif not full then
+			hud.pop("might", "+" .. Util.fmt(gain))
+		end
+	else
+		hud.pop("chi", "+" .. Util.fmt(gain))
+		Pets.chiSpark(player, C(120, 240, 255))
+	end
 end)
-R.Hatch.OnClientEvent:Connect(function(petId, uid, eggId)
-	task.spawn(ctx.panels.hatch, petId, uid, eggId)
+R.Hatch.OnClientEvent:Connect(function(petId, uid, source, evo, n)
+	task.spawn(panels.hatch, petId, uid, source, evo, n)
 end)
 R.Fx.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 	if kind == "strike" then
 		if a ~= player then
 			Vfx.strike(a, b, c, d, e, false)
 		end
+	elseif kind == "star" then
+		Vfx.star(a, b)
+		if a == player then
+			hud.pop("might", "+" .. Util.fmt(c))
+		end
+	elseif kind == "sell" then
+		hud.pop("coins", "+" .. Util.fmt(a))
+		hud.pop("coins", "SOLD!")
+		Vfx.sell(player)
 	elseif kind == "rankup" then
 		Vfx.rankUp(a, b, c)
 		if a == player then
-			hud.toast("RANK UP: " .. b, "good")
+			hud.bigText("RANK UP!  " .. string.upper(b), Ui.GOLD)
 		end
-	elseif kind == "rebirth" then
-		Vfx.rankUp(a, "Rebirth " .. b, 12)
+	elseif kind == "element" then
+		local el = Config.elements[b]
+		Vfx.rankUp(a, el.name, 1, el)
+		if a == player then
+			hud.bigText(string.upper(el.name) .. " MASTERED!", el.c1)
+		end
 	elseif kind == "arrive" then
 		hud.islandBanner(Config.islands[a])
 		Vfx.sound("rbxasset://sounds/unsheath.wav", 0.4, 0.8)
 	elseif kind == "orb" then
 		Vfx.revealBurst(a, c)
-		Vfx.floatText(player.Character and player.Character:FindFirstChild("HumanoidRootPart") or workspace.Terrain, "+" .. Util.fmt(b) .. " Chi", Color3.fromRGB(120, 240, 255), 28)
-	elseif kind == "bossSlam" then
+		hud.pop(d == "coins" and "coins" or "chi", "+" .. Util.fmt(b))
+		if e then
+			Pets.hop(player)
+		end
+	elseif kind == "hill" then
+		hud.pop("chi", "+" .. Util.fmt(a))
+	elseif kind == "petlevel" then
+		hud.toast("Pet level up!", "good")
+		Pets.hop(player)
+	elseif kind == "chest" then
+		local root = hrp()
+		if root then
+			Vfx.revealBurst(root.Position + Vector3.new(0, 2, 0), Config.chestById[a].col)
+		end
+	elseif kind == "autooff" then
+		ctx.auto = false
+		hud.setAuto(false)
+		hud.toast("Auto-train time ran out. Spin the wheel or use a code for more!", "info")
+	elseif kind == "bossSlam" or kind == "bossSpawn" then
 		Vfx.bossSlam(b, Config.elements[Config.islands[a].element])
-	elseif kind == "bossSpawn" then
-		Vfx.bossSlam(b, Config.elements[Config.islands[a].element])
+	elseif kind == "bossHit" then
+		Vfx.burst(a, C(255, 240, 150), C(255, 120, 80), 10, 26, 1.3)
+		hud.pop("might", "HIT x" .. tostring(b))
 	elseif kind == "bossDeath" then
-		Vfx.revealBurst(b + Vector3.new(0, 14, 0), Color3.fromRGB(255, 220, 120))
+		Vfx.revealBurst(b + Vector3.new(0, 14, 0), C(255, 220, 120))
 		Vfx.shake(1.5, 0.6)
 	elseif kind == "tradeDone" then
-		Vfx.sound("rbxasset://sounds/unsheath.wav", 0.4, 1.3)
+		hud.bigText("TRADE COMPLETE!", C(150, 255, 150))
+	elseif kind == "duelAsk" then
+		panels.ask(a .. " challenges you to a duel!", function()
+			local ok, msg = ctx.call("duel_accept", b)
+			if not ok then
+				hud.toast(msg, "bad")
+			end
+		end, function()
+			ctx.call("duel_decline")
+		end)
+	elseif kind == "duelStart" then
+		hud.duelStart(a, b, c)
+	elseif kind == "duelHp" then
+		hud.duelHp(a, b)
+		if c then
+			Vfx.burst(c + Vector3.new(0, 1, 0), C(255, 120, 120), C(255, 255, 255), 10, 20, 1.1)
+		end
+	elseif kind == "duelEnd" then
+		hud.duelEnd(a)
 	end
 end)
 
--- ===== chat commands handled locally (/clip)
 player.Chatted:Connect(function(msg)
 	if string.lower(msg) == "/clip" then
 		ctx.setClipMode(not ctx.clipMode)
 	end
 end)
 
--- ===== start gear + pets
 Gear.start()
 Pets.start()
 
--- ===== camera helpers for /demo clips
+-- ===== camera helpers for /demo
 local camera = workspace.CurrentCamera
 local function cinematic(fn)
 	if ctx.demoBusy then
 		return
 	end
 	ctx.demoBusy = true
-	local prevClip = ctx.clipMode
 	camera.CameraType = Enum.CameraType.Scriptable
 	local ok, err = pcall(fn)
 	if not ok then
@@ -245,23 +408,16 @@ local function cinematic(fn)
 	ctx.demoBusy = false
 end
 
-local function hrp()
-	return player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-end
-
--- orbit the player for `secs`, easing radius/height/angle
+-- orbit the player for `secs`, easing radius / height / angle
 local function orbit(secs, r0, r1, h0, h1, a0, a1, focus)
 	local t0 = os.clock()
 	while true do
 		local u = (os.clock() - t0) / secs
-		if u >= 1 then
+		local root = hrp()
+		if u >= 1 or not root then
 			break
 		end
 		local s = u * u * (3 - 2 * u)
-		local root = hrp()
-		if not root then
-			break
-		end
 		local ang = a0 + (a1 - a0) * s
 		local r = r0 + (r1 - r0) * s
 		local h = h0 + (h1 - h0) * s
@@ -280,31 +436,53 @@ local function autoStrikeFor(secs, m1, m2)
 				flip = not flip
 			end
 			ctx.setMode(flip and m2 or m1)
-			ctx.demoBusy = false
-			strikeOnce()
-			ctx.demoBusy = true
-			task.wait(0.19)
+			strikeOnce(false)
+			task.wait(0.17)
 		end
 	end)
 end
 
-local OPEN = { blades = "blades", styles = "styles", auras = "auras", pets = "pets", islands = "islands", rank = "rank", rewards = "rewards", settings = "settings", trade = "trade" }
+local function flyover(secs, r0, r1, h0, h1)
+	local root = hrp()
+	if not root then
+		return
+	end
+	local c = root.Position
+	local t0 = os.clock()
+	while os.clock() - t0 < secs do
+		local u = (os.clock() - t0) / secs
+		local ang = 0.5 + u * 1.6
+		local r = r0 + (r1 - r0) * u
+		camera.CFrame = CFrame.lookAt(c + Vector3.new(math.sin(ang) * r, h0 + (h1 - h0) * u, math.cos(ang) * r), c + Vector3.new(0, 5, 0))
+		RunService.RenderStepped:Wait()
+	end
+end
+
+local UI_DEMOS = { karma = "karma", wheel = "wheel", boards = "boards", pass = "store", skills = "shop", element = "altar", chest = "rewards" }
 
 R.Demo.OnClientEvent:Connect(function(what, args)
 	task.spawn(function()
 		args = args or {}
 		task.wait(0.4)
-		if what == "sword" then
+		if what == "sword" or what == "belt" or what == "star" then
 			cinematic(function()
 				ctx.setClipMode(true)
 				ctx.setMode("blade")
 				autoStrikeFor(9, "blade")
+				if what == "star" then
+					task.spawn(function()
+						for _ = 1, 8 do
+							throwStar()
+							task.wait(1)
+						end
+					end)
+				end
 				orbit(3, 11, 9, 3, 2, 0.2, 1.4)
 				orbit(3, 7, 5, 1.5, 1, 1.4, 2.8, Vector3.new(0, 1, 0))
 				orbit(3, 4.5, 4, 2, 1.4, 2.8, 3.6)
 				ctx.setClipMode(false)
 			end)
-		elseif what == "fist" then
+		elseif what == "fist" or what == "style" then
 			cinematic(function()
 				ctx.setClipMode(true)
 				ctx.setMode("fist")
@@ -318,7 +496,7 @@ R.Demo.OnClientEvent:Connect(function(what, args)
 			cinematic(function()
 				ctx.setClipMode(true)
 				task.spawn(function()
-					Vfx.play(player.Character, require(script.Parent.Anims).triumph)
+					Vfx.play(player.Character, Anims.triumph)
 				end)
 				orbit(3.5, 16, 10, 5, 2.5, 0, 1.6)
 				orbit(3.5, 10, 6, 2.5, 1.2, 1.6, 3.4)
@@ -337,21 +515,24 @@ R.Demo.OnClientEvent:Connect(function(what, args)
 				orbit(5, 8, 11, 2.5, 5, 5.0, 7.0, Vector3.new(0, 0, 3))
 				ctx.setClipMode(false)
 			end)
-		elseif what == "island" or what == "orbs" or what == "boss" then
+		elseif what == "island" or what == "orbs" then
 			cinematic(function()
 				ctx.setClipMode(true)
-				local root = hrp()
-				if root then
-					local c = root.Position
-					local t0 = os.clock()
-					while os.clock() - t0 < 9 do
-						local u = (os.clock() - t0) / 9
-						local ang = 0.5 + u * 1.6
-						local r = 260 - u * 150
-						camera.CFrame = CFrame.lookAt(c + Vector3.new(math.sin(ang) * r, 90 - u * 70, math.cos(ang) * r), c + Vector3.new(0, 5, 0))
-						RunService.RenderStepped:Wait()
-					end
-				end
+				flyover(9, 260, 110, 90, 20)
+				ctx.setClipMode(false)
+			end)
+		elseif what == "boss" then
+			cinematic(function()
+				ctx.setClipMode(true)
+				task.wait(1)
+				autoStrikeFor(8, "blade", "fist")
+				flyover(9, 120, 60, 40, 14)
+				ctx.setClipMode(false)
+			end)
+		elseif what == "climb" then
+			cinematic(function()
+				ctx.setClipMode(true)
+				flyover(8, 150, 90, 60, 30)
 				ctx.setClipMode(false)
 			end)
 		elseif what == "rank" then
@@ -360,26 +541,37 @@ R.Demo.OnClientEvent:Connect(function(what, args)
 				orbit(5, 18, 7, 3, 1.5, 0, 2.6)
 				ctx.setClipMode(false)
 			end)
+		elseif what == "sell" then
+			cinematic(function()
+				orbit(4, 14, 8, 4, 2, 0, 1.8)
+			end)
 		elseif what == "combo" then
 			ctx.demoBusy = true
 			autoStrikeFor(10, "blade", "fist")
 			task.wait(10.5)
 			ctx.demoBusy = false
-		elseif what == "hatch" then
-			-- server fired the Hatch remote already
+		elseif what == "duel" then
+			task.wait(3.4)
+			autoStrikeFor(14, "blade", "fist")
 		elseif what == "trade" then
-			ctx.panels.trade.demoSession({
-				type = "session", partner = "Hana",
-				mine = { items = { { kind = "pet", id = 1, petId = "kirin" }, { kind = "sword", id = "emberfang" } }, coins = 25000, locked = true, confirmed = false, value = 400000 },
-				theirs = { items = { { kind = "pet", id = 2, petId = "phoenix" } }, coins = 0, locked = true, confirmed = false, value = 540000 },
+			panels.trade.demoSession({
+				type = "session", partner = "Hana", wait = 3,
+				mine = { items = { { kind = "pet", id = 1, petId = "kirin", evo = 1, lvl = 12 }, { kind = "pet", id = 2, petId = "kitsu", evo = 0, lvl = 4 } }, gems = 250, locked = true, confirmed = false, value = 4200 },
+				theirs = { items = { { kind = "pet", id = 3, petId = "phoenix", evo = 0, lvl = 20 } }, gems = 0, locked = true, confirmed = false, value = 3500 },
 			})
-			task.wait(6)
-			ctx.panels.trade.close()
+			task.wait(7)
+			panels.trade.close()
+		elseif what == "evolve" or what == "clone" or what == "hatch" then
+			-- the server already fired the reveal
 		elseif what == "ui" then
-			local p = ctx.panels[OPEN[string.lower(tostring(args[1] or "pets"))] or "pets"]
-			p.open()
-			task.wait(5)
-			p.close()
+			local name = string.lower(tostring(args[1] or "shop"))
+			ctx.open(panels[name] and name or "shop")
+			task.wait(6)
+			if panels[name] and panels[name].close then
+				panels[name].close()
+			end
+		elseif UI_DEMOS[what] then
+			ctx.open(UI_DEMOS[what], what == "skills" and "skills" or nil)
 		elseif what == "clip" then
 			ctx.setClipMode(not ctx.clipMode)
 		elseif what == "intro" then
@@ -388,4 +580,4 @@ R.Demo.OnClientEvent:Connect(function(what, args)
 	end)
 end)
 
-hud.toast("Click or hold to train. Q swaps Blade / Kung Fu. Alternate for Dual Flow!", "info")
+hud.setAuto(false)

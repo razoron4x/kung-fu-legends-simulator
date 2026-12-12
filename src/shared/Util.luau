@@ -1,10 +1,10 @@
--- Shared helpers: number formatting, multipliers (computed identically on server and client so the HUD
--- can show the exact numbers the server will pay out), remotes.
+-- Shared helpers: number formatting and every multiplier, computed identically on server and client so the
+-- UI can show the exact numbers the server will pay out.
 local Config = require(script.Parent.Config)
 
 local Util = {}
 
-local SUFFIX = { "", "K", "M", "B", "T", "Qa", "Qi" }
+local SUFFIX = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc" }
 function Util.fmt(n: number): string
 	n = math.floor(n or 0)
 	if n < 10000 then
@@ -23,14 +23,12 @@ function Util.fmt(n: number): string
 	return s .. SUFFIX[i]
 end
 
-function Util.rankIndexFor(mastery: number): number
-	local idx = 1
-	for i, r in Config.ranks do
-		if mastery >= r.need then
-			idx = i
-		end
+function Util.time(secs: number): string
+	secs = math.max(0, math.floor(secs))
+	if secs >= 3600 then
+		return ("%dh %02dm"):format(secs // 3600, secs % 3600 // 60)
 	end
-	return idx
+	return ("%d:%02d"):format(secs // 60, secs % 60)
 end
 
 function Util.byId(list, id)
@@ -42,7 +40,43 @@ function Util.byId(list, id)
 	return nil
 end
 
--- 0 = none matched, up to 3 when blade, style and aura share an element
+-- ===== passes / premium (flags are filled in by the server into data.flags)
+function Util.has(data, flag: string): boolean
+	return data.flags ~= nil and data.flags[flag] == true
+end
+
+-- ===== elements
+function Util.elementSum(data, field: string): number
+	local n = 0
+	for id in data.elements do
+		n += Config.elements[id] and Config.elements[id][field] or 0
+	end
+	return n
+end
+function Util.elementMult(data): number
+	local m = 1
+	for id in data.elements do
+		m *= Config.elements[id] and Config.elements[id].mult or 1
+	end
+	return m
+end
+function Util.elementCount(data): number
+	local n = 0
+	for _ in data.elements do
+		n += 1
+	end
+	return n
+end
+function Util.hasElementPerk(data, field: string): boolean
+	for id in data.elements do
+		if Config.elements[id] and Config.elements[id][field] then
+			return true
+		end
+	end
+	return false
+end
+
+-- 0 = none matched, up to 3 when blade, style and aura share an element (Elemental Harmony)
 function Util.harmony(data): number
 	local sw = Util.byId(Config.swords, data.sword)
 	local st = Util.byId(Config.styles, data.style)
@@ -60,51 +94,163 @@ function Util.harmony(data): number
 	return n
 end
 
+-- ===== pets
+function Util.petPower(pet): number
+	local def = Config.petById[pet.id]
+	if not def then
+		return 0
+	end
+	return def.boost * Config.EVOS[pet.evo or 0].mult * (1 + ((pet.lvl or 1) - 1) * 0.02)
+end
 function Util.petBoost(data): number
 	local total = 0
 	for _, uid in data.equipped do
 		for _, p in data.pets do
 			if p.uid == uid then
-				total += (Config.petById[p.id] and Config.petById[p.id].boost or 0)
+				total += Util.petPower(p)
 			end
 		end
 	end
+	if Util.hasElementPerk(data, "petMult") then
+		total *= 2
+	end
 	return total
 end
-
 function Util.petSlots(data): number
-	return math.min(6, Config.PET_SLOTS + math.floor(data.rebirths / 2))
-end
-
-function Util.rebirthMult(data): number
-	return 1 + data.rebirths * 0.5
-end
-
--- Multiplier from everything except the weapon itself. combo: 0..1 (fills as you chain strikes),
--- flow: true if you alternated blade/fist in the last second (Dual Flow, improvement #3)
-function Util.common(data, islandMult: number, combo: number, flow: boolean): number
-	local m = Util.rebirthMult(data) * (islandMult or 1)
-	m *= 1 + (1 * (combo or 0))
-	if flow then
-		m *= 1.5
+	local n = Config.PET_SLOTS + Util.elementSum(data, "slots")
+	if Util.has(data, "premium") then
+		n += Config.PREMIUM.slots
 	end
-	m *= 1 + Util.harmony(data) * 0.2
+	if Util.has(data, "petslots") then
+		n += 2
+	end
+	return n
+end
+function Util.petStorage(data): number
+	return Config.PET_STORAGE + Util.elementSum(data, "storage")
+end
+
+-- ===== the global multiplier: rank, elements, pets, aura, harmony, premium. Applies to Might per swing,
+-- Chi per strike and belt capacity.
+function Util.G(data): number
+	local m = Config.ranks[data.rank].mult * Util.elementMult(data) * (1 + Util.petBoost(data))
 	local au = data.aura and Util.byId(Config.auras, data.aura)
 	if au then
 		m *= 1 + au.bonus
 	end
+	m *= 1 + Util.harmony(data) * 0.2
+	if Util.has(data, "premium") then
+		m *= Config.PREMIUM.mult
+	end
 	return m
 end
 
-function Util.coinGain(data, islandMult, combo, flow): number
-	local sw = Util.byId(Config.swords, data.sword)
-	return (sw and sw.mult or 1) * Util.common(data, islandMult, combo, flow)
+function Util.cap(data): number
+	local belt = Util.byId(Config.belts, data.belt)
+	return math.floor((belt and belt.cap or 60) * Util.G(data))
 end
 
-function Util.chiGain(data, islandMult, combo, flow): number
+-- per-strike multiplier on top of G: training ring, combo (0..1 doubles), Dual Flow
+function Util.strikeMult(data, ringMult: number?, combo: number?, flow: boolean?): number
+	local ring = ringMult or 1
+	if ring > 1 and data.kskills.serenity then
+		ring *= 2
+	end
+	local m = ring * (1 + (combo or 0))
+	if flow then
+		m *= 1.5
+	end
+	return m
+end
+
+function Util.mightGain(data, ringMult, combo, flow): number
+	local sw = Util.byId(Config.swords, data.sword)
+	return (sw and sw.might or 1) * Util.G(data) * Util.strikeMult(data, ringMult, combo, flow)
+end
+
+function Util.styleLevel(data, styleId: string): number
+	local xp = data.styleXp[styleId] or 0
+	local lvl = 0
+	while lvl < Config.STYLE_MASTERY_MAX and xp >= Config.masteryNeed(lvl + 1) do
+		lvl += 1
+	end
+	return lvl
+end
+
+function Util.chiGain(data, ringMult, combo, flow): number
 	local st = Util.byId(Config.styles, data.style)
-	return (st and st.mult or 1) * Util.common(data, islandMult, combo, flow) * (1 + Util.petBoost(data)) * 0.6
+	local m = (st and st.chi or 1) * Util.G(data) * Util.strikeMult(data, ringMult, combo, flow)
+	m *= 1 + Util.styleLevel(data, data.style) * 0.1
+	if data.kskills.harmony then
+		m *= 2
+	end
+	if Util.has(data, "x2chi") then
+		m *= 2
+	end
+	if (data.boosts.chi or 0) > os.time() then
+		m *= 2
+	end
+	return m
+end
+
+function Util.starGain(data, ringMult): number
+	local star = Config.stars[data.star or 0]
+	return star and Util.mightGain(data, ringMult, 0, false) * star.share or 0
+end
+
+-- Coins per point of Might sold
+function Util.sellMult(data): number
+	local m = 1
+	if Util.hasElementPerk(data, "sellMult") then
+		m *= 2
+	end
+	if data.kskills.greed then
+		m *= 2
+	end
+	if Util.has(data, "x2coins") then
+		m *= 2
+	end
+	if (data.boosts.coins or 0) > os.time() then
+		m *= 2
+	end
+	return m
+end
+
+-- "income": what one plain strike is worth right now; chests, wheel and orbs scale from it
+function Util.income(data): number
+	return Util.mightGain(data, 1, 0, false) * Util.sellMult(data)
+end
+function Util.chiIncome(data): number
+	return Util.chiGain(data, 1, 0, false)
+end
+
+-- ===== prices
+function Util.swordPrice(data, def): number
+	return math.floor(def.price * (1 - Util.elementSum(data, "swordDiscount")))
+end
+function Util.rankPrice(data, rankIndex: number): number
+	local r = Config.ranks[rankIndex]
+	if not r then
+		return math.huge
+	end
+	local cut = Util.elementSum(data, "rankDiscount") + Util.elementCount(data) * Config.ELEMENT_RANK_CUT
+	return math.floor(r.cost * (1 - math.min(0.6, cut)))
+end
+function Util.clonePrice(data, pet): number
+	local def = Config.petById[pet.id]
+	return math.floor(Config.cloneCost(def, pet.evo or 0) * (1 - Util.elementSum(data, "cloneDiscount")))
+end
+function Util.chestEvery(data, chest): number
+	return math.floor(chest.every * (1 - Util.elementSum(data, "chestSpeed")))
+end
+function Util.maxCps(data): number
+	return Config.MAX_CPS + Util.elementSum(data, "cps")
+end
+
+function Util.petName(pet): string
+	local def = Config.petById[pet.id]
+	local evo = Config.EVOS[pet.evo or 0]
+	return (evo.name ~= "" and (evo.name .. " ") or "") .. (def and def.name or "?")
 end
 
 return Util
-

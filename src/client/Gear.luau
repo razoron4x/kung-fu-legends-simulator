@@ -389,6 +389,35 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 end)
 
+-- ============================================================ belt sash
+function Gear.applyBelt(char: Model, id: string?)
+	local old = char:FindFirstChild("BeltGear")
+	if old then
+		old:Destroy()
+	end
+	local def = id and Util.byId(Config.belts, id)
+	local torso = limb(char, "LowerTorso", "Torso")
+	if not def or not torso then
+		return
+	end
+	local m = Instance.new("Model")
+	m.Name = "BeltGear"
+	local r15 = torso.Name == "LowerTorso"
+	local y = r15 and 0.15 or -0.75
+	local w, d = torso.Size.X + 0.16, torso.Size.Z + 0.16
+	local dark = def.col:Lerp(Color3.new(0, 0, 0), 0.25)
+	local glow = def.index > 15
+	local band = part({ Size = Vector3.new(w, 0.34, d), Color = def.col, Material = glow and Enum.Material.Neon or Enum.Material.Fabric }, m)
+	weld(torso, band, CFrame.new(0, y, 0))
+	local knot = part({ Size = Vector3.new(0.42, 0.46, 0.2), Color = dark, Material = Enum.Material.Fabric }, m)
+	weld(torso, knot, CFrame.new(0.25, y, -d / 2 - 0.05))
+	for i, rot in { 0.25, -0.2 } do
+		local tail = part({ Size = Vector3.new(0.2, 0.9 + def.island * 0.08, 0.08), Color = i == 1 and def.col or dark, Material = Enum.Material.Fabric }, m)
+		weld(torso, tail, CFrame.new(0.25 + (i - 1.5) * 0.3, y - 0.5, -d / 2 - 0.07) * CFrame.Angles(0, 0, rot))
+	end
+	m.Parent = char
+end
+
 -- ============================================================ per-player hookup
 local function hook(player: Player)
 	local function refresh()
@@ -396,8 +425,15 @@ local function hook(player: Player)
 		if c and c.Parent then
 			Gear.applySword(c, player:GetAttribute("sword"))
 			Gear.applyAura(c, player:GetAttribute("aura"))
+			Gear.applyBelt(c, player:GetAttribute("belt"))
 		end
 	end
+	player:GetAttributeChangedSignal("belt"):Connect(function()
+		local c = player.Character
+		if c then
+			Gear.applyBelt(c, player:GetAttribute("belt"))
+		end
+	end)
 	player.CharacterAdded:Connect(function(c)
 		c:WaitForChild("HumanoidRootPart", 10)
 		task.wait(0.6)

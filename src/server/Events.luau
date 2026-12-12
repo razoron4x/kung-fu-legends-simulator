@@ -1,4 +1,5 @@
--- Server events: Chi Orb showers (improvement #5) and Spirit Guardian bosses (improvement #4).
+-- Server events: Chi and Coin orbs lying around every island (pets fetch them), orb showers, and Spirit
+-- Guardian bosses with hit tracking.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -12,87 +13,132 @@ local Events = {}
 local rng = Random.new()
 local C = Color3.fromRGB
 
+local function root(p: Player): BasePart?
+	return p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+end
+
+local function playersOn(id: number): number
+	local n = 0
+	for _, p in Players:GetPlayers() do
+		local d = Data.get(p)
+		if d and d.island == id then
+			n += 1
+		end
+	end
+	return n
+end
+
 local function topIsland(): number
 	local top = 1
 	for _, p in Players:GetPlayers() do
 		local d = Data.get(p)
 		if d then
-			for i, def in Config.islands do
-				if d.rank >= def.rank then
-					top = math.max(top, i)
-				end
-			end
+			top = math.max(top, d.island)
 		end
 	end
 	return top
 end
 
-local function root(p: Player): BasePart?
-	return p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-end
-
 -- ===== orbs
 local orbs = {}
+local folder
+local function orbFolder()
+	if not folder or not folder.Parent then
+		folder = Instance.new("Folder")
+		folder.Name = "Orbs"
+		folder.Parent = workspace
+	end
+	return folder
+end
+
+local function spawnOrb(id: number, kind: string, scale: number, life: number?)
+	local def = Config.islands[id]
+	local a = rng:NextNumber(0, math.pi * 2)
+	local r = rng:NextNumber(36, 92)
+	local o = Instance.new("Part")
+	o.Shape = Enum.PartType.Ball
+	o.Size = Vector3.one * (kind == "coins" and 2 or 2.4)
+	o.Anchored, o.CanCollide, o.CanQuery, o.CanTouch, o.CastShadow = true, false, false, false, false
+	o.Material = Enum.Material.Neon
+	o.Color = kind == "coins" and C(255, 214, 70) or C(90, 230, 255)
+	o.Position = def.pos + Vector3.new(math.cos(a) * r, rng:NextNumber(3, 5), math.sin(a) * r)
+	local e = Instance.new("ParticleEmitter")
+	e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	e.Color = ColorSequence.new(o.Color:Lerp(C(255, 255, 255), 0.5))
+	e.LightEmission = 1
+	e.Rate = 6
+	e.Lifetime = NumberRange.new(0.6, 1)
+	e.Speed = NumberRange.new(0.5, 2)
+	e.Size = NumberSequence.new(0.9, 0)
+	e.Parent = o
+	o.Parent = orbFolder()
+	table.insert(orbs, { part = o, born = os.clock(), life = life or 600, island = id, kind = kind, scale = scale, ambient = life == nil })
+end
+
 function Events.orbs(islandId: number?)
 	local id = islandId or rng:NextInteger(1, topIsland())
-	local def = Config.islands[id]
-	local el = Config.elements[def.element]
-	R.Notify:FireAllClients(("Chi Orb shower over %s! Grab them before they fade."):format(def.name), "event")
-	local folder = workspace:FindFirstChild("Orbs") or Instance.new("Folder")
-	folder.Name = "Orbs"
-	folder.Parent = workspace
+	R.Notify:FireAllClients(("Chi Orb shower over %s! Grab them before they fade."):format(Config.islands[id].name), "event")
 	for _ = 1, 40 do
-		local a = rng:NextNumber(0, math.pi * 2)
-		local r = rng:NextNumber(12, 88)
-		local o = Instance.new("Part")
-		o.Shape = Enum.PartType.Ball
-		o.Size = Vector3.one * 2.2
-		o.Anchored, o.CanCollide, o.CanQuery, o.CanTouch, o.CastShadow = true, false, false, false, false
-		o.Material = Enum.Material.Neon
-		o.Color = el.c1:Lerp(el.c2, rng:NextNumber())
-		o.Position = def.pos + Vector3.new(math.cos(a) * r, rng:NextNumber(4, 9), math.sin(a) * r)
-		local e = Instance.new("ParticleEmitter")
-		e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-		e.Color = ColorSequence.new(el.c2)
-		e.LightEmission = 1
-		e.Rate = 8
-		e.Lifetime = NumberRange.new(0.6, 1)
-		e.Speed = NumberRange.new(0.5, 2)
-		e.Size = NumberSequence.new(0.9, 0)
-		e.Parent = o
-		o:SetAttribute("Island", id)
-		o.Parent = folder
-		table.insert(orbs, { part = o, born = os.clock() })
+		spawnOrb(id, "chi", 25, 70)
 	end
 end
 
 task.spawn(function()
+	local tick = 0
 	while true do
 		task.wait(0.2)
+		tick += 1
 		local t = os.clock()
 		for i = #orbs, 1, -1 do
 			local orb = orbs[i]
-			local gone = t - orb.born > 70
+			local gone = t - orb.born > orb.life
 			if not gone then
 				for _, p in Players:GetPlayers() do
 					local h = root(p)
-					if h and (h.Position - orb.part.Position).Magnitude < 7 then
-						local d = Data.get(p)
-						if d then
-							local def = Config.islands[orb.part:GetAttribute("Island")]
-							local v = Util.chiGain(d, def.mult, 0, false) * 14
-							d.chi += v
-							p:SetAttribute("chi", d.chi)
-							R.Fx:FireClient(p, "orb", orb.part.Position, v, orb.part.Color)
+					local d = Data.get(p)
+					if h and d then
+						-- helper pets fetch orbs from further away
+						local reach = 7 + #d.equipped * 5
+						local dist = (h.Position - orb.part.Position).Magnitude
+						if dist < reach then
+							local v
+							if orb.kind == "coins" then
+								v = Util.income(d) * orb.scale
+								d.coins += v
+								Game.stat(d, "coins", v)
+								p:SetAttribute("coins", d.coins)
+							else
+								v = Util.chiIncome(d) * orb.scale
+								d.chi += v
+								Game.stat(d, "chi", v)
+								p:SetAttribute("chi", d.chi)
+							end
+							R.Fx:FireClient(p, "orb", orb.part.Position, v, orb.part.Color, orb.kind, dist > 8)
+							gone = true
+							break
 						end
-						gone = true
-						break
 					end
 				end
 			end
 			if gone then
 				orb.part:Destroy()
 				table.remove(orbs, i)
+			end
+		end
+		-- keep a few orbs lying around every island that has players on it
+		if tick % 10 == 0 then
+			for id in Config.islands do
+				if playersOn(id) > 0 then
+					local n = 0
+					for _, orb in orbs do
+						if orb.island == id and orb.ambient then
+							n += 1
+						end
+					end
+					if n < Config.AMBIENT_ORBS then
+						spawnOrb(id, rng:NextNumber() < 0.5 and "coins" or "chi", 12)
+					end
+				end
 			end
 		end
 	end
@@ -103,7 +149,7 @@ local boss
 local function box(parent, size, cf, color, mat)
 	local p = Instance.new("Part")
 	p.Anchored, p.CanCollide, p.CanQuery = true, false, false
-	p.Size, p.CFrame, p.Color, p.Material = size, cf, color, mat or Enum.Material.Slate
+	p.Size, p.CFrame, p.Color, p.Material = size, cf, color, mat or Enum.Material.SmoothPlastic
 	p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
 	p.Parent = parent
 	return p
@@ -112,26 +158,27 @@ end
 local function buildBoss(def)
 	local m = Instance.new("Model")
 	m.Name = "SpiritGuardian"
-	local base = CFrame.new(def.pos + Vector3.new(0, 0, -46))
+	local base = CFrame.new(def.pos + Vector3.new(0, 0, -44))
 	local el = Config.elements[def.element]
-	local stone = C(90, 82, 100)
+	local stone = C(104, 96, 128)
+	local light = C(140, 130, 168)
 	box(m, Vector3.new(9, 11, 6), base * CFrame.new(0, 13, 0), stone)
-	box(m, Vector3.new(7, 6, 5), base * CFrame.new(0, 21, 0), C(110, 100, 120))
-	box(m, Vector3.new(3, 5, 3), base * CFrame.new(0, 7, 0), stone):SetAttribute("Part", "leg")
+	box(m, Vector3.new(7, 6, 5), base * CFrame.new(0, 21, 0), light)
+	box(m, Vector3.new(3, 5, 3), base * CFrame.new(0, 7, 0), stone)
 	box(m, Vector3.new(4, 12, 4), base * CFrame.new(-8, 13, 0), stone)
 	box(m, Vector3.new(4, 12, 4), base * CFrame.new(8, 13, 0), stone)
-	box(m, Vector3.new(5, 5, 5), base * CFrame.new(-8, 6, 0), C(120, 110, 130))
-	box(m, Vector3.new(5, 5, 5), base * CFrame.new(8, 6, 0), C(120, 110, 130))
-	box(m, Vector3.new(1.4, 6, 1.4), base * CFrame.new(-2.6, 26, 0) * CFrame.Angles(0, 0, 0.3), C(220, 210, 190))
-	box(m, Vector3.new(1.4, 6, 1.4), base * CFrame.new(2.6, 26, 0) * CFrame.Angles(0, 0, -0.3), C(220, 210, 190))
-	local core = box(m, Vector3.new(4, 4, 1.4), base * CFrame.new(0, 14, -3.2), el.c1, Enum.Material.Neon)
-	local eyeL = box(m, Vector3.new(1.5, 0.8, 0.6), base * CFrame.new(-1.6, 21.4, -2.7), el.c2, Enum.Material.Neon)
-	local eyeR = box(m, Vector3.new(1.5, 0.8, 0.6), base * CFrame.new(1.6, 21.4, -2.7), el.c2, Enum.Material.Neon)
-	local light = Instance.new("PointLight")
-	light.Color = el.c1
-	light.Range = 40
-	light.Brightness = 3
-	light.Parent = core
+	box(m, Vector3.new(5, 5, 5), base * CFrame.new(-8, 6, 0), light)
+	box(m, Vector3.new(5, 5, 5), base * CFrame.new(8, 6, 0), light)
+	box(m, Vector3.new(1.4, 6, 1.4), base * CFrame.new(-2.6, 26, 0) * CFrame.Angles(0, 0, 0.3), C(240, 230, 210))
+	box(m, Vector3.new(1.4, 6, 1.4), base * CFrame.new(2.6, 26, 0) * CFrame.Angles(0, 0, -0.3), C(240, 230, 210))
+	local core = box(m, Vector3.new(4, 4, 1.4), base * CFrame.new(0, 14, 3.2), el.c1, Enum.Material.Neon)
+	box(m, Vector3.new(1.5, 0.8, 0.6), base * CFrame.new(-1.6, 21.4, 2.7), el.c2, Enum.Material.Neon)
+	box(m, Vector3.new(1.5, 0.8, 0.6), base * CFrame.new(1.6, 21.4, 2.7), el.c2, Enum.Material.Neon)
+	local pl = Instance.new("PointLight")
+	pl.Color = el.c1
+	pl.Range = 40
+	pl.Brightness = 3
+	pl.Parent = core
 	local e = Instance.new("ParticleEmitter")
 	e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 	e.Color = ColorSequence.new(el.c1, el.c2)
@@ -145,8 +192,8 @@ local function buildBoss(def)
 	m.PrimaryPart = core
 	-- health bar
 	local bb = Instance.new("BillboardGui")
-	bb.Size = UDim2.fromOffset(280, 60)
-	bb.StudsOffset = Vector3.new(0, 34, 0)
+	bb.Size = UDim2.fromOffset(300, 64)
+	bb.StudsOffset = Vector3.new(0, 20, 0)
 	bb.AlwaysOnTop = true
 	bb.MaxDistance = 400
 	bb.Parent = core
@@ -159,19 +206,19 @@ local function buildBoss(def)
 	name.TextColor3 = C(255, 255, 255)
 	name.Parent = bb
 	local st = Instance.new("UIStroke")
-	st.Thickness = 2
-	st.Color = C(20, 10, 30)
+	st.Thickness = 3
+	st.Color = C(24, 30, 66)
 	st.Parent = name
 	local back = Instance.new("Frame")
 	back.Position = UDim2.fromScale(0.05, 0.62)
 	back.Size = UDim2.fromScale(0.9, 0.3)
-	back.BackgroundColor3 = C(30, 14, 40)
+	back.BackgroundColor3 = C(24, 30, 66)
 	back.Parent = bb
 	Instance.new("UICorner", back).CornerRadius = UDim.new(0.5, 0)
 	local fill = Instance.new("Frame")
 	fill.Name = "Fill"
 	fill.Size = UDim2.fromScale(1, 1)
-	fill.BackgroundColor3 = el.c1
+	fill.BackgroundColor3 = C(250, 74, 84)
 	fill.Parent = back
 	Instance.new("UICorner", fill).CornerRadius = UDim.new(0.5, 0)
 	m.Parent = workspace
@@ -185,24 +232,31 @@ function Events.spawnBoss(islandId: number?)
 	local id = islandId or rng:NextInteger(1, topIsland())
 	local def = Config.islands[id]
 	local m, base, fill = buildBoss(def)
-	local nPlayers = math.max(1, #Players:GetPlayers())
-	local maxHp = 900 * id * (1 + (nPlayers - 1) * 0.6)
+	local nPlayers = math.max(1, playersOn(id))
+	local maxHp = 120 * id * (1 + (nPlayers - 1) * 0.6)
 	boss = { model = m, pivot = m:GetPivot(), base = base, fill = fill, hp = maxHp, max = maxHp, def = def, dmg = {}, t0 = os.clock(), lastSlam = os.clock() }
-	R.Notify:FireAllClients(("The %s Guardian awakens! Strike it to claim Chi and eggs."):format(def.name), "event")
+	R.Notify:FireAllClients(("The %s Guardian awakens! Strike it for Chi, Gems, Souls and eggs."):format(def.name), "event")
 	R.Fx:FireAllClients("bossSpawn", def.id, base.Position)
 end
 
-function Events.damageBoss(player: Player, dmg: number)
+-- damage per hit grows with your rank and your helper pets (1 for a new player, 6+ for a strong one)
+function Events.damageBoss(player: Player, d)
 	if not boss then
 		return
 	end
 	local h = root(player)
-	if not h or (h.Position - boss.base.Position).Magnitude > 70 then
+	if not h or (h.Position - boss.base.Position).Magnitude > 60 then
 		return
+	end
+	local dmg = 1 + d.rank // 4 + #d.equipped * 0.5
+	if d.kskills.wrath then
+		dmg *= 2
 	end
 	boss.hp -= dmg
 	boss.dmg[player] = (boss.dmg[player] or 0) + dmg
+	Game.stat(d, "bossHits", 1)
 	boss.fill.Size = UDim2.fromScale(math.max(0, boss.hp / boss.max), 1)
+	R.Fx:FireClient(player, "bossHit", boss.base.Position + Vector3.new(0, 14, 0), dmg)
 	if boss.hp <= 0 then
 		local b = boss
 		boss = nil
@@ -212,21 +266,22 @@ function Events.damageBoss(player: Player, dmg: number)
 			total += v
 		end
 		for p, v in b.dmg do
-			local d = Data.get(p)
-			if d and p.Parent then
+			local pd = Data.get(p)
+			if pd and p.Parent then
 				local share = v / total
-				local chi = Util.chiGain(d, b.def.mult, 0, false) * 3000 * (0.4 + share)
-				d.chi += chi
-				d.bossKills += 1
-				Game.notify(p, ("Guardian defeated! +%s Chi"):format(Util.fmt(chi)), "good")
-				if rng:NextNumber() < 0.35 + share * 0.6 then
+				local bless = pd.kskills.blessing and 1.25 or 1
+				local text = Game.grant(p, pd, { chiScale = 2500 * (0.4 + share) * bless, gems = math.floor(15 * b.def.id * (0.5 + share) * bless), souls = b.def.id + 1 })
+				Game.addKarma(p, pd, 10)
+				Game.stat(pd, "bossKills", 1)
+				Game.notify(p, "Guardian defeated! " .. text, "good")
+				if rng:NextNumber() < 0.35 + share * 0.6 and #pd.pets < Util.petStorage(pd) then
 					local eggDef
 					for _, e in Config.eggs do
 						if e.island <= b.def.id then
 							eggDef = e
 						end
 					end
-					Game.hatch(p, d, eggDef or Config.eggs[1])
+					Game.hatch(p, pd, eggDef or Config.eggs[1])
 				end
 				Game.sync(p)
 			end
@@ -236,6 +291,9 @@ function Events.damageBoss(player: Player, dmg: number)
 		end)
 	end
 end
+table.insert(Game.hooks.strike, function(player, d)
+	Events.damageBoss(player, d)
+end)
 
 task.spawn(function()
 	local bob = 0
@@ -251,9 +309,9 @@ task.spawn(function()
 				R.Fx:FireAllClients("bossSlam", boss.def.id, boss.base.Position)
 				for _, p in Players:GetPlayers() do
 					local h = root(p)
-					if h and (h.Position - boss.base.Position).Magnitude < 34 then
+					if h and (h.Position - boss.base.Position).Magnitude < 30 then
 						local away = (h.Position - boss.base.Position) * Vector3.new(1, 0, 1)
-						h.AssemblyLinearVelocity = away.Unit * 55 + Vector3.new(0, 55, 0)
+						h.AssemblyLinearVelocity = away.Unit * 45 + Vector3.new(0, 45, 0)
 					end
 				end
 			end
@@ -268,14 +326,14 @@ end)
 
 function Events.start()
 	task.spawn(function()
-		task.wait(60)
+		task.wait(90)
 		while true do
 			Events.orbs()
 			task.wait(Config.ORB_EVERY)
 		end
 	end)
 	task.spawn(function()
-		task.wait(120)
+		task.wait(150)
 		while true do
 			Events.spawnBoss()
 			task.wait(Config.BOSS_EVERY)

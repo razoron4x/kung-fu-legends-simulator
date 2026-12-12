@@ -1,5 +1,7 @@
--- Core gameplay: strikes (blade = coins, kung fu = chi), combo + dual flow, ranks, rebirth, shops, pets,
--- eggs, fusion, islands, codes, daily rewards. Everything the client shows is decided here.
+-- Core gameplay. Blade swings fill your belt with Might, the sell ring turns Might into Coins, Kung Fu earns
+-- Chi. Shops, ranks, skills, elements, pets (hatch, evolve, clone, XP), chests, wheel, karma, codes.
+-- Everything the client shows is decided here.
+local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -20,8 +22,14 @@ local function now()
 	return os.clock()
 end
 
+local function root(player: Player): BasePart?
+	local c = player.Character
+	return c and c:FindFirstChild("HumanoidRootPart") :: BasePart?
+end
+Game.root = root
+
 -- ===== replication
-local ATTRS = { "coins", "chi", "mastery", "rank", "rebirths", "sword", "style", "aura", "island" }
+local ATTRS = { "might", "coins", "chi", "gems", "souls", "karma", "path", "rank", "sword", "style", "aura", "belt", "island", "star", "auto" }
 function Game.push(player: Player)
 	local d = Data.get(player)
 	if not d then
@@ -30,12 +38,14 @@ function Game.push(player: Player)
 	for _, k in ATTRS do
 		player:SetAttribute(k, d[k])
 	end
-	-- equipped pets as "id,id,id" so every client can draw them
+	player:SetAttribute("cap", Util.cap(d))
+	player:SetAttribute("jumps", d.skills.jump)
+	-- equipped pets as "id:evo,id:evo" so every client can draw them
 	local ids = {}
 	for _, uid in d.equipped do
 		for _, p in d.pets do
 			if p.uid == uid then
-				table.insert(ids, p.id)
+				table.insert(ids, p.id .. ":" .. (p.evo or 0))
 			end
 		end
 	end
@@ -48,53 +58,202 @@ function Game.sync(player: Player)
 		return
 	end
 	Game.push(player)
-	R.Sync:FireClient(player, {
-		swords = d.swords, styles = d.styles, auras = d.auras, pets = d.pets, equipped = d.equipped,
-		sword = d.sword, style = d.style, aura = d.aura, rank = d.rank, rebirths = d.rebirths,
-		lastFreeEgg = d.lastFreeEgg, streak = d.streak, lastDaily = d.lastDaily, codes = d.codes,
-		strikes = d.strikes, hatched = d.hatched, bossKills = d.bossKills, coins = d.coins, chi = d.chi, mastery = d.mastery,
-	})
+	R.Sync:FireClient(player, d, os.time())
 end
 
 function Game.notify(player: Player, text: string, kind: string?)
 	R.Notify:FireClient(player, text, kind or "info")
 end
 
-function Game.addPet(d, id: string)
+function Game.stat(d, key: string, add: number)
+	d.stats[key] = (d.stats[key] or 0) + add
+end
+
+function Game.addPet(d, id: string, evo: number?)
 	local uid = d.nextUid
 	d.nextUid += 1
-	table.insert(d.pets, { uid = uid, id = id })
+	table.insert(d.pets, { uid = uid, id = id, evo = evo or 0, lvl = 1, xp = 0 })
 	return uid
 end
 
--- ===== training
-local function root(player: Player): BasePart?
-	local c = player.Character
-	return c and c:FindFirstChild("HumanoidRootPart") :: BasePart?
+function Game.findPet(d, uid)
+	for i, p in d.pets do
+		if p.uid == uid then
+			return p, i
+		end
+	end
+	return nil
 end
 
-local function bossDamageHook(player: Player, dmg: number)
-	local Events = Game.events
-	if Events and Events.damageBoss then
-		Events.damageBoss(player, dmg)
+local function applyHumanoid(player: Player)
+	local d = Data.get(player)
+	local c = player.Character
+	local hum = c and c:FindFirstChildOfClass("Humanoid")
+	if d and hum then
+		hum.WalkSpeed = 18 * (1 + (d.skills.speed - 1) * 0.1)
+		hum.UseJumpPower = true
+		hum.JumpPower = 55
 	end
 end
 
-R.Train.OnServerEvent:Connect(function(player: Player, kind: any)
+Game.applyHumanoid = applyHumanoid
+
+function Game.addSouls(d, n: number): number
+	if d.kskills.reaper then
+		n *= 2
+	end
+	d.souls += n
+	return n
+end
+
+function Game.addKarma(player, d, n: number)
+	if d.path == "" then
+		return 0
+	end
+	d.karma += n
+	return n
+end
+
+-- generic reward table: coins, chi, gems, souls, auto (secs), boost + secs, egg, spin, chiScale, coinScale, pets
+function Game.grant(player: Player, d, r, scale: number?): string
+	local parts = {}
+	local k = scale or 1
+	local coins = (r.coins or 0) * k + (r.coinScale or 0) * Util.income(d)
+	local chi = (r.chi or 0) * k + (r.chiScale or 0) * Util.chiIncome(d)
+	if coins > 0 then
+		d.coins += coins
+		Game.stat(d, "coins", coins)
+		table.insert(parts, "+" .. Util.fmt(coins) .. " Coins")
+	end
+	if chi > 0 then
+		d.chi += chi
+		Game.stat(d, "chi", chi)
+		table.insert(parts, "+" .. Util.fmt(chi) .. " Chi")
+	end
+	if r.gems then
+		d.gems += r.gems
+		table.insert(parts, "+" .. r.gems .. " Gems")
+	end
+	if r.souls then
+		table.insert(parts, "+" .. Game.addSouls(d, r.souls) .. " Souls")
+	end
+	if r.auto then
+		d.auto += r.auto
+		table.insert(parts, "+" .. r.auto // 60 .. " min Auto-Train")
+	end
+	if r.boost then
+		d.boosts[r.boost] = math.max(d.boosts[r.boost] or 0, os.time()) + r.secs
+		table.insert(parts, ({ coins = "x2 Coins", chi = "x2 Chi", autosell = "Auto-Sell" })[r.boost] .. " for " .. r.secs // 60 .. " min")
+	end
+	if r.spin then
+		d.extraSpins += r.spin
+		table.insert(parts, "+" .. r.spin .. " wheel spin")
+	end
+	if r.egg then
+		Game.hatch(player, d, Config.eggById[r.egg])
+		table.insert(parts, Config.eggById[r.egg].name)
+	end
+	if r.pets then
+		for _, id in r.pets do
+			Game.addPet(d, id)
+		end
+		table.insert(parts, #r.pets .. " pets")
+	end
+	return table.concat(parts, ", ")
+end
+
+-- ===== selling
+function Game.sell(player: Player, d): number
+	if d.might <= 0 then
+		return 0
+	end
+	local coins = d.might * Util.sellMult(d)
+	d.might = 0
+	d.coins += coins
+	Game.stat(d, "coins", coins)
+	Game.stat(d, "sold", 1)
+	player:SetAttribute("might", 0)
+	player:SetAttribute("coins", d.coins)
+	R.Fx:FireClient(player, "sell", coins)
+	if d.tut == 2 then
+		Game.tut(player, d, 3)
+	end
+	return coins
+end
+
+-- ===== tutorial: 1 swing, 2 sell, 3 buy a blade, 4 train kung fu, 5 hatch a pet, 6 done
+function Game.tut(player: Player, d, step: number)
+	if d.tut < step then
+		d.tut = step
+		player:SetAttribute("tut", step)
+	end
+end
+
+-- ===== training
+Game.hooks = { strike = {} } -- lists of callbacks, filled by Events (boss) and Social (duels)
+local function hook(name: string, ...)
+	for _, fn in Game.hooks[name] do
+		fn(...)
+	end
+end
+
+local function petXp(player: Player, d, amount: number)
+	local changed = false
+	for _, uid in d.equipped do
+		local p = Game.findPet(d, uid)
+		if p and p.lvl < Config.PET_MAX_LEVEL then
+			p.xp += amount
+			while p.lvl < Config.PET_MAX_LEVEL and p.xp >= Config.petXpNeed(p.lvl) do
+				p.xp -= Config.petXpNeed(p.lvl)
+				p.lvl += 1
+				changed = true
+			end
+		end
+	end
+	if changed then
+		player:SetAttribute("cap", Util.cap(d))
+		R.Fx:FireClient(player, "petlevel")
+	end
+end
+
+R.Train.OnServerEvent:Connect(function(player: Player, kind: any, isAuto: any)
 	local d = Data.get(player)
 	local st = state[player]
 	local hrp = root(player)
-	if not d or not st or not hrp or (kind ~= "blade" and kind ~= "fist") then
+	if not d or not st or not hrp or (kind ~= "blade" and kind ~= "fist" and kind ~= "star") then
 		return
 	end
 	local t = now()
-	-- token bucket: MAX_CPS tokens per second, burst of 3
-	st.tokens = math.min(3, st.tokens + (t - st.tokenT) * Config.MAX_CPS)
+	if isAuto == true and not (st.auto and (d.auto > 0 or Util.has(d, "autoswing"))) then
+		return
+	end
+	-- token bucket: max strikes per second, burst of 3
+	st.tokens = math.min(3, st.tokens + (t - st.tokenT) * Util.maxCps(d))
 	st.tokenT = t
 	if st.tokens < 1 then
 		return
 	end
 	st.tokens -= 1
+
+	local ring = World.ringAt(hrp.Position)
+	local rmult = ring and ring.ring or 1
+
+	if kind == "star" then
+		local star = Config.stars[d.star]
+		if not star or t - st.starT < 0.8 then
+			return
+		end
+		st.starT = t
+		local gain = Util.starGain(d, rmult)
+		local cap = Util.cap(d)
+		local add = math.min(gain, math.max(0, cap - d.might))
+		d.might += add
+		Game.stat(d, "might", add)
+		player:SetAttribute("might", d.might)
+		R.Fx:FireAllClients("star", player, d.star, gain)
+		hook("strike", player, d, "star")
+		return
+	end
 
 	-- combo: chain strikes within 1.25s. Dual Flow: alternating blade and fist
 	if t - st.lastT > 1.25 then
@@ -105,24 +264,49 @@ R.Train.OnServerEvent:Connect(function(player: Player, kind: any)
 	st.lastT, st.lastKind = t, kind
 	local comboFrac = math.min(1, st.combo / 40)
 
-	local ring = World.ringAt(hrp.Position)
-	local imult = ring and ring.mult or 1
-	local coins = Util.coinGain(d, imult, comboFrac, flow)
-	local chi = Util.chiGain(d, imult, comboFrac, flow)
-	local mastery = Util.common(d, imult, comboFrac, flow) * 0.5
-	-- the weapon you swing feeds its own currency fully, the other path trickles
+	local gainShown
+	local full = false
 	if kind == "blade" then
-		d.coins += coins
-		d.chi += chi * 0.15
+		local gain = Util.mightGain(d, rmult, comboFrac, flow)
+		local cap = Util.cap(d)
+		local add = math.min(gain, math.max(0, cap - d.might))
+		d.might += add
+		Game.stat(d, "might", add)
+		gainShown = gain
+		full = d.might >= cap
+		player:SetAttribute("might", d.might)
+		if full then
+			if (d.boosts.autosell or 0) > os.time() then
+				Game.sell(player, d)
+				full = false
+			elseif t - st.fullT > 6 then
+				st.fullT = t
+				Game.notify(player, "Belt is full! Step into the yellow SELL ring.", "info")
+			end
+		end
+		if d.tut == 1 and full then
+			Game.tut(player, d, 2)
+		end
 	else
-		d.chi += chi
-		d.coins += coins * 0.15
+		local gain = Util.chiGain(d, rmult, comboFrac, flow)
+		d.chi += gain
+		Game.stat(d, "chi", gain)
+		gainShown = gain
+		player:SetAttribute("chi", d.chi)
+		-- style mastery
+		local before = Util.styleLevel(d, d.style)
+		d.styleXp[d.style] = (d.styleXp[d.style] or 0) + 1
+		local after = Util.styleLevel(d, d.style)
+		if after > before then
+			Game.notify(player, ("%s mastery %d! +%d%% Chi"):format(Util.byId(Config.styles, d.style).name, after, after * 10), "good")
+			Game.sync(player)
+		end
+		if d.tut == 4 and d.chi >= Config.eggs[1].price then
+			Game.tut(player, d, 5)
+		end
 	end
-	d.mastery += mastery
-	d.strikes += 1
-	player:SetAttribute("coins", d.coins)
-	player:SetAttribute("chi", d.chi)
-	player:SetAttribute("mastery", d.mastery)
+	Game.stat(d, "strikes", 1)
+	petXp(player, d, st.petZone and 4 or 1)
 
 	-- pick the move (cycles through the style's three attacks / blade slashes)
 	st.moveI = (st.moveI % 3) + 1
@@ -132,11 +316,9 @@ R.Train.OnServerEvent:Connect(function(player: Player, kind: any)
 		local mv = style.moves[st.moveI]
 		moveName, anim = mv[1], mv[2]
 	else
-		local names = { "slashR", "slashL", "overhead" }
-		anim = names[st.moveI]
+		anim = ({ "slashR", "slashL", "overhead" })[st.moveI]
 		moveName = ({ "Rising Cut", "Crosswind", "Heaven Splitter" })[st.moveI]
 	end
-	local gainShown = kind == "blade" and coins or chi
 	local pos = hrp.Position
 	for _, other in Players:GetPlayers() do
 		local oh = root(other)
@@ -144,48 +326,55 @@ R.Train.OnServerEvent:Connect(function(player: Player, kind: any)
 			R.Fx:FireClient(other, "strike", player, kind, anim, moveName, st.combo, flow)
 		end
 	end
-	R.Combo:FireClient(player, st.combo, comboFrac, flow, gainShown, kind, ring ~= nil and imult or 1, moveName)
-	bossDamageHook(player, 6 + 3 * (Util.byId(Config.swords, d.sword).tier + Util.byId(Config.styles, d.style).tier))
+	R.Combo:FireClient(player, st.combo, comboFrac, flow, gainShown, kind, rmult, moveName, full)
+	hook("strike", player, d, kind)
 end)
 
 -- ===== actions
 local actions = {}
 Game.actions = actions
 
-local function owns(d, kind, id)
-	return d[kind][id] == true
+local CUR = { coins = "Coins", chi = "Chi", gems = "Gems", souls = "Souls" }
+local function pay(d, cur: string, cost: number)
+	if d[cur] < cost then
+		return false, ("Need %s %s"):format(Util.fmt(cost), CUR[cur])
+	end
+	d[cur] -= cost
+	return true
 end
 
-local function priceOf(def, d)
-	return def.price
+local function found(d, island: number): boolean
+	return d.found[tostring(island)] == true
 end
 
-local function buyItem(player, d, listName, ownKey, equipKey, id, currency)
-	local def = Util.byId(Config[listName], id)
-	if not def then
-		return false, "Unknown item"
+local function bestOwned(list, owned)
+	local best
+	for _, def in list do
+		if owned[def.id] then
+			best = def
+		end
 	end
-	if d[ownKey][id] then
-		return false, "Already owned"
-	end
-	local cost = def.price
-	if d[currency] < cost then
-		return false, ("Need %s %s"):format(Util.fmt(cost), currency == "coins" and "Coins" or "Chi")
-	end
-	d[currency] -= cost
-	d[ownKey][id] = true
-	d[equipKey] = id
-	return true, "Bought " .. def.name
+	return best
 end
 
 function actions.buy_sword(player, d, id)
-	return buyItem(player, d, "swords", "swords", "sword", id, "coins")
-end
-function actions.buy_style(player, d, id)
-	return buyItem(player, d, "styles", "styles", "style", id, "chi")
-end
-function actions.buy_aura(player, d, id)
-	return buyItem(player, d, "auras", "auras", "aura", id, "chi")
+	local def = Util.byId(Config.swords, id)
+	if not def or d.swords[id] then
+		return false, def and "Already owned" or "Unknown blade"
+	end
+	if not found(d, def.island) then
+		return false, "Reach " .. Config.islands[def.island].name .. " first"
+	end
+	local ok, msg = pay(d, "coins", Util.swordPrice(d, def))
+	if not ok then
+		return false, msg
+	end
+	d.swords[id] = true
+	d.sword = bestOwned(Config.swords, d.swords).id
+	if d.tut == 3 then
+		Game.tut(player, d, 4)
+	end
+	return true, "Bought " .. def.name
 end
 function actions.equip_sword(player, d, id)
 	if not d.swords[id] then
@@ -194,12 +383,120 @@ function actions.equip_sword(player, d, id)
 	d.sword = id
 	return true, "Equipped"
 end
+
+function actions.buy_belt(player, d, id)
+	local def = Util.byId(Config.belts, id)
+	if not def or d.belts[id] then
+		return false, def and "Already owned" or "Unknown belt"
+	end
+	if not found(d, def.island) then
+		return false, "Reach " .. Config.islands[def.island].name .. " first"
+	end
+	local ok, msg = pay(d, "coins", def.price)
+	if not ok then
+		return false, msg
+	end
+	d.belts[id] = true
+	d.belt = bestOwned(Config.belts, d.belts).id
+	return true, "Bought " .. def.name
+end
+function actions.equip_belt(player, d, id)
+	if not d.belts[id] then
+		return false, "Not owned"
+	end
+	d.belt = id
+	return true, "Equipped"
+end
+
+-- buy every blade or belt you can afford, cheapest first
+function actions.buy_all(player, d, kind)
+	local list = kind == "belts" and Config.belts or Config.swords
+	local n = 0
+	for _, def in list do
+		if not d[kind == "belts" and "belts" or "swords"][def.id] and found(d, def.island) then
+			local ok = (kind == "belts" and actions.buy_belt or actions.buy_sword)(player, d, def.id)
+			if not ok then
+				break
+			end
+			n += 1
+		end
+	end
+	return n > 0, n > 0 and ("Bought %d item%s"):format(n, n == 1 and "" or "s") or "Nothing affordable yet"
+end
+
+function actions.buy_star(player, d)
+	local def = Config.stars[d.star + 1]
+	if not def then
+		return false, "Best stars owned"
+	end
+	if not found(d, def.island) then
+		return false, "Reach " .. Config.islands[def.island].name .. " first"
+	end
+	local ok, msg = pay(d, "coins", def.price)
+	if not ok then
+		return false, msg
+	end
+	d.star += 1
+	return true, "Bought " .. def.name .. " (press E to throw)"
+end
+
+function actions.buy_skill(player, d, name)
+	local def = Config.skills[name]
+	if not def then
+		return false, "Unknown skill"
+	end
+	local level = d.skills[name]
+	if level >= def.max then
+		return false, "Maxed"
+	end
+	local ok, msg = pay(d, "coins", def.price(level + 1))
+	if not ok then
+		return false, msg
+	end
+	d.skills[name] = level + 1
+	applyHumanoid(player)
+	return true, def.name .. ": " .. def.label(level + 1)
+end
+
+function actions.buy_style(player, d, id)
+	local def = Util.byId(Config.styles, id)
+	if not def or d.styles[id] then
+		return false, def and "Already owned" or "Unknown style"
+	end
+	if not found(d, def.island) then
+		return false, "Reach " .. Config.islands[def.island].name .. " first"
+	end
+	local ok, msg = pay(d, "chi", def.price)
+	if not ok then
+		return false, msg
+	end
+	d.styles[id] = true
+	d.style = id
+	return true, "Learned " .. def.name
+end
 function actions.equip_style(player, d, id)
 	if not d.styles[id] then
 		return false, "Not owned"
 	end
 	d.style = id
 	return true, "Equipped"
+end
+
+function actions.buy_aura(player, d, id)
+	local def = Util.byId(Config.auras, id)
+	if not def or d.auras[id] then
+		return false, def and "Already owned" or "Unknown aura"
+	end
+	if def.path and d.path ~= def.path then
+		return false, "Needs the " .. Config.karma[def.path].name
+	end
+	local ok, msg = pay(d, def.cur, def.price)
+	if not ok then
+		return false, msg
+	end
+	d.auras[id] = true
+	d.aura = id
+	return true, "Bought " .. def.name
 end
 function actions.equip_aura(player, d, id)
 	if id == "none" then
@@ -213,19 +510,86 @@ function actions.equip_aura(player, d, id)
 	return true, "Equipped"
 end
 
+-- ===== ranks: pay Coins, multiply everything, start the climb again
+function actions.rankup(player, d)
+	local nextRank = Config.ranks[d.rank + 1]
+	if not nextRank then
+		return false, "You are the Legend of Legends!"
+	end
+	local ok, msg = pay(d, "coins", Util.rankPrice(d, d.rank + 1))
+	if not ok then
+		return false, msg
+	end
+	d.rank += 1
+	d.might, d.coins = 0, 0
+	d.swords, d.belts = { bokken = true }, { white = true }
+	d.sword, d.belt, d.star = "bokken", "white", 0
+	local keep = Util.has(d, "islands") or not Config.RELOCK_ISLANDS
+	if not keep then
+		d.found = { ["1"] = true }
+		d.island = 1
+		task.defer(Game.teleport, player, 1, true)
+	end
+	R.Fx:FireAllClients("rankup", player, nextRank.name, d.rank)
+	return true, ("Promoted to %s! Everything x%s"):format(nextRank.name, tostring(nextRank.mult))
+end
+
+function Game.teleport(player: Player, id: number, force: boolean?)
+	local d = Data.get(player)
+	local def = Config.islands[id]
+	if not d or not def then
+		return false, "No such island"
+	end
+	if not force then
+		if d.rank < def.rank then
+			return false, ("Reach rank %s to enter %s"):format(Config.ranks[def.rank].name, def.name)
+		end
+		if not found(d, id) then
+			return false, "Climb to " .. def.name .. " once to unlock travel"
+		end
+	end
+	local c = player.Character
+	if not c then
+		return false
+	end
+	d.island = id
+	d.found[tostring(id)] = true
+	c:PivotTo(CFrame.new(World.spawnPoint(id)) * CFrame.Angles(0, math.pi, 0))
+	local h = root(player)
+	if h then
+		h.AssemblyLinearVelocity = Vector3.zero
+	end
+	R.Fx:FireClient(player, "arrive", def.id)
+	Game.push(player)
+	return true, "Welcome to " .. def.name
+end
+
+function actions.travel(player, d, id)
+	return Game.teleport(player, tonumber(id) or 1)
+end
+
+-- ===== elements
+function actions.element(player, d, id)
+	local def = Config.elements[id]
+	if not def or d.elements[id] then
+		return false, def and "Already mastered" or "Unknown element"
+	end
+	if d.rank < def.rank then
+		return false, "Needs rank " .. Config.ranks[def.rank].name
+	end
+	d.elements[id] = true
+	R.Fx:FireAllClients("element", player, id)
+	return true, def.name .. " mastered! " .. table.concat(def.perks, ", ")
+end
+
+-- ===== pets
 function actions.equip_pet(player, d, uid)
 	local idx = table.find(d.equipped, uid)
 	if idx then
 		table.remove(d.equipped, idx)
 		return true, "Pet put away"
 	end
-	local owned = false
-	for _, p in d.pets do
-		if p.uid == uid then
-			owned = true
-		end
-	end
-	if not owned then
+	if not Game.findPet(d, uid) then
 		return false, "Not found"
 	end
 	if #d.equipped >= Util.petSlots(d) then
@@ -233,6 +597,31 @@ function actions.equip_pet(player, d, uid)
 	end
 	table.insert(d.equipped, uid)
 	return true, "Pet equipped"
+end
+
+function actions.equip_best(player, d)
+	local sorted = table.clone(d.pets)
+	table.sort(sorted, function(a, b)
+		return Util.petPower(a) > Util.petPower(b)
+	end)
+	d.equipped = {}
+	for i = 1, math.min(Util.petSlots(d), #sorted) do
+		table.insert(d.equipped, sorted[i].uid)
+	end
+	return true, "Best pets equipped"
+end
+
+function actions.delete_pet(player, d, uid)
+	local p, i = Game.findPet(d, uid)
+	if not p then
+		return false, "Not found"
+	end
+	local e = table.find(d.equipped, uid)
+	if e then
+		table.remove(d.equipped, e)
+	end
+	table.remove(d.pets, i)
+	return true, "Released"
 end
 
 local function rollEgg(egg)
@@ -252,9 +641,21 @@ end
 
 function Game.hatch(player, d, egg)
 	local id = rollEgg(egg)
-	local uid = Game.addPet(d, id)
-	d.hatched += 1
-	R.Hatch:FireClient(player, id, uid, egg.id)
+	local evo = Util.hasElementPerk(d, "hatchEvo") and 1 or 0
+	local uid = Game.addPet(d, id, evo)
+	local n = 1
+	if Util.hasElementPerk(d, "doubleHatch") and #d.pets < Util.petStorage(d) then
+		Game.addPet(d, id, evo)
+		n = 2
+	end
+	Game.stat(d, "hatched", n)
+	if #d.equipped < Util.petSlots(d) then
+		table.insert(d.equipped, uid)
+	end
+	R.Hatch:FireClient(player, id, uid, egg.id, evo, n)
+	if d.tut == 5 then
+		Game.tut(player, d, 6)
+	end
 	return id, uid
 end
 
@@ -263,119 +664,207 @@ function actions.hatch(player, d, eggId)
 	if not egg then
 		return false, "Unknown egg"
 	end
-	if d.rank < Config.islands[egg.island].rank then
-		return false, "Reach " .. Config.ranks[Config.islands[egg.island].rank].name .. " first"
+	if not found(d, egg.island) then
+		return false, "Reach " .. Config.islands[egg.island].name .. " first"
 	end
-	if d[egg.currency] < egg.price then
-		return false, "Not enough " .. egg.currency
+	if #d.pets >= Util.petStorage(d) then
+		return false, "Pet storage full. Evolve or release some!"
 	end
-	if #d.pets >= 150 then
-		return false, "Pet storage full (fuse some!)"
+	local ok, msg = pay(d, egg.currency, egg.price)
+	if not ok then
+		return false, msg
 	end
-	d[egg.currency] -= egg.price
 	Game.hatch(player, d, egg)
 	return true, ""
 end
 
-function actions.freeegg(player, d)
-	if os.time() - d.lastFreeEgg < 3600 then
-		return false, "Free egg not ready"
+-- evolve: EVOLVE_COUNT pets of the same kind and form become one of the next form
+function actions.evolve(player, d, uid)
+	local base = Game.findPet(d, uid)
+	if not base then
+		return false, "Not found"
 	end
-	d.lastFreeEgg = os.time()
-	Game.hatch(player, d, Config.eggById.meadow)
-	return true, ""
-end
-
-function actions.fuse(player, d, petId)
-	local def = Config.petById[petId]
-	if not def or def.rarity >= 5 then
-		return false, "Cannot fuse that"
+	if (base.evo or 0) >= #Config.EVOS then
+		return false, "Already Eternal"
 	end
-	local picks = {}
+	local picks = { base }
 	for _, p in d.pets do
-		if p.id == petId and not table.find(d.equipped, p.uid) then
+		if p ~= base and p.id == base.id and (p.evo or 0) == (base.evo or 0) and #picks < Config.EVOLVE_COUNT then
 			table.insert(picks, p)
-			if #picks == Config.FUSE_COUNT then
-				break
-			end
 		end
 	end
-	if #picks < Config.FUSE_COUNT then
-		return false, ("Need %d unequipped %s"):format(Config.FUSE_COUNT, def.name)
+	if #picks < Config.EVOLVE_COUNT then
+		return false, ("Need %d %s"):format(Config.EVOLVE_COUNT, Util.petName(base))
 	end
+	local lvl = 1
 	for _, p in picks do
-		table.remove(d.pets, table.find(d.pets, p))
+		lvl = math.max(lvl, p.lvl)
 	end
-	local pool = {}
-	for _, pd in Config.pets do
-		if pd.rarity == def.rarity + 1 then
-			table.insert(pool, pd.id)
+	for i = 2, #picks do
+		local _, idx = Game.findPet(d, picks[i].uid)
+		table.remove(d.pets, idx)
+		local e = table.find(d.equipped, picks[i].uid)
+		if e then
+			table.remove(d.equipped, e)
 		end
 	end
-	local newId = pool[rng:NextInteger(1, #pool)]
-	local uid = Game.addPet(d, newId)
-	R.Hatch:FireClient(player, newId, uid, "fuse")
+	base.evo = (base.evo or 0) + 1
+	base.lvl = lvl
+	Game.stat(d, "evolves", 1)
+	R.Hatch:FireClient(player, base.id, base.uid, "evolve", base.evo, 1)
 	return true, ""
 end
 
-function actions.rankup(player, d)
-	local nextRank = Config.ranks[d.rank + 1]
-	if not nextRank then
-		return false, "Max rank! Try rebirth."
+function actions.clone(player, d, uid)
+	local p = Game.findPet(d, uid)
+	if not p then
+		return false, "Not found"
 	end
-	if d.mastery < nextRank.need then
-		return false, ("Need %s Mastery"):format(Util.fmt(nextRank.need))
+	local n = Util.has(d, "clones") and 3 or 1
+	if #d.pets + n > Util.petStorage(d) then
+		return false, "Pet storage full"
 	end
-	if d.chi < nextRank.chi then
-		return false, ("Need %s Chi"):format(Util.fmt(nextRank.chi))
+	local ok, msg = pay(d, "gems", Util.clonePrice(d, p))
+	if not ok then
+		return false, msg
 	end
-	d.chi -= nextRank.chi
-	d.rank += 1
-	R.Fx:FireAllClients("rankup", player, nextRank.name, d.rank)
-	return true, "Promoted to " .. nextRank.name
+	for _ = 1, n do
+		Game.addPet(d, p.id, p.evo)
+	end
+	Game.stat(d, "clones", n)
+	R.Hatch:FireClient(player, p.id, p.uid, "clone", p.evo, n)
+	return true, ""
 end
 
-function actions.rebirth(player, d)
-	if d.rank < Config.REBIRTH_RANK then
-		return false, "Reach " .. Config.ranks[Config.REBIRTH_RANK].name .. " to rebirth"
+-- ===== chests
+function actions.chest(player, d, id)
+	local chest = Config.chestById[id]
+	if not chest then
+		return false, "Unknown chest"
 	end
-	d.rebirths += 1
-	d.coins, d.chi, d.mastery, d.rank = 0, 0, 0, 1
-	d.swords, d.styles = { bokken = true }, { wanderer = true }
-	d.sword, d.style = "bokken", "wanderer"
-	d.island = 1
-	if #d.equipped > Util.petSlots(d) then
-		d.equipped = {}
+	if d.island ~= chest.island then
+		return false, "That chest is on " .. Config.islands[chest.island].name
 	end
-	R.Fx:FireAllClients("rebirth", player, d.rebirths)
-	task.defer(Game.teleport, player, 1, true)
-	return true, ("Rebirth %d! Permanent x%.1f"):format(d.rebirths, Util.rebirthMult(d))
+	if chest.group then
+		if Config.GROUP_ID == 0 then
+			return false, "The group chest opens when our group launches"
+		end
+		local ok, inGroup = pcall(player.IsInGroup, player, Config.GROUP_ID)
+		if not ok or not inGroup then
+			return false, "Join the group to open this chest"
+		end
+	end
+	if chest.path and d.path ~= chest.path then
+		return false, d.path == "" and "Choose a karma path at the Karma Shrine first" or ("Only the " .. Config.karma[chest.path].name .. " can open this")
+	end
+	local wait = (d.chests[id] or 0) + Util.chestEvery(d, chest) - os.time()
+	if wait > 0 then
+		return false, "Opens in " .. Util.time(wait)
+	end
+	local scale = d.kskills.blessing and 1.25 or 1
+	if chest.streak then
+		local day, last = os.time() // 86400, (d.chests[id] or 0) // 86400
+		d.streak = (day == last + 1) and math.min(d.streak + 1, 30) or 1
+		scale *= 1 + (d.streak - 1) * 0.15
+	end
+	d.chests[id] = os.time()
+	local text = Game.grant(player, d, { coinScale = chest.coins, chiScale = chest.chi, gems = chest.gems, souls = chest.souls }, scale)
+	if chest.karma then
+		Game.addKarma(player, d, chest.karma)
+		text = "+" .. chest.karma .. " Karma"
+	end
+	R.Fx:FireClient(player, "chest", id)
+	return true, chest.name .. (chest.streak and (" (day %d)"):format(d.streak) or "") .. ": " .. text
 end
 
-function Game.teleport(player: Player, id: number, force: boolean?)
-	local d = Data.get(player)
-	local def = Config.islands[id]
-	if not d or not def then
-		return false, "No such island"
+-- ===== fortune wheel
+local function spinsLeft(d): number
+	local day = os.time() // 86400
+	if d.spinDay ~= day then
+		d.spinDay = day
+		d.spinsUsed = 0
 	end
-	if not force and d.rank < def.rank then
-		return false, ("Reach %s to enter %s"):format(Config.ranks[def.rank].name, def.name)
+	local free = 1 + (Util.has(d, "premium") and Config.PREMIUM.spins or 0)
+	return math.max(0, free - d.spinsUsed) + d.extraSpins
+end
+Game.spinsLeft = spinsLeft
+
+function actions.spin(player, d)
+	if spinsLeft(d) <= 0 then
+		return false, "No spins left. Come back tomorrow!"
 	end
-	local c = player.Character
-	if not c then
-		return false
+	local free = 1 + (Util.has(d, "premium") and Config.PREMIUM.spins or 0)
+	if d.spinsUsed < free then
+		d.spinsUsed += 1
+	else
+		d.extraSpins -= 1
 	end
-	d.island = id
-	c:PivotTo(CFrame.new(World.spawnPoint(id)) * CFrame.Angles(0, math.pi, 0))
-	R.Fx:FireClient(player, "arrive", def.id)
-	Game.push(player)
-	return true, "Welcome to " .. def.name
+	local total = 0
+	for _, p in Config.wheel do
+		total += p.w
+	end
+	local r = rng:NextNumber(0, total)
+	local pick = 1
+	for i, p in Config.wheel do
+		r -= p.w
+		if r <= 0 then
+			pick = i
+			break
+		end
+	end
+	local prize = Config.wheel[pick]
+	local text = Game.grant(player, d, prize)
+	return true, { index = pick, text = text }
 end
 
-function actions.travel(player, d, id)
-	return Game.teleport(player, id)
+-- ===== karma
+function actions.karma_path(player, d, path)
+	if not Config.karma[path] then
+		return false, "Unknown path"
+	end
+	if d.path == path then
+		return false, "Already on this path"
+	end
+	d.path = path
+	d.karma = 0
+	d.kskills = {}
+	return true, "You walk the " .. Config.karma[path].name
 end
 
+function actions.karma_skill(player, d, id)
+	local path = Config.karma[d.path]
+	if not path then
+		return false, "Choose a path first"
+	end
+	local def = Util.byId(path.skills, id)
+	if not def or d.kskills[id] then
+		return false, def and "Already learned" or "Not on your path"
+	end
+	if d.karma < def.karma then
+		return false, "Needs " .. def.karma .. " Karma"
+	end
+	local ok, msg = pay(d, "souls", def.souls)
+	if not ok then
+		return false, msg
+	end
+	d.kskills[id] = true
+	return true, "Learned " .. def.name
+end
+
+-- ===== Master's gem trades
+function actions.master(player, d, id)
+	local def = Util.byId(Config.trades, id)
+	if not def then
+		return false, "Unknown trade"
+	end
+	local ok, msg = pay(d, "gems", def.gems)
+	if not ok then
+		return false, msg
+	end
+	return true, Game.grant(player, d, { auto = def.auto, boost = def.boost, secs = def.secs, spin = def.spin, souls = def.souls })
+end
+
+-- ===== codes
 function actions.code(player, d, text)
 	text = string.upper(tostring(text or "")):gsub("%s", "")
 	local c = Config.codes[text]
@@ -385,28 +874,80 @@ function actions.code(player, d, text)
 	if d.codes[text] then
 		return false, "Already redeemed"
 	end
-	d.codes[text] = true
-	d.coins += c.coins or 0
-	d.chi += c.chi or 0
-	if c.egg then
-		Game.hatch(player, d, Config.eggById[c.egg])
+	-- optional: ends = os.time({ year = 2027, month = 1, day = 31 }) on a code makes it expire
+	if c.ends and os.time() > c.ends then
+		return false, "That code has expired"
 	end
-	return true, "Code redeemed!"
+	d.codes[text] = true
+	return true, "Code redeemed! " .. Game.grant(player, d, c)
 end
 
-function actions.daily(player, d)
-	local day = math.floor(os.time() / 86400)
-	local last = math.floor(d.lastDaily / 86400)
-	if day == last then
-		return false, "Come back tomorrow"
+-- ===== auto-train switch (timed, from codes, wheel and the Master)
+function actions.auto(player, d, on)
+	local st = state[player]
+	if on == 1 and d.auto <= 0 and not Util.has(d, "autoswing") then
+		st.auto = false
+		return false, "No auto-train time. Spin the wheel or use a code!"
 	end
-	d.streak = (day == last + 1) and math.min(d.streak + 1, 30) or 1
-	d.lastDaily = os.time()
-	local reward = 1500 * d.streak * Util.rebirthMult(d)
-	d.coins += reward
-	d.chi += reward * 0.4
-	return true, ("Day %d streak! +%s Coins, +%s Chi"):format(d.streak, Util.fmt(reward), Util.fmt(reward * 0.4))
+	st.auto = on == 1
+	return true, st.auto and "Auto-train on" or "Auto-train off"
 end
+
+-- ===== store
+function actions.store(player, d, id)
+	local pass = Util.byId(Config.passes, id)
+	local product = Util.byId(Config.products, id)
+	if pass then
+		if pass.passId == 0 then
+			return false, "The store opens when the game launches"
+		end
+		MarketplaceService:PromptGamePassPurchase(player, pass.passId)
+		return true, ""
+	elseif product then
+		if product.productId == 0 then
+			return false, "The store opens when the game launches"
+		end
+		MarketplaceService:PromptProductPurchase(player, product.productId)
+		return true, ""
+	end
+	return false, "Unknown item"
+end
+
+MarketplaceService.ProcessReceipt = function(info)
+	local player = Players:GetPlayerByUserId(info.PlayerId)
+	local d = player and Data.get(player)
+	if not d then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	for _, product in Config.products do
+		if product.productId ~= 0 and product.productId == info.ProductId then
+			Game.notify(player, "Thank you! " .. Game.grant(player, d, product), "good")
+			Game.sync(player)
+			return Enum.ProductPurchaseDecision.PurchaseGranted
+		end
+	end
+	return Enum.ProductPurchaseDecision.NotProcessedYet
+end
+
+function Game.refreshFlags(player: Player, d)
+	d.flags = d.flags or {}
+	d.flags.premium = player.MembershipType == Enum.MembershipType.Premium or d.testFlags.premium == true
+	for _, pass in Config.passes do
+		local owned = d.testFlags[pass.id] == true
+		if not owned and pass.passId ~= 0 then
+			local ok, res = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, pass.passId)
+			owned = ok and res
+		end
+		d.flags[pass.id] = owned
+	end
+end
+MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, _, bought)
+	local d = Data.get(player)
+	if bought and d then
+		Game.refreshFlags(player, d)
+		Game.sync(player)
+	end
+end)
 
 R.Do.OnServerInvoke = function(player: Player, action: any, arg: any)
 	local fn = actions[action]
@@ -429,13 +970,9 @@ local function onChar(player: Player, char: Model)
 		return
 	end
 	task.wait(0.15)
-	local hum = char:FindFirstChildOfClass("Humanoid")
-	if hum then
-		hum.WalkSpeed = 18
-		hum.JumpPower = 55
-	end
-	if d.island and d.island > 1 and char.Parent then
-		char:PivotTo(CFrame.new(World.spawnPoint(d.island)))
+	applyHumanoid(player)
+	if char.Parent then
+		char:PivotTo(CFrame.new(World.spawnPoint(d.island or 1)) * CFrame.Angles(0, math.pi, 0))
 	end
 end
 
@@ -444,13 +981,18 @@ function Game.join(player: Player)
 	if not player.Parent then
 		return
 	end
-	state[player] = { tokens = 3, tokenT = now(), lastT = 0, combo = 0, moveI = 0, lastKind = nil }
-	-- offline chi: pets and breathing keep working while you are away (max 2h)
+	state[player] = { tokens = 3, tokenT = now(), lastT = 0, combo = 0, moveI = 0, lastKind = nil, starT = 0, fullT = 0, auto = false }
+	Game.refreshFlags(player, d)
+	if d.rank > #Config.ranks then
+		d.rank = #Config.ranks
+	end
+	player:SetAttribute("tut", d.tut)
+	-- offline Chi: your dojo keeps breathing while you are away (max 2h)
 	local away = d.lastSeen > 0 and math.min(os.time() - d.lastSeen, 7200) or 0
 	if away > 120 then
-		local gain = Util.chiGain(d, 1, 0, false) * away * 0.2
+		local gain = Util.chiIncome(d) * away * 0.2
 		d.chi += gain
-		task.delay(6, Game.notify, player, ("Your dojo meditated while you were away: +%s Chi"):format(Util.fmt(gain)), "good")
+		task.delay(6, Game.notify, player, ("Your dojo trained while you were away: +%s Chi"):format(Util.fmt(gain)), "good")
 	end
 	Game.sync(player)
 	player.CharacterAdded:Connect(function(c)
@@ -459,11 +1001,6 @@ function Game.join(player: Player)
 	if player.Character then
 		task.spawn(onChar, player, player.Character)
 	end
-	task.delay(4, function()
-		if player.Parent and os.time() // 86400 ~= d.lastDaily // 86400 then
-			Game.notify(player, "Daily reward ready! Open the Rewards tab.", "good")
-		end
-	end)
 end
 
 function Game.leave(player: Player)
@@ -471,14 +1008,62 @@ function Game.leave(player: Player)
 	state[player] = nil
 end
 
--- anything that falls off the world goes home
+-- ===== zones, once a second: island discovery and rank gates, the hill, pet training ground, auto-train
+-- clock, time played, highest jump, falling off the world
 task.spawn(function()
 	while true do
 		task.wait(1)
 		for _, p in Players:GetPlayers() do
 			local h = root(p)
-			if h and h.Position.Y < -150 then
-				Game.teleport(p, (Data.get(p) or { island = 1 }).island or 1, true)
+			local d = Data.get(p)
+			local st = state[p]
+			if h and d and st then
+				local pos = h.Position
+				local isl = World.islandAt(pos)
+				if isl and isl.id ~= d.island and not st.duel then
+					if d.rank < isl.rank then
+						Game.notify(p, ("%s needs rank %s"):format(isl.name, Config.ranks[isl.rank].name), "bad")
+						Game.teleport(p, d.island, true)
+					else
+						d.island = isl.id
+						p:SetAttribute("island", isl.id)
+						if not found(d, isl.id) then
+							d.found[tostring(isl.id)] = true
+							Game.notify(p, "Discovered " .. isl.name .. "! You can now travel here.", "good")
+							Game.sync(p)
+						end
+						R.Fx:FireClient(p, "arrive", isl.id)
+					end
+				end
+				local here = Config.islands[d.island]
+				if pos.Y < here.pos.Y - 110 and not st.duel then
+					Game.teleport(p, d.island, true)
+				end
+				-- zones
+				local zone = World.zoneAt(pos)
+				st.petZone = zone == "petxp"
+				if zone == "hill" then
+					local gain = Util.chiIncome(d) * 4
+					d.chi += gain
+					Game.stat(d, "chi", gain)
+					p:SetAttribute("chi", d.chi)
+					R.Fx:FireClient(p, "hill", gain)
+				elseif zone == "petxp" then
+					petXp(p, d, 6)
+				end
+				if World.sellAt(pos) and d.might > 0 then
+					Game.sell(p, d)
+				end
+				if st.auto and not Util.has(d, "autoswing") then
+					d.auto = math.max(0, d.auto - 1)
+					p:SetAttribute("auto", d.auto)
+					if d.auto <= 0 then
+						st.auto = false
+						R.Fx:FireClient(p, "autooff")
+					end
+				end
+				d.stats.time = (d.stats.time or 0) + 1
+				d.stats.jump = math.max(d.stats.jump or 0, math.floor(pos.Y - here.pos.Y))
 			end
 		end
 	end

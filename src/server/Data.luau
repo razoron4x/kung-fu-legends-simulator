@@ -18,12 +18,16 @@ local storeWorks = true
 
 local function defaults()
 	return {
-		coins = 0, chi = 0, mastery = 0, rebirths = 0, rank = 1, island = 1,
-		sword = "bokken", style = "wanderer", aura = nil,
-		swords = { bokken = true }, styles = { wanderer = true }, auras = {},
+		might = 0, coins = 0, chi = 0, gems = 0, souls = 0, karma = 0, path = "",
+		rank = 1, island = 1, found = { ["1"] = true },
+		sword = "bokken", belt = "white", style = "wanderer", aura = nil, star = 0,
+		swords = { bokken = true }, belts = { white = true }, styles = { wanderer = true }, auras = {},
+		skills = { jump = 1, speed = 1 }, kskills = {}, elements = {}, styleXp = {},
 		pets = {}, equipped = {}, nextUid = 1,
-		codes = {}, lastSeen = 0, lastDaily = 0, streak = 0, lastFreeEgg = 0,
-		strikes = 0, hatched = 0, bossKills = 0, seenIntro = false,
+		boosts = { coins = 0, chi = 0, autosell = 0 }, auto = 300, chests = {}, streak = 0,
+		spinDay = 0, spinsUsed = 0, extraSpins = 0,
+		codes = {}, lastSeen = 0, tut = 1, flags = {}, testFlags = {},
+		stats = { might = 0, coins = 0, chi = 0, bossHits = 0, bossKills = 0, duels = 0, clones = 0, hatched = 0, evolves = 0, jump = 0, strikes = 0, time = 0, sold = 0 },
 	}
 end
 
@@ -60,6 +64,11 @@ function Data.load(player: Player)
 	fill(data, defaults())
 	profiles[player] = data
 	return data
+end
+
+function Data.reset(player: Player)
+	profiles[player] = defaults()
+	return profiles[player]
 end
 
 function Data.get(player: Player)
