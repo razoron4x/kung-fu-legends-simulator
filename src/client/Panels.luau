@@ -1061,7 +1061,7 @@ function Panels.build(app, ctx)
 				continue
 			end
 			table.insert(list, {
-				art = Art.icon(p.gems and "gems" or p.chiScale and "chi" or p.coinScale and "coins" or "paw"), height = 70, title = p.name .. (p.limited and "   LIMITED" or ""),
+				art = (p.pets or p.eggBest or p.egg) and Art.pic(ArtIds.egg_cosmic, Art.icon("paw")) or Art.icon(p.gems and "gems" or p.chiScale and "chi" or p.coinScale and "coins" or "paw"), height = 70, title = p.name .. (p.limited and "   LIMITED" or ""),
 				sub = p.desc or (p.pets and "Three exclusive launch pets." or p.gems and "Gems for clones, the Old Master and auras." or "Scales with your power."),
 				button = { p.robux .. " R$", "green", function()
 					act("store", p.id)

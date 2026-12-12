@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Util = require(ReplicatedStorage.Shared.Util)
+local ArtIds = require(ReplicatedStorage.Shared.ArtIds)
 local R = require(ReplicatedStorage.Shared.Remotes)
 local Data = require(script.Parent.Data)
 local Game = require(script.Parent.Game)
@@ -71,6 +72,20 @@ local function spawnOrb(id: number, kind: string, scale: number, life: number?)
 	e.Speed = NumberRange.new(0.5, 2)
 	e.Size = NumberSequence.new(0.9, 0)
 	e.Parent = o
+	-- Chi orbs wear the painted orb picture; the glowing ball stays underneath as its light
+	if kind ~= "coins" and ArtIds.pickup_chi_orb then
+		o.Transparency = 0.6
+		local bb = Instance.new("BillboardGui")
+		bb.Size = UDim2.fromScale(3.4, 3.4)
+		bb.MaxDistance = 160
+		bb.LightInfluence = 0
+		local img = Instance.new("ImageLabel")
+		img.BackgroundTransparency = 1
+		img.Size = UDim2.fromScale(1, 1)
+		img.Image = ArtIds.pickup_chi_orb
+		img.Parent = bb
+		bb.Parent = o
+	end
 	o.Parent = orbFolder()
 	table.insert(orbs, { part = o, born = os.clock(), life = life or 600, island = id, kind = kind, scale = scale, ambient = life == nil })
 end

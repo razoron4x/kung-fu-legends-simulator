@@ -75,6 +75,7 @@ for key, id in ArtIds do
 		islands[tonumber(n)] = id
 	end
 end
+islands[5] = ArtIds.island_5_demon or islands[5] -- island 5 is the Shadow Demon Palace
 function Icons.island(index: number): string?
 	return islands[index]
 end
@@ -95,6 +96,8 @@ end
 
 -- chest art by rarity (common .. legendary). The daily chest grows with your streak; the rest are fixed per chest.
 local CHEST_TIER = { daily = 1, group = 2, forge = 2, frost = 3, storm = 4, light = 4, dark = 4, sanctum = 5 }
+-- chests with their own picture instead of a rarity one
+local CHEST_ART = { frost = "chest_monk_chi" } -- Monk's Chi Chest
 local TIER_KEY = { "chest_common", "chest_uncommon", "chest_rare", "chest_epic", "chest_legendary" }
 function Icons.chest(id: string, streak: number?): string?
 	local tier = CHEST_TIER[id] or 1
@@ -102,7 +105,7 @@ function Icons.chest(id: string, streak: number?): string?
 		local s = streak or 0
 		tier = s >= 30 and 5 or s >= 14 and 4 or s >= 7 and 3 or s >= 3 and 2 or 1
 	end
-	return ArtIds[TIER_KEY[tier]]
+	return (CHEST_ART[id] and ArtIds[CHEST_ART[id]]) or ArtIds[TIER_KEY[tier]]
 end
 
 -- rank badges are named rank_<index>_<name>; only the index matters here
