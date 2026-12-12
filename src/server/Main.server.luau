@@ -242,6 +242,10 @@ function demos.reset(p, d)
 	Game.teleport(p, 1, true)
 	return {}
 end
+function demos.away(p, d, arg)
+	Game.offline(p, d, (tonumber(arg) or 90) * 60)
+	return {}
+end
 function demos.combo(p, d) return {} end
 function demos.trade(p, d) return {} end
 function demos.boards(p, d) return {} end
@@ -251,7 +255,7 @@ function demos.intro(p, d) return {} end
 -- /demo cam dist,height,angle,secs : hold the camera on the player (for looking at gear and effects)
 function demos.cam(p, d, arg) return { arg } end
 
-local LIST = "/demo sword|belt|star|fist|aura|pet|pets|evolve|clone|island|climb|rank|element|hatch|boss|orbs|sell|chest|wheel|karma|duel|skills|pass|auto|boards|trade|combo|ui|clip|cam|intro|max|reset [arg]"
+local LIST = "/demo sword|belt|star|fist|aura|pet|pets|evolve|clone|island|climb|rank|element|hatch|boss|orbs|sell|chest|wheel|karma|duel|skills|pass|auto|boards|trade|combo|ui|clip|cam|away|intro|max|reset [arg]"
 local function handle(p: Player, msg: string)
 	local args = string.split(msg, " ")
 	if string.lower(args[1] or "") ~= "/demo" then

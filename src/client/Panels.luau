@@ -143,18 +143,20 @@ function Panels.build(app, ctx)
 					r.art(box)
 					x = h + 4
 				end
-				local right = (r.button or r.price) and 172 or 12
+				-- a short row cannot stack the price above the button, so the price sits beside it
+				local beside = r.button and r.price and h < 80
+				local right = beside and 292 or (r.button or r.price) and 172 or 12
 				Ui.text(card, { Position = UDim2.fromOffset(x, 6), Size = UDim2.new(1, -x - right, 0, 26), Text = r.title, TextSize = 21, TextXAlignment = LEFT, TextColor3 = r.titleColor or Ui.WHITE, TextTruncate = Enum.TextTruncate.AtEnd })
 				if r.sub then
 					Ui.text(card, { Position = UDim2.fromOffset(x, 33), Size = UDim2.new(1, -x - right, 0, h - 38), Text = r.sub, TextSize = 15, TextWrapped = true, TextXAlignment = LEFT, TextYAlignment = TOP, TextColor3 = r.subColor or C(255, 244, 190), Outline = 2 })
 				end
 				if r.price then
-					local pr = new("Frame", { Position = UDim2.new(1, -162, 0, r.button and 6 or (h / 2 - 12)), Size = UDim2.fromOffset(152, 24), BackgroundTransparency = 1 }, card)
+					local pr = new("Frame", { Position = beside and UDim2.new(1, -282, 0, h / 2 - 12) or UDim2.new(1, -162, 0, r.button and 6 or (h / 2 - 12)), Size = UDim2.fromOffset(beside and 112 or 152, 24), BackgroundTransparency = 1 }, card)
 					Ui.icon(pr, r.price[2], 22)
 					Ui.text(pr, { Position = UDim2.fromOffset(28, 0), Size = UDim2.new(1, -28, 1, 0), Text = type(r.price[1]) == "number" and Util.fmt(r.price[1]) or r.price[1], TextSize = 18, TextXAlignment = LEFT })
 				end
 				if r.button then
-					Ui.button(card, { Text = r.button[1], Color = r.button[2], Size = UDim2.fromOffset(152, 36), Position = UDim2.new(1, -162, 1, -44), TextSize = 17, TextScaled = true, Click = r.button[3] })
+					Ui.button(card, { Text = r.button[1], Color = r.button[2], Size = UDim2.fromOffset(152, 36), Position = beside and UDim2.new(1, -162, 0.5, -18) or UDim2.new(1, -162, 1, -44), TextSize = 17, TextScaled = true, Click = r.button[3] })
 				end
 			end
 		end

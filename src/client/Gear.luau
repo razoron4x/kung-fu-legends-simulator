@@ -176,7 +176,15 @@ end
 
 -- Kung Fu is fought bare-handed: the blade moves to the back while fists are in use and returns to the hand
 -- on the next blade swing
+local lastBlade = setmetatable({}, { __mode = "k" })
 function Gear.sheath(char: Model, on: boolean)
+	-- a blade swing draws the sword at once; it only goes back after a moment of fists alone, so a combo
+	-- that mixes both does not flick it in and out
+	if not on then
+		lastBlade[char] = os.clock()
+	elseif os.clock() - (lastBlade[char] or 0) < 0.6 then
+		return
+	end
 	if (char:GetAttribute("Sheathed") == true) == on then
 		return
 	end

@@ -394,6 +394,8 @@ R.Fx.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 		end
 	elseif kind == "hill" then
 		hud.pop("chi", "+" .. Util.fmt(a))
+	elseif kind == "welcome" then
+		hud.welcomeBack(a, b)
 	elseif kind == "petlevel" then
 		hud.toast("Pet level up!", "good")
 		Pets.hop(player)
@@ -463,12 +465,12 @@ local function cinematic(fn)
 end
 
 -- orbit the player for `secs`, easing radius / height / angle
-local function orbit(secs, r0, r1, h0, h1, a0, a1, focus)
+local function orbit(secs, r0, r1, h0, h1, a0, a1, focus, token)
 	local t0 = os.clock()
 	while true do
 		local u = (os.clock() - t0) / secs
 		local root = hrp()
-		if u >= 1 or not root then
+		if u >= 1 or not root or (token and token ~= ctx.camToken) then
 			break
 		end
 		local s = u * u * (3 - 2 * u)
@@ -635,12 +637,23 @@ R.Demo.OnClientEvent:Connect(function(what, args)
 			for v in string.gmatch(tostring(args[1] or ""), "[^,]+") do
 				table.insert(n, tonumber(v))
 			end
+			-- "/demo cam dist,height,angle,secs[,blade|fist]" holds an orbit camera (and strikes if a mode is given);
+			-- a new "/demo cam" replaces the one running and "/demo cam off" ends it
 			local dist, height, ang, secs = n[1] or 12, n[2] or 3, n[3] or 0.6, n[4] or 8
-			cinematic(function()
-				ctx.setClipMode(true)
-				orbit(secs, dist, dist, height, height, ang, ang + secs * 0.08)
-				ctx.setClipMode(false)
-			end)
+			local strikeMode = string.match(tostring(args[1] or ""), "(blade)$") or string.match(tostring(args[1] or ""), "(fist)$")
+			ctx.camToken = (ctx.camToken or 0) + 1
+			local token = ctx.camToken
+			if args[1] ~= "off" then
+				task.wait(0.1)
+				cinematic(function()
+					ctx.setClipMode(true)
+					if strikeMode then
+						autoStrikeFor(secs, strikeMode)
+					end
+					orbit(secs, dist, dist, height, height, ang, ang + secs * 0.08, nil, token)
+					ctx.setClipMode(false)
+				end)
+			end
 		elseif what == "intro" then
 			hud.islandBanner(Config.islands[1])
 		end

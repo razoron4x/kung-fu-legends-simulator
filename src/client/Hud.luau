@@ -383,6 +383,31 @@ function Hud.build(app, ctx)
 		end)
 	end
 
+	-- welcome-back card: what the dojo earned while the player was away
+	function hud.welcomeBack(awaySecs: number, gain: number)
+		local card = Ui.card(app, { Position = UDim2.fromScale(0.5, 0.42), AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(460, 230), ZIndex = 40 }, C(88, 70, 214))
+		local s = new("UIScale", { Scale = 0.4 }, card)
+		Ui.text(card, { Position = UDim2.fromOffset(0, 14), Size = UDim2.new(1, 0, 0, 44), Text = "WELCOME BACK!", TextSize = 38, TextColor3 = Ui.GOLD, Outline = 4, ZIndex = 41 })
+		Ui.text(card, { Position = UDim2.fromOffset(20, 62), Size = UDim2.new(1, -40, 0, 26), Text = "Your dojo kept training for " .. Util.time(awaySecs), TextSize = 19, ZIndex = 41 })
+		local row = new("Frame", { Position = UDim2.new(0.5, -110, 0, 96), Size = UDim2.fromOffset(220, 44), BackgroundTransparency = 1, ZIndex = 41 }, card)
+		Ui.icon(row, "chi", 40)
+		Ui.text(row, { Position = UDim2.fromOffset(50, 0), Size = UDim2.new(1, -50, 1, 0), Text = "+" .. Util.fmt(gain) .. " Chi", TextSize = 34, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = C(150, 255, 240), Outline = 4, ZIndex = 41 })
+		local closed = false
+		local function close()
+			if closed then
+				return
+			end
+			closed = true
+			Ui.tween(s, 0.15, { Scale = 0 })
+			task.wait(0.15)
+			card:Destroy()
+			hud.pop("chi", "+" .. Util.fmt(gain))
+		end
+		Ui.button(card, { Text = "COLLECT", Color = "green", Size = UDim2.fromOffset(200, 50), Position = UDim2.new(0.5, -100, 1, -66), TextSize = 24, ZIndex = 42, Click = close })
+		Ui.tween(s, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
+		task.delay(12, close)
+	end
+
 	ctx.onSync(function()
 		drawRank()
 		setStat("might", player:GetAttribute("might") or 0)

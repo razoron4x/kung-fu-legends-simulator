@@ -976,6 +976,25 @@ local function onChar(player: Player, char: Model)
 	end
 end
 
+-- Offline gains: a fifth of the Chi income for the time away, up to 8 hours, shown on a welcome-back card
+function Game.offline(player: Player, d, awaySecs: number, delay: number?)
+	local away = math.min(awaySecs, 8 * 3600)
+	if away <= 120 then
+		return 0
+	end
+	local gain = math.floor(Util.chiIncome(d) * away * 0.2)
+	if gain < 1 then
+		return 0
+	end
+	d.chi += gain
+	task.delay(delay or 0, function()
+		if player.Parent then
+			R.Fx:FireClient(player, "welcome", away, gain)
+		end
+	end)
+	return gain
+end
+
 function Game.join(player: Player)
 	local d = Data.load(player)
 	if not player.Parent then
@@ -987,12 +1006,9 @@ function Game.join(player: Player)
 		d.rank = #Config.ranks
 	end
 	player:SetAttribute("tut", d.tut)
-	-- offline Chi: your dojo keeps breathing while you are away (max 2h)
-	local away = d.lastSeen > 0 and math.min(os.time() - d.lastSeen, 7200) or 0
-	if away > 120 then
-		local gain = Util.chiIncome(d) * away * 0.2
-		d.chi += gain
-		task.delay(6, Game.notify, player, ("Your dojo trained while you were away: +%s Chi"):format(Util.fmt(gain)), "good")
+	-- offline Chi: your dojo keeps breathing while you are away
+	if d.lastSeen > 0 then
+		Game.offline(player, d, os.time() - d.lastSeen, 6)
 	end
 	Game.sync(player)
 	player.CharacterAdded:Connect(function(c)

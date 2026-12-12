@@ -17,7 +17,7 @@ Cloud climbs: jump-tested in Studio by a scripted character that walks and jumps
 - A7 PARTIAL. Sky Jump and Wind Step skills (6 levels each). No invisibility skill. `Config.skills`.
 - A8 DONE. Air jumps up to x6 from the Sky Jump skill. `Main.client`.
 - A9 DONE. Timed auto-train from codes, wheel and the Old Master. `Game.actions.auto`.
-- A10 LATER. Offline gains.
+- A10 DONE. Offline gains: a fifth of the Chi income for the time away (2 minutes to 8 hours), shown on a welcome-back card (`Game.offline`, `/demo away <minutes>`).
 
 ## B. Worlds, bosses, chests
 - B1 DONE. 5 islands in a tower: Lantern Meadow, Ember Forge, and three more. Each needs a rank and a Sky Jump level; ranking up relocks them. `World.buildIsland`, `Game` zone loop.
@@ -66,8 +66,8 @@ Cloud climbs: jump-tested in Studio by a scripted character that walks and jumps
 ## H. Aaron's additions
 - H1 DONE. 15 Kung Fu styles give Chi at different rates, three moves each. H2 DONE. 10 mastery levels.
 - H3 DONE. H4 PARTIAL. Auras are bought, not tied to rank or mastery.
-- H5 PARTIAL. Pets collect orbs and add boss damage; they do not fight on their own.
-- H6 DONE. Lock, 5 second wait, confirm. H7 DONE. 33 /demo commands; not every one has been run.
+- H5 DONE. Pets collect orbs, add boss damage and dart in to hit the target on every strike.
+- H6 DONE. Lock, 5 second wait, confirm. H7 DONE. 34 /demo commands; every one was run once in the follow-up pass with a clean console.
 
 ## I. Numbers from transcripts
 - I1 DONE. I2 DONE (6-step tutorial, orbs, first egg 2,000 Chi). I3 DONE. I4 DONE. I5 DONE.
@@ -79,3 +79,10 @@ Cloud climbs: jump-tested in Studio by a scripted character that walks and jumps
 - The blade is slung on the back while fighting with fists (`Gear.sheath`).
 - Pets dart in and hit the target on every strike (`Pets.attack`).
 - `/demo cam dist,height,angle,secs` holds an orbit camera for screenshots; `/demo aura none` clears the aura.
+
+## Added in the follow-up pass
+- Welcome-back card with offline Chi (`hud.welcomeBack`, `/demo away 90`).
+- `/demo cam ...,blade|fist` strikes while the camera holds; a new `/demo cam` replaces the running one and `/demo cam off` ends it.
+- The sword only goes back on the back after 0.6 s of fists alone, so mixed combos do not flick it.
+- Short rows with both a price and a button put the price beside the button (Old Master window).
+- Not tested yet: a real two-player trade, a player-versus-player duel, global leaderboards outside Studio, and offline gains across a real leave and rejoin (only through `/demo away`).
