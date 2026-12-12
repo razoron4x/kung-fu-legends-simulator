@@ -99,7 +99,8 @@ end
 function World.lighting()
 	Lighting.ClockTime = 13.2
 	Lighting.GeographicLatitude = 28
-	Lighting.Brightness = 2
+	Lighting.Brightness = 1.7
+	Lighting.ExposureCompensation = -0.25
 	Lighting.Ambient = C(150, 158, 178)
 	Lighting.OutdoorAmbient = C(170, 178, 196)
 	Lighting.ColorShift_Top = C(255, 244, 224)
@@ -324,7 +325,7 @@ end
 
 -- ===== themes: ground colour, trees, extra props, ambient particle look
 local THEMES = {
-	[1] = { ground = C(104, 172, 84), path = C(214, 208, 198), flowers = true, tree2 = C(60, 150, 90), tree = "blossom", leaf = C(255, 150, 190), leaf2 = C(255, 205, 225), rock = C(170, 170, 185) },
+	[1] = { ground = C(104, 172, 84), path = C(176, 170, 162), flowers = true, tree2 = C(60, 150, 90), tree = "blossom", leaf = C(255, 150, 190), leaf2 = C(255, 205, 225), rock = C(170, 170, 185) },
 	[2] = { ground = C(92, 70, 74), path = C(60, 50, 56), tree = "dead", leaf = C(255, 130, 40), leaf2 = C(255, 200, 60), rock = C(60, 48, 52), lava = true },
 	[3] = { ground = C(240, 248, 255), path = C(190, 220, 245), tree = "pine", leaf = C(70, 150, 140), leaf2 = C(245, 250, 255), rock = C(190, 215, 240), snow = true },
 	[4] = { ground = C(98, 104, 160), path = C(66, 70, 120), tree = "crystal", leaf = C(200, 140, 255), leaf2 = C(255, 255, 140), rock = C(70, 72, 120) },
@@ -357,8 +358,8 @@ end
 
 -- ===== stations: small landmark builds with a walk-up pad that opens a panel
 local function padAt(parent, pos: Vector3, color: Color3, open: string, size: number?)
-	local pad = disc(parent, pos + Vector3.new(0, 0.35, 0), size or 11, 0.5, color, { Material = Enum.Material.Neon, Transparency = 0.2, Name = "Pad" })
-	disc(parent, pos + Vector3.new(0, 0.4, 0), (size or 11) - 2.5, 0.5, C(255, 255, 255), { Transparency = 0.3 })
+	local pad = disc(parent, pos + Vector3.new(0, -0.07, 0), size or 11, 0.5, color, { Material = Enum.Material.Neon, Transparency = 0.2, Name = "Pad" })
+	disc(parent, pos + Vector3.new(0, -0.04, 0), (size or 11) - 2.5, 0.5, C(255, 255, 255), { Transparency = 0.3 })
 	pad:SetAttribute("Open", open)
 	pad:AddTag("Pad")
 	return pad
@@ -541,15 +542,15 @@ local function buildIsland(world, def)
 	end
 
 	-- plaza: light path disc, the training ring in the centre
-	disc(m, c + Vector3.new(0, 0.1, 0), 96, 0.4, th.path)
-	disc(m, c + Vector3.new(0, 0.3, 0), 66, 0.4, def.accent, { Material = Enum.Material.Neon, Transparency = 0.15, Name = "TrainRing" })
-	disc(m, c + Vector3.new(0, 0.4, 0), 61, 0.4, th.path:Lerp(C(255, 255, 255), 0.12))
+	disc(m, c + Vector3.new(0, -0.12, 0), 96, 0.4, th.path)
+	disc(m, c + Vector3.new(0, -0.09, 0), 66, 0.4, def.accent, { Material = Enum.Material.Neon, Transparency = 0.15, Name = "TrainRing" })
+	disc(m, c + Vector3.new(0, -0.06, 0), 61, 0.4, th.path:Lerp(C(255, 255, 255), 0.12))
 	for i = 1, 8 do
 		local a = i / 8 * math.pi * 2
-		P({ Size = Vector3.new(1.4, 0.3, 20), CFrame = CFrame.new(c + Vector3.new(math.cos(a) * 18, 0.55, math.sin(a) * 18)) * CFrame.Angles(0, -a + math.pi / 2, 0), Color = def.accent, Material = Enum.Material.Neon, Transparency = 0.2 }, m)
+		P({ Size = Vector3.new(1.4, 0.3, 20), CFrame = CFrame.new(c + Vector3.new(math.cos(a) * 18, 0.03, math.sin(a) * 18)) * CFrame.Angles(0, -a + math.pi / 2, 0), Color = def.accent, Material = Enum.Material.Neon, Transparency = 0.2 }, m)
 	end
-	disc(m, c + Vector3.new(0, 0.6, 0), 14, 0.4, def.accent, { Material = Enum.Material.Neon })
-	disc(m, c + Vector3.new(0, 0.7, 0), 10.5, 0.4, th.path:Lerp(C(255, 255, 255), 0.3))
+	disc(m, c + Vector3.new(0, -0.02, 0), 14, 0.4, def.accent, { Material = Enum.Material.Neon })
+	disc(m, c + Vector3.new(0, 0.01, 0), 10.5, 0.4, th.path:Lerp(C(255, 255, 255), 0.3))
 	local glowAnchor = P({ Size = Vector3.new(56, 1, 56), Position = c + Vector3.new(0, 1, 0), Transparency = 1 }, m)
 	emitter(glowAnchor, { Color = ColorSequence.new(el.c1, el.c2), Rate = 24, Lifetime = NumberRange.new(2, 3.5), Speed = NumberRange.new(2, 5), EmissionDirection = Enum.NormalId.Top, Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.2, 0.9), NumberSequenceKeypoint.new(1, 0) }), Shape = Enum.ParticleEmitterShape.Box })
 	sign(m, c + Vector3.new(0, 30, 0), def.name, "TRAINING RING  x" .. tostring(def.ring), def.accent:Lerp(C(255, 255, 255), 0.3), 300, 200)
@@ -557,7 +558,7 @@ local function buildIsland(world, def)
 	-- paths out to the four diagonals
 	for i = 0, 3 do
 		local a = i * math.pi / 2 + math.pi / 4
-		P({ Size = Vector3.new(12, 0.4, R - 50), CFrame = CFrame.new(c + Vector3.new(math.cos(a) * (R + 46) / 2, 0.1, math.sin(a) * (R + 46) / 2)) * CFrame.Angles(0, -a + math.pi / 2, 0), Color = th.path }, m)
+		P({ Size = Vector3.new(12, 0.4, R - 50), CFrame = CFrame.new(c + Vector3.new(math.cos(a) * (R + 46) / 2, -0.13, math.sin(a) * (R + 46) / 2)) * CFrame.Angles(0, -a + math.pi / 2, 0), Color = th.path }, m)
 	end
 
 	local function at(a, dist)
@@ -578,8 +579,8 @@ local function buildIsland(world, def)
 	-- sell ring on the plaza, next to the training ring
 	do
 		local sp = at(math.pi / 2 + 0.5, 41)
-		disc(m, sp + Vector3.new(0, 0.5, 0), 14, 0.4, C(255, 196, 40), { Name = "SellRing" })
-		disc(m, sp + Vector3.new(0, 0.6, 0), 11, 0.4, C(255, 244, 190))
+		disc(m, sp + Vector3.new(0, -0.04, 0), 14, 0.4, C(255, 196, 40), { Name = "SellRing" })
+		disc(m, sp + Vector3.new(0, -0.01, 0), 11, 0.4, C(255, 244, 190))
 		local coin = P({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 3.4, 3.4), CFrame = CFrame.new(sp + Vector3.new(0, 7, 0)) * CFrame.Angles(0, 0.6, 0), Color = C(255, 205, 60), Material = Enum.Material.Neon }, m)
 		emitter(coin, { Color = ColorSequence.new(C(255, 230, 120)), Rate = 10, Lifetime = NumberRange.new(0.8, 1.2), Speed = NumberRange.new(1, 3), Size = NumberSequence.new(0.9, 0), SpreadAngle = Vector2.new(180, 180) })
 		sign(m, sp + Vector3.new(0, 12, 0), "SELL", "Might into Coins", C(255, 230, 90), 150, 120)
@@ -791,6 +792,9 @@ local clouds = {}
 local function cloud(parent, pos: Vector3, size: number, kind: string)
 	local col = kind == "ash" and C(96, 92, 110) or kind == "vanish" and C(255, 214, 236) or kind == "moving" and C(190, 232, 255) or C(255, 255, 255)
 	local p = disc(parent, pos, size, 1.6, col, { CanCollide = true, CanTouch = true, Name = "Cloud" })
+	-- one-way platform: every client lets its own character rise through it from below (see Main.client)
+	p:SetAttribute("TopOff", 0.8)
+	p:AddTag("OneWay")
 	local puffs = {}
 	for i = 1, 4 do
 		local a = i / 4 * math.pi * 2 + rng:NextNumber(0, 1)
@@ -817,8 +821,10 @@ local function skyPaths(world)
 			local start = def.pos + dir * (RA - 4)
 			local run = flat.Magnitude - RA - RB + 12
 			local rise = nxt.pos.Y - def.pos.Y
-			-- a first jump rises 7.7 studs and every air jump 9.8: the gate sits 3.5 above what one jump fewer can reach
-			local gate = 7.7 + 9.8 * (nxt.jumps - 2) + 3.5
+			-- measured in play: a first jump lifts the feet 8.8 studs and every air jump 9.7 more. The gate sits 6.5
+			-- studs above what one jump fewer can reach and 3.2 below the full reach. A test character with one
+			-- jump too few got within 3.3 studs at best in the old 5-stud layout; a platform catches you from 1 below.
+			local gate = 8.8 + 9.7 * (nxt.jumps - 2) + 6.5
 			local steps = 16
 			local normal = (rise - gate * 2) / (steps - 2)
 			-- entrance gate on the rim
@@ -833,14 +839,19 @@ local function skyPaths(world)
 				local wob = math.sin(s * 0.9) * 9
 				local pos = start + dir * (run * s / (steps + 1)) + side * wob + Vector3.new(0, y - def.pos.Y - 0.8, 0)
 				if isGate then
-					-- a small rest island with a marker
-					disc(m, pos - Vector3.new(0, 0.4, 0), 20, 2.4, C(150, 200, 120), { CanCollide = true })
-					disc(m, pos - Vector3.new(0, 3.4, 0), 14, 4, C(120, 110, 130))
-					pyramid(m, CFrame.new(pos - Vector3.new(0, 5.4, 0)) * CFrame.Angles(math.pi, 0, 0), 12, 12, C(100, 92, 112))
-					stoneLamp(m, pos + Vector3.new(6, 0.8, 0), nxt.accent)
+					-- a small rest island with a marker; one-way like the clouds, so jumping up from underneath works
+					local rest = disc(m, pos - Vector3.new(0, 0.4, 0), 18, 2.4, C(150, 200, 120), { CanCollide = true, Name = "GateRest" })
+					rest:SetAttribute("TopOff", 1.2)
+					rest:AddTag("OneWay")
+					disc(m, pos - Vector3.new(0, 3.4, 0), 13, 4, C(120, 110, 130))
+					pyramid(m, CFrame.new(pos - Vector3.new(0, 5.4, 0)) * CFrame.Angles(math.pi, 0, 0), 11, 11, C(100, 92, 112))
+					stoneLamp(m, pos + side * 6.4 + Vector3.new(0, 0.8, 0), nxt.accent)
 					sign(m, pos + Vector3.new(0, 12, 0), "x" .. nxt.jumps .. " Jump needed", nil, nil, 220, 120)
 				else
-					cloud(m, pos, 11, (i == 1 and s < 4) and "normal" or kinds[(s + i) % #kinds + 1])
+					-- the first clouds of the first climb, and the cloud under each gate, never move or sink: a rising
+					-- cloud would add height to the jump
+					local steady = (i == 1 and s < 4) or s == 5 or s == 11
+					cloud(m, pos, 11, steady and "normal" or kinds[(s + i) % #kinds + 1])
 				end
 			end
 		end
@@ -903,8 +914,8 @@ local function duelArena(world)
 	local c = Config.islands[1].pos + Vector3.new(-260, 190, -220)
 	World.duelCenter = c
 	disc(m, c - Vector3.new(0, 2, 0), 80, 4, C(232, 226, 214), { CanCollide = true })
-	disc(m, c + Vector3.new(0, 0.1, 0), 70, 0.4, C(240, 70, 80), { Material = Enum.Material.Neon, Transparency = 0.2 })
-	disc(m, c + Vector3.new(0, 0.2, 0), 64, 0.4, C(240, 236, 226))
+	disc(m, c + Vector3.new(0, -0.12, 0), 70, 0.4, C(240, 70, 80), { Material = Enum.Material.Neon, Transparency = 0.2 })
+	disc(m, c + Vector3.new(0, -0.08, 0), 64, 0.4, C(240, 236, 226))
 	disc(m, c - Vector3.new(0, 8, 0), 56, 10, C(120, 110, 130))
 	for i = 1, 12 do
 		local a = i / 12 * math.pi * 2

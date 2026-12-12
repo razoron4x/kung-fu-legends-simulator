@@ -116,8 +116,20 @@ local function strikeOnce(isAuto)
 		name = ({ "Rising Cut", "Crosswind", "Heaven Splitter" })[moveI]
 	end
 	Vfx.strike(player, mode, anim, name, ctx.lastCombo or 0, false)
+	ctx.petsJoin(player)
 end
 ctx.strikeOnce = strikeOnce
+
+-- one of the striker's pets joins in on every hit
+function ctx.petsJoin(who: Player)
+	local c = who.Character
+	local root = c and c:FindFirstChild("HumanoidRootPart")
+	if root then
+		Pets.attack(who, (root.CFrame * CFrame.new(0, 0.4, -4.8)).Position, function(pos)
+			Vfx.burst(pos, C(255, 236, 150), C(255, 255, 255), 5, 14, 0.55)
+		end)
+	end
+end
 
 local lastStar = 0
 local function throwStar()
@@ -227,6 +239,26 @@ UserInputService.JumpRequest:Connect(function()
 	end
 end)
 
+-- ===== one-way platforms: clouds and gate islands only turn solid once your feet are above them, so you can
+-- jump up through one from underneath instead of hitting your head. Each client decides this for its own
+-- character (which it simulates), so it never affects anyone else.
+RunService.Heartbeat:Connect(function()
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not root or not hum then
+		return
+	end
+	local feet = root.Position.Y - root.Size.Y / 2 - hum.HipHeight
+	for _, part in CollectionService:GetTagged("OneWay") do
+		-- a vanished cloud (fully transparent) stays passable
+		local solid = part.Transparency < 1 and feet > part.Position.Y + (part:GetAttribute("TopOff") or 0) - 1
+		if part.CanCollide ~= solid then
+			part.CanCollide = solid
+		end
+	end
+end)
+
 -- ===== walk-up pads: step on one to open its window (or its chest)
 task.spawn(function()
 	local current
@@ -308,6 +340,7 @@ R.Fx.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 	if kind == "strike" then
 		if a ~= player then
 			Vfx.strike(a, b, c, d, e, false)
+			ctx.petsJoin(a)
 		end
 	elseif kind == "star" then
 		Vfx.star(a, b)
@@ -330,8 +363,29 @@ R.Fx.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 			hud.bigText(string.upper(el.name) .. " MASTERED!", el.c1)
 		end
 	elseif kind == "arrive" then
-		hud.islandBanner(Config.islands[a])
+		local isl = Config.islands[a]
 		Vfx.sound("rbxasset://sounds/unsheath.wav", 0.4, 0.8)
+		if not b then
+			hud.islandBanner(isl)
+		else
+			-- the name banner follows once the unlock text and the reward message have cleared
+			task.delay(3.4, hud.islandBanner, isl)
+			-- first time on this island: a proper unlock moment
+			hud.bigText("NEW ISLAND UNLOCKED!", isl.accent:Lerp(C(255, 255, 255), 0.3))
+			if (c or 0) > 0 then
+				hud.pop("gems", "+" .. Util.fmt(c))
+			end
+			local root = hrp()
+			if root then
+				Vfx.revealBurst(root.Position + Vector3.new(0, 2, 0), isl.accent)
+				Vfx.ring(CFrame.new(root.Position - Vector3.new(0, 2.8, 0)), isl.accent, 2, 30, 0.8, 0.3)
+			end
+			for i = 0, 2 do
+				task.delay(i * 0.5, function()
+					Pets.hop(player)
+				end)
+			end
+		end
 	elseif kind == "orb" then
 		Vfx.revealBurst(a, c)
 		hud.pop(d == "coins" and "coins" or "chi", "+" .. Util.fmt(b))
@@ -422,6 +476,7 @@ local function orbit(secs, r0, r1, h0, h1, a0, a1, focus)
 		local r = r0 + (r1 - r0) * s
 		local h = h0 + (h1 - h0) * s
 		local center = root.Position + (focus or Vector3.new(0, 1.5, 0))
+		camera.CameraType = Enum.CameraType.Scriptable
 		camera.CFrame = CFrame.lookAt(center + Vector3.new(math.sin(ang) * r, h, math.cos(ang) * r), center)
 		RunService.RenderStepped:Wait()
 	end
@@ -453,6 +508,7 @@ local function flyover(secs, r0, r1, h0, h1)
 		local u = (os.clock() - t0) / secs
 		local ang = 0.5 + u * 1.6
 		local r = r0 + (r1 - r0) * u
+		camera.CameraType = Enum.CameraType.Scriptable
 		camera.CFrame = CFrame.lookAt(c + Vector3.new(math.sin(ang) * r, h0 + (h1 - h0) * u, math.cos(ang) * r), c + Vector3.new(0, 5, 0))
 		RunService.RenderStepped:Wait()
 	end
@@ -574,6 +630,17 @@ R.Demo.OnClientEvent:Connect(function(what, args)
 			ctx.open(UI_DEMOS[what], what == "skills" and "skills" or nil)
 		elseif what == "clip" then
 			ctx.setClipMode(not ctx.clipMode)
+		elseif what == "cam" then
+			local n = {}
+			for v in string.gmatch(tostring(args[1] or ""), "[^,]+") do
+				table.insert(n, tonumber(v))
+			end
+			local dist, height, ang, secs = n[1] or 12, n[2] or 3, n[3] or 0.6, n[4] or 8
+			cinematic(function()
+				ctx.setClipMode(true)
+				orbit(secs, dist, dist, height, height, ang, ang + secs * 0.08)
+				ctx.setClipMode(false)
+			end)
 		elseif what == "intro" then
 			hud.islandBanner(Config.islands[1])
 		end

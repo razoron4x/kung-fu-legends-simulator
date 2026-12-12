@@ -127,6 +127,56 @@ function Vfx.arc(cf: CFrame, a: Vector3, b: Vector3, bend: number, c1: Color3, c
 	Debris:AddItem(p, secs + 0.1)
 end
 
+local function fxPart(props)
+	local p = Instance.new("Part")
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+	p.Material = Enum.Material.Neon
+	for k, v in props do
+		p[k] = v
+	end
+	p.Parent = fx
+	return p
+end
+
+-- A crescent slash: an arc of tapered neon segments (coloured outside, white-hot core) that sweeps forward
+-- and fades. The arc lies in cf's flat plane and is centred on cf's forward direction.
+function Vfx.crescent(cf: CFrame, radius: number, sweep: number, thick: number, c1: Color3, c2: Color3, secs: number)
+	local N = 9
+	local segLen = radius * sweep / N * 1.1
+	for i = 1, N do
+		local k = (i - 0.5) / N
+		local w = thick * (0.12 + 0.88 * math.sin(k * math.pi))
+		local at = cf * CFrame.Angles(0, (0.5 - k) * sweep, 0)
+		local outer = fxPart({ Size = Vector3.new(segLen, 0.14, w), Color = c1, Transparency = 0.1, CFrame = at * CFrame.new(0, 0, -(radius - w / 2)) })
+		tween(outer, secs, { CFrame = at * CFrame.new(0, 0, -(radius + 2.2 - w * 0.2)), Size = Vector3.new(segLen * 1.25, 0.1, w * 0.4), Transparency = 1 }, Enum.EasingStyle.Quad)
+		Debris:AddItem(outer, secs + 0.05)
+		if i > 1 and i < N then
+			local core = fxPart({ Size = Vector3.new(segLen, 0.2, w * 0.38), Color = c2, CFrame = at * CFrame.new(0, 0, -(radius - w * 0.22)) })
+			tween(core, secs * 0.8, { CFrame = at * CFrame.new(0, 0, -(radius + 2.4)), Size = Vector3.new(segLen * 1.25, 0.12, w * 0.1), Transparency = 1 }, Enum.EasingStyle.Quad)
+			Debris:AddItem(core, secs)
+		end
+	end
+end
+
+-- A hit: a white flash, two shock rings facing the attacker and streaks flying outward from the point of impact
+function Vfx.impact(at: CFrame, c1: Color3, c2: Color3, scale: number)
+	local flash = fxPart({ Shape = Enum.PartType.Ball, Size = Vector3.one * 1.1 * scale, Color = c2, Transparency = 0.15, CFrame = at })
+	tween(flash, 0.2, { Size = Vector3.one * 3.4 * scale, Transparency = 1 }, Enum.EasingStyle.Quad)
+	Debris:AddItem(flash, 0.25)
+	local facing = at * CFrame.Angles(math.pi / 2, 0, 0)
+	Vfx.ring(facing, c1, 1, 7.5 * scale, 0.32, 0.16)
+	Vfx.ring(facing * CFrame.new(0, 0.6, 0), c2, 0.5, 4.5 * scale, 0.24, 0.12)
+	local n = 7
+	local spin = rng:NextNumber(0, math.pi * 2)
+	for i = 1, n do
+		local dir = at * CFrame.Angles(0, 0, spin + i / n * math.pi * 2) * CFrame.Angles(0, math.pi / 2, 0) * CFrame.Angles(rng:NextNumber(-0.35, 0.35), rng:NextNumber(-0.2, 0.5), 0)
+		local len = rng:NextNumber(1.2, 2.2) * scale
+		local streak = fxPart({ Size = Vector3.new(0.14, 0.14, len), Color = i % 2 == 0 and c1 or c2, CFrame = dir * CFrame.new(0, 0, -(0.8 + len / 2)) })
+		tween(streak, 0.26, { CFrame = dir * CFrame.new(0, 0, -(3.2 * scale + len)), Size = Vector3.new(0.05, 0.05, len * 0.5), Transparency = 1 }, Enum.EasingStyle.Quad)
+		Debris:AddItem(streak, 0.3)
+	end
+end
+
 function Vfx.floatText(adorn: Instance, text: string, color: Color3, size: number?)
 	local bb = Instance.new("BillboardGui")
 	bb.Size = UDim2.fromOffset(200, 50)
@@ -174,10 +224,21 @@ local function play(char: Model, clip, speed: number?)
 end
 Vfx.play = play
 
+local dummies, dummiesAt = {}, -100
 local function dummyShake(pos: Vector3)
 	local best, bd = nil, 22
-	for _, d in workspace.World:GetDescendants() do
-		if d.Name == "Dummy" and d:IsA("Model") then
+	-- the list of training dummies is rebuilt every few seconds, not on every strike
+	if os.clock() - dummiesAt > 5 then
+		dummiesAt = os.clock()
+		dummies = {}
+		for _, d in workspace.World:GetDescendants() do
+			if d.Name == "Dummy" and d:IsA("Model") then
+				table.insert(dummies, d)
+			end
+		end
+	end
+	for _, d in dummies do
+		if d.Parent then
 			local home = d:GetAttribute("Home")
 			if home and (home - pos).Magnitude < bd then
 				best, bd = d, (home - pos).Magnitude
@@ -201,11 +262,8 @@ local function dummyShake(pos: Vector3)
 end
 
 -- ===== the main strike effect (all clients draw it for any player in range)
-local BLADE_ARCS = {
-	slashR = { Vector3.new(2.6, 4.2, -4), Vector3.new(-3.2, -1.2, -4.5), 2.4 },
-	slashL = { Vector3.new(-3.4, 1.0, -4), Vector3.new(3.6, 1.6, -4.5), -2.2 },
-	overhead = { Vector3.new(0, 6.2, -3), Vector3.new(0, -1.2, -6), 1.2 },
-}
+-- how the slash plane is rolled for each swing (0 = flat, 90 degrees = straight down)
+local BLADE_ROLL = { slashR = math.rad(-38), slashL = math.rad(28), overhead = math.rad(88) }
 
 function Vfx.strike(player: Player, kind: string, anim: string, moveName: string, combo: number, flow: boolean)
 	local char = player.Character
@@ -227,16 +285,22 @@ function Vfx.strike(player: Player, kind: string, anim: string, moveName: string
 	local front = cf * CFrame.new(0, 0, -5.5)
 	local heavy = combo > 0 and combo % 10 == 0
 
+	Gear.sheath(char, kind ~= "blade")
 	if kind == "blade" then
 		Gear.swingTrail(char, true)
 		task.delay(0.35, function()
 			Gear.swingTrail(char, false)
 		end)
-		local a = BLADE_ARCS[anim]
-		if a then
+		local roll = BLADE_ROLL[anim]
+		if roll then
+			local tier = sw and sw.tier or 1
 			task.delay(0.1, function()
 				if hrp.Parent then
-					Vfx.arc(hrp.CFrame, a[1], a[2], a[3], el.c1, el.c2, 3.2 + (sw and sw.tier or 1) * 0.5, 0.28)
+					local plane = hrp.CFrame * CFrame.new(0, 0.6, 0.5) * CFrame.Angles(0, 0, roll)
+					Vfx.crescent(plane, 4.6 + tier * 0.3, math.rad(150), 1.3 + tier * 0.22, el.c1, C(255, 255, 255):Lerp(el.c2, 0.35), 0.24)
+					if heavy then
+						Vfx.crescent(plane * CFrame.Angles(0, 0, math.rad(70)), 5.4 + tier * 0.3, math.rad(165), 1.6 + tier * 0.22, el.c2, C(255, 255, 255), 0.3)
+					end
 				end
 			end)
 		end
@@ -245,8 +309,7 @@ function Vfx.strike(player: Player, kind: string, anim: string, moveName: string
 		-- fist/kick: element shockwave at the point of impact
 		local at = cf * CFrame.new(0, anim == "kick" and 0.5 or 0.8, -4.2)
 		task.delay(0.1, function()
-			Vfx.ring(CFrame.new(at.Position) * CFrame.Angles(math.pi / 2, 0, 0) * (cf - cf.Position), el.c1, 1, 8 + (st and st.tier or 1) * 1.5, 0.35, 0.15)
-			Vfx.arc(hrp.CFrame, Vector3.new(-2.5, 0.5, -3.5), Vector3.new(2.5, 0.8, -4.5), 1.6, el.c1, el.c2, 2.0 + (st and st.tier or 1) * 0.3, 0.2)
+			Vfx.impact(at, el.c1, C(255, 255, 255):Lerp(el.c2, 0.4), (heavy and 1.5 or 1) * (0.85 + (st and st.tier or 1) * 0.12))
 		end)
 		Vfx.sound("rbxasset://sounds/swordlunge.wav", 0.28, 1.15 + rng:NextNumber() * 0.3, hrp)
 		if anim == "slam" then
@@ -271,7 +334,7 @@ function Vfx.strike(player: Player, kind: string, anim: string, moveName: string
 		end
 	end
 	task.delay(0.16, function()
-		Vfx.burst(front.Position + Vector3.new(0, 1.5, 0), el.c1, el.c2, heavy and 36 or 12, heavy and 34 or 22, heavy and 1.8 or 1.1)
+		Vfx.burst(front.Position + Vector3.new(0, 1.5, 0), el.c1, el.c2, heavy and 30 or 7, heavy and 34 or 20, heavy and 1.5 or 0.8)
 		dummyShake(front.Position)
 	end)
 	if heavy then

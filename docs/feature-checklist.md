@@ -5,7 +5,7 @@ Updated 2026-12-12 against the build in `src/`. Mechanics only; every name, worl
 Status words: DONE = built and exercised in a Studio play session. PARTIAL = built in part, the gap is named. LATER = not built.
 Scope for this first drop was set by Aaron: 5 islands with parkour climbs, 5 rarities.
 
-Not yet tested by a person: the cloud climbs were checked by measuring every step, not by jumping them. Player-vs-player duels and two-player trades need a second player. Global leaderboards need a published place (they fall back to in-server boards in Studio). Passes and products are defined but cannot be bought until their ids exist.
+Cloud climbs: jump-tested in Studio by a scripted character that walks and jumps with the real Humanoid (first jump lifts the feet 8.8 studs, each air jump 9.7). All 68 steps of the 4 climbs pass first try, and each gate step fails with one Sky Jump too few (best attempt 3.8 studs short). Clouds and gate islands are one-way platforms (`OneWay` tag, handled in `Main.client`). Not yet played by a person. Player-vs-player duels and two-player trades need a second player. Global leaderboards need a published place (they fall back to in-server boards in Studio). Passes and products are defined but cannot be bought until their ids exist.
 
 ## A. Core loop
 - A1 DONE. Blade swings give Might (click, hold, F, on-screen STRIKE). `Game` Train handler, `Util.mightGain`.
@@ -37,7 +37,7 @@ Not yet tested by a person: the cloud climbs were checked by measuring every ste
 - C2 DONE. 5 throwing stars (E key). `Config.stars`, `Vfx.star`.
 - C3 to C11 PARTIAL. 6 elements instead of 9 (Wind, Fire, Water, Earth, Storm, Spirit). Between them they carry the same perk types: global multiplier, cheaper blades, pet slot, cheaper ranks, faster chests, hatched pets start evolved, cheaper cloning, pet storage, faster strikes, double hatch, pet multiplier, sell multiplier. `Config.elements`, `Util`.
 - C12 PARTIAL. Rank discounts come from element perks and a harmony bonus for holding several elements. `Util.harmony`, `Util.rankPrice`.
-- C13 PARTIAL. 10 auras. No skins. `Config.auras`, `Gear.applyAura`.
+- C13 PARTIAL. 10 auras, rebuilt in `Aura.luau` (ground circle, energy mist, a signature piece each: wings, crown, dragon, atom rings). No skins. `Config.auras`, `Gear.applyAura`.
 
 ## D. Pets
 - D1 DONE. `Game.hatch`. D2 DONE at 5 rarities. D3 DONE (`Util.petBoost`).
@@ -60,7 +60,7 @@ Not yet tested by a person: the cloud climbs were checked by measuring every ste
 
 ## G. UI and HUD
 - G1 DONE. G2 DONE. G3 DONE (Blades, Belts, Skills with stars, Ranks; passes live in Store). G4 DONE.
-- G5 PARTIAL. Island banner, gate signs and a rank-gate message; no unlock pop-up. G6 DONE (Travel). G7 DONE. G8 DONE.
+- G5 DONE. Island banner, gate signs, a rank-gate message, and a "NEW ISLAND UNLOCKED" moment with a Gem bonus the first time (`Game` arrive, `Main.client`). G6 DONE (Travel). G7 DONE. G8 DONE.
 - Icons are drawn from shapes for now. `src/shared/Icons.luau` maps each icon to an image id; the generated art swaps in once it is uploaded.
 
 ## H. Aaron's additions
@@ -73,3 +73,9 @@ Not yet tested by a person: the cloud climbs were checked by measuring every ste
 - I1 DONE. I2 DONE (6-step tutorial, orbs, first egg 2,000 Chi). I3 DONE. I4 DONE. I5 DONE.
 - I6 PARTIAL. Elements need a rank; mastering one does not reset rank progress.
 - I7 DONE (Water: hatched pets start Radiant). I8 DONE. I9 DONE. I10 DONE. I11 DONE. I12 DONE with our own layout.
+
+## Added in the big upgrades pass
+- Blade swings draw a crescent slash (`Vfx.crescent`); Kung Fu hits draw a flash, shock rings and streaks (`Vfx.impact`). Every 10th combo hit is heavier.
+- The blade is slung on the back while fighting with fists (`Gear.sheath`).
+- Pets dart in and hit the target on every strike (`Pets.attack`).
+- `/demo cam dist,height,angle,secs` holds an orbit camera for screenshots; `/demo aura none` clears the aura.

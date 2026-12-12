@@ -1027,12 +1027,16 @@ task.spawn(function()
 					else
 						d.island = isl.id
 						p:SetAttribute("island", isl.id)
-						if not found(d, isl.id) then
+						local isNew, bonus = not found(d, isl.id), 0
+						if isNew then
 							d.found[tostring(isl.id)] = true
-							Game.notify(p, "Discovered " .. isl.name .. "! You can now travel here.", "good")
+							-- a discovery bonus the first time a player climbs to a new island
+							bonus = 50 * (isl.id - 1)
+							d.gems += bonus
+							Game.notify(p, ("Discovered %s! +%d Gems. You can now travel here."):format(isl.name, bonus), "good")
 							Game.sync(p)
 						end
-						R.Fx:FireClient(p, "arrive", isl.id)
+						R.Fx:FireClient(p, "arrive", isl.id, isNew, bonus)
 					end
 				end
 				local here = Config.islands[d.island]

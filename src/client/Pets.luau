@@ -301,6 +301,20 @@ function Pets.hop(player: Player)
 	end
 end
 
+-- Pets fight alongside their owner: on each strike the next pet in line darts to the target, bonks it and
+-- flies back to its place
+function Pets.attack(player: Player, at: Vector3, onHit: ((Vector3) -> ())?)
+	local o = owners[player]
+	if not o or #o.list == 0 then
+		return
+	end
+	o.turn = ((o.turn or 0) % #o.list) + 1
+	local p = o.list[o.turn]
+	if not p.atk then
+		p.atk = { at = at, from = p.pos, t = 0, onHit = onHit }
+	end
+end
+
 -- little flying chi orbs from each pet to its owner
 function Pets.chiSpark(player: Player, color: Color3)
 	local o = owners[player]
@@ -360,15 +374,34 @@ RunService.RenderStepped:Connect(function(dt)
 			if p.snap then
 				p.pos, p.vel, p.snap = target, Vector3.zero, nil
 			end
-			-- critically-damped-ish spring
-			local to = target - p.pos
-			p.vel += to * (60 * dt)
-			p.vel *= math.exp(-9 * dt)
-			p.pos += p.vel * dt
+			local atk = p.atk
+			if atk then
+				-- dart out to the target and back along a small arc; the spring takes over again afterwards
+				atk.t += dt
+				local u = atk.t / 0.46
+				if u >= 1 then
+					p.atk = nil
+					p.vel = Vector3.zero
+				else
+					local k = math.sin(u * math.pi)
+					p.pos = atk.from:Lerp(target, u):Lerp(atk.at, k) + Vector3.new(0, math.max(0, math.sin(u * math.pi * 2)) * 1.6, 0)
+					if u > 0.5 and atk.onHit then
+						local hit = atk.onHit
+						atk.onHit = nil
+						hit(p.pos)
+					end
+				end
+			else
+				-- critically-damped-ish spring
+				local to = target - p.pos
+				p.vel += to * (60 * dt)
+				p.vel *= math.exp(-9 * dt)
+				p.pos += p.vel * dt
+			end
 			local lookAt = cf.Position + cf.LookVector * 20
 			local root = p.model.PrimaryPart
 			if near then
-				root.CFrame = CFrame.lookAt(p.pos, Vector3.new(lookAt.X, p.pos.Y, lookAt.Z)) * CFrame.Angles(math.clamp(-vel.Y * 0.004, -0.3, 0.3) + hopY * -0.12, 0, math.sin(clock * 2 + p.slot) * 0.06)
+				root.CFrame = CFrame.lookAt(p.pos, Vector3.new(lookAt.X, p.pos.Y, lookAt.Z)) * CFrame.Angles(math.clamp(-vel.Y * 0.004, -0.3, 0.3) + hopY * -0.12 - (atk and math.sin(math.min(1, atk.t / 0.46) * math.pi) * 0.7 or 0), 0, math.sin(clock * 2 + p.slot) * 0.06)
 				local a = p.anim
 				for _, e in a.ears do
 					e.weld.C0 = e.base * CFrame.Angles(math.sin(clock * 4 + p.slot) * 0.08 * e.side, 0, math.sin(clock * 3 + p.slot) * 0.1)
