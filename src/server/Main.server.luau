@@ -172,6 +172,11 @@ function demos.hatch(p, d, arg)
 	return {}
 end
 function demos.boss(p, d, arg)
+	if arg == "high" or arg == "low" then
+		Events.spawnBoss(arg)
+		Game.actions.arena_tp(p, d, arg == "high" and 2 or 0)
+		return { 1 }
+	end
 	local n = math.clamp(tonumber(arg) or d.island, 1, #Config.islands)
 	findAll(d)
 	d.rank = math.max(d.rank, Config.islands[n].rank)

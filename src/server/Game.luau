@@ -2,6 +2,7 @@
 -- Chi. Shops, ranks, skills, elements, pets (hatch, evolve, clone, XP), chests, wheel, karma, codes.
 -- Everything the client shows is decided here.
 local MarketplaceService = game:GetService("MarketplaceService")
+local PolicyService = game:GetService("PolicyService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -149,9 +150,22 @@ function Game.grant(player: Player, d, r, scale: number?): string
 		d.extraSpins += r.spin
 		table.insert(parts, "+" .. r.spin .. " wheel spin")
 	end
-	if r.egg then
-		Game.hatch(player, d, Config.eggById[r.egg])
-		table.insert(parts, Config.eggById[r.egg].name)
+	local eggDef = r.egg and Config.eggById[r.egg]
+	if r.eggBest then
+		for _, e in Config.eggs do
+			if not e.premium and d.found[tostring(e.island)] then
+				eggDef = e
+			end
+		end
+	end
+	if eggDef then
+		Game.hatch(player, d, eggDef)
+		table.insert(parts, eggDef.name)
+	end
+	if r.restore then
+		-- put the daily calendar back as if yesterday had been claimed
+		d.dailyLast = os.time() // 86400 - 1
+		table.insert(parts, "Daily streak restored")
 	end
 	if r.pets then
 		for _, id in r.pets do
@@ -284,7 +298,7 @@ R.Train.OnServerEvent:Connect(function(player: Player, kind: any, isAuto: any)
 				Game.notify(player, "Belt is full! Press SELL NOW or step into the yellow ring.", "info")
 			end
 		end
-		if d.tut == 1 and full then
+		if d.tut == 1 and (full or (cap == math.huge and d.might > 0)) then
 			Game.tut(player, d, 2)
 		end
 	else
@@ -309,10 +323,10 @@ R.Train.OnServerEvent:Connect(function(player: Player, kind: any, isAuto: any)
 	petXp(player, d, st.petZone and 4 or 1)
 
 	-- pick the move (cycles through the style's three attacks / blade slashes)
-	st.moveI = (st.moveI % 3) + 1
+	local style = Util.byId(Config.styles, d.style)
+	st.moveI = (st.moveI % (kind == "fist" and #style.moves or 3)) + 1
 	local moveName, anim
 	if kind == "fist" then
-		local style = Util.byId(Config.styles, d.style)
 		local mv = style.moves[st.moveI]
 		moveName, anim = mv[1], mv[2]
 	else
@@ -329,7 +343,7 @@ R.Train.OnServerEvent:Connect(function(player: Player, kind: any, isAuto: any)
 	R.Combo:FireClient(player, st.combo, comboFrac, flow, gainShown, kind, rmult, moveName, full)
 	hook("strike", player, d, kind)
 	-- open sparring: outside the safe plazas a strike hurts another player standing right in front of you
-	if not st.duel and not World.safeAt(hrp.Position) then
+	if not st.duel and not World.safeAt(hrp.Position) and not World.arenaAt(hrp.Position) then
 		for _, other in Players:GetPlayers() do
 			local oh = other ~= player and root(other)
 			local hum = oh and oh.Parent:FindFirstChildOfClass("Humanoid")
@@ -713,6 +727,13 @@ function actions.hatch(player, d, eggId)
 	if #d.pets >= Util.petStorage(d) then
 		return false, "Pet storage full. Evolve or release some!"
 	end
+	if egg.premium then
+		-- Gems can be bought, so this egg counts as a paid random item: respect the player's region policy
+		local okP, info = pcall(PolicyService.GetPolicyInfoForPlayerAsync, PolicyService, player)
+		if not okP or (info and info.ArePaidRandomItemsRestricted) then
+			return false, "This egg is not available in your region"
+		end
+	end
 	local ok, msg = pay(d, egg.currency, egg.price)
 	if not ok then
 		return false, msg
@@ -818,6 +839,40 @@ function actions.chest(player, d, id)
 	end
 	R.Fx:FireClient(player, "chest", id)
 	return true, chest.name .. (chest.streak and (" (day %d)"):format(d.streak) or "") .. ": " .. text
+end
+
+-- ===== daily rewards calendar
+function actions.daily(player, d)
+	local s = Util.dailyState(d, os.time())
+	if not s.canClaim then
+		return false, "Already claimed today. Come back tomorrow!"
+	end
+	local reward = Config.daily[s.next]
+	d.dailyDay = s.next
+	d.dailyLast = os.time() // 86400
+	R.Fx:FireClient(player, "chest", "daily")
+	return true, ("Day %d reward: %s"):format(s.next, Game.grant(player, d, reward))
+end
+function actions.daily_restore(player, d)
+	local s = Util.dailyState(d, os.time())
+	if not s.broken then
+		return false, "Your streak is not broken"
+	end
+	return actions.store(player, d, "streak_restore")
+end
+
+-- ===== boss arena pads
+function actions.arena_tp(player, d, back)
+	local c = player.Character
+	local h = root(player)
+	if not c or not h or d.island ~= 1 then
+		return false, "The boss arena is beside " .. Config.islands[1].name
+	end
+	local slot = back == 2 and "high" or "low"
+	local to = back == 1 and (World.spawnPoint(1) + Vector3.new(0, 0, -6)) or World.arenaSpot(slot)
+	c:PivotTo(CFrame.lookAt(to, back == 1 and (to + Vector3.new(0, 0, -1)) or Vector3.new(World.arenas[slot].pos.X, to.Y, World.arenas[slot].pos.Z)))
+	h.AssemblyLinearVelocity = Vector3.zero
+	return true, back == 1 and "Back in the plaza" or (World.arenas[slot].name .. "! No safe zone here.")
 end
 
 -- ===== fortune wheel

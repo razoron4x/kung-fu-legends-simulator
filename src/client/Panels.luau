@@ -490,8 +490,8 @@ function Panels.build(app, ctx)
 			D.sub(Config.islands[e.island].name .. "   " .. el.name, el.c1)
 			D.art(Art.image("style", e.id, Art.orb(el.c1, el.c2, "fist")), 96)
 			D.line("Chi per strike", "+" .. Util.fmt(e.chi * Util.G(d)))
-			D.line("Attacks", e.moves[1][1] .. ", " .. e.moves[2][1])
-			D.line("Finisher", e.moves[3][1])
+			D.line("Attacks", #e.moves .. " that rotate")
+			D.line("Finisher", e.moves[#e.moves][1])
 			local lvl = Util.styleLevel(d, e.id)
 			if d.styles[e.id] then
 				local need = lvl < Config.STYLE_MASTERY_MAX and Config.masteryNeed(lvl + 1) or nil
@@ -679,8 +679,8 @@ function Panels.build(app, ctx)
 			local open = found(egg.island)
 			table.insert(list, {
 				art = Art.image("egg", egg.id, Art.egg(egg)), height = 92, title = egg.name .. "   (" .. Config.islands[egg.island].name .. ")",
-				sub = "Odds: " .. table.concat(odds, ",  "), price = { egg.price, "chi" },
-				button = { open and "HATCH" or "LOCKED", open and (d.chi >= egg.price and "green" or "grey") or "grey", function()
+				sub = "Odds: " .. table.concat(odds, ",  "), price = { egg.price, egg.currency },
+				button = { open and "HATCH" or "LOCKED", open and ((d[egg.currency] or 0) >= egg.price and "green" or "grey") or "grey", function()
 					if open then
 						act("hatch", egg.id)
 					else
@@ -833,7 +833,10 @@ function Panels.build(app, ctx)
 			codeBox.Text = ""
 		end
 	end })
-	local streakText = Ui.text(codeCard, { Position = UDim2.fromOffset(14, 230), Size = UDim2.new(1, -28, 0, 80), Text = "", TextSize = 16, TextWrapped = true, Outline = 2 })
+	local streakText = Ui.text(codeCard, { Position = UDim2.fromOffset(14, 226), Size = UDim2.new(1, -28, 0, 60), Text = "", TextSize = 16, TextWrapped = true, Outline = 2 })
+	Ui.button(codeCard, { Name = "DailyBtn", Text = "DAILY REWARDS", Color = "purple", Size = UDim2.new(1, -28, 0, 48), Position = UDim2.new(0, 14, 1, -60), TextSize = 20, TextScaled = true, Click = function()
+		ctx.open("daily")
+	end })
 	function rewards.refresh()
 		local d = S()
 		local list = {}
@@ -872,6 +875,62 @@ function Panels.build(app, ctx)
 		chestRows.set(list)
 		streakText.Text = ("Daily chest streak: day %d\nEach day in a row adds +15%%."):format(d.streak or 0)
 	end
+
+	-- ===================================================================== DAILY REWARDS (seven day calendar)
+	local daily = window("daily", "DAILY REWARDS", UDim2.fromOffset(940, 500), "yellow")
+	local dayHolder = new("Frame", { Size = UDim2.new(1, 0, 0, 270), BackgroundTransparency = 1 }, daily.body)
+	local dailyInfo = Ui.text(daily.body, { Position = UDim2.new(0, 10, 0, 276), Size = UDim2.new(1, -20, 0, 52), Text = "", TextSize = 18, TextWrapped = true, Outline = 2 })
+	local claimBtn = Ui.button(daily.body, { Text = "CLAIM", Color = "green", Size = UDim2.fromOffset(280, 58), Position = UDim2.new(0.5, 0, 1, -64), AnchorPoint = Vector2.new(0.5, 0), TextSize = 26, Click = function()
+		if act("daily") then
+			daily.refresh()
+		end
+	end })
+	local restoreBtn = Ui.button(daily.body, { Text = "RESTORE STREAK", Color = "purple", Size = UDim2.fromOffset(280, 58), Position = UDim2.new(0.5, 10, 1, -64), TextSize = 20, TextScaled = true, Click = function()
+		act("daily_restore")
+	end })
+	local restoreDef = Util.byId(Config.products, "streak_restore")
+	function daily.refresh()
+		local d = S()
+		local s = Util.dailyState(d, ctx.now())
+		local n = #Config.daily
+		local today = ctx.now() // 86400
+		local claimed = s.broken and 0 or ((d.dailyDay or 0) == n and ((d.dailyLast or 0) == today and n or 0) or (d.dailyDay or 0))
+		for _, c in dayHolder:GetChildren() do
+			c:Destroy()
+		end
+		for i, r in Config.daily do
+			local done, now = i <= claimed, i == s.next and s.canClaim
+			local col = done and C(110, 150, 120) or now and C(255, 196, 60) or i == n and C(170, 100, 240) or C(96, 150, 232)
+			local card = Ui.card(dayHolder, { Position = UDim2.new((i - 1) / n, 4, 0, i == n and 0 or 10), Size = UDim2.new(1 / n, -8, 1, i == n and 0 or -20) }, col)
+			Ui.text(card, { Position = UDim2.fromOffset(0, 6), Size = UDim2.new(1, 0, 0, 26), Text = "DAY " .. i, TextSize = 22, TextColor3 = now and Ui.WHITE or Ui.GOLD })
+			local box = new("Frame", { Position = UDim2.new(0.5, -40, 0, 38), Size = UDim2.fromOffset(80, 80), BackgroundTransparency = 1 }, card)
+			if r.pets then
+				Art.pet(Config.petById[r.pets[1]])(box)
+			else
+				Art.icon(r.eggBest and "paw" or r.spin and "star" or r.auto and "clock" or "gems")(box)
+			end
+			Ui.text(card, { Position = UDim2.new(0, 6, 0, 124), Size = UDim2.new(1, -12, 1, -160), Text = r.text, TextSize = 14, TextWrapped = true, TextYAlignment = TOP, Outline = 2 })
+			Ui.text(card, { Position = UDim2.new(0, 0, 1, -30), Size = UDim2.new(1, 0, 0, 24), Text = done and "CLAIMED" or now and "READY!" or "", TextSize = 17, TextColor3 = done and C(200, 255, 200) or Ui.WHITE })
+		end
+		if s.broken then
+			dailyInfo.Text = ("You missed a day, so the calendar is back on day 1. Restore your streak (%d R$) to carry on from day %d."):format(restoreDef and restoreDef.robux or 0, s.lost)
+		elseif s.canClaim then
+			dailyInfo.Text = ("Day %d is ready! Come back every day: day 7 gives 2,500 Gems and an Epic pet."):format(s.next)
+		else
+			dailyInfo.Text = ("Claimed today. Day %d unlocks in %s."):format(s.next, Util.time((today + 1) * 86400 - ctx.now()))
+		end
+		claimBtn.setColor(s.canClaim and "green" or "grey")
+		claimBtn.setText(s.canClaim and ("CLAIM DAY " .. s.next) or "CLAIMED")
+		claimBtn.Position = s.broken and UDim2.new(0.5, -145, 1, -64) or UDim2.new(0.5, 0, 1, -64)
+		restoreBtn.Visible = s.broken == true
+	end
+	-- pops up once after joining when today's reward is waiting
+	task.delay(8, function()
+		local d = S()
+		if Util.dailyState(d, ctx.now()).canClaim and ((d.dailyDay or 0) > 0 or (d.rank or 1) > 1 or (d.tut or 0) >= 6) and not P.anyOpen() then
+			ctx.open("daily")
+		end
+	end)
 
 	-- ===================================================================== KARMA
 	local karma = window("karma", "KARMA SHRINE", UDim2.fromOffset(720, 520), "pink")
@@ -963,9 +1022,12 @@ function Panels.build(app, ctx)
 			})
 		end
 		for _, p in Config.products do
+			if p.hidden then
+				continue
+			end
 			table.insert(list, {
 				art = Art.icon(p.gems and "gems" or p.chiScale and "chi" or p.coinScale and "coins" or "paw"), height = 70, title = p.name .. (p.limited and "   LIMITED" or ""),
-				sub = p.pets and "Three exclusive launch pets." or p.gems and "Gems for clones, the Old Master and auras." or "Scales with your power.",
+				sub = p.desc or (p.pets and "Three exclusive launch pets." or p.gems and "Gems for clones, the Old Master and auras." or "Scales with your power."),
 				button = { p.robux .. " R$", "green", function()
 					act("store", p.id)
 				end },
@@ -1307,12 +1369,73 @@ function Panels.build(app, ctx)
 			local e = new("Frame", { Size = UDim2.fromOffset(170, 220), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = egg.color, ZIndex = 62 }, stage)
 			Ui.corner(e, UDim.new(0.5, 0))
 			Ui.stroke(e, 5, Ui.INK)
-			for i = 1, 7 do
+			for i = 1, 4 do
 				Ui.tween(e, 0.11, { Rotation = (i % 2 == 0 and -1 or 1) * (5 + i * 2.5) }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
 				task.wait(0.12)
 				if skip then
 					break
 				end
+			end
+			-- the reel: pets from this egg fly past and slow down onto the one you hatched
+			if not skip then
+				Ui.tween(e, 0.2, { Position = UDim2.fromScale(0.5, 0.16), Size = UDim2.fromOffset(84, 108), Rotation = 0 })
+				local total = 0
+				for _, w in egg.pool do
+					total += w
+				end
+				local function pick()
+					local r = math.random() * total
+					for id, w in egg.pool do
+						r -= w
+						if r <= 0 then
+							return id
+						end
+					end
+					return petId
+				end
+				local N, WIN, STEP = 26, 22, 144
+				local reel = new("Frame", { Size = UDim2.fromOffset(640, 156), Position = UDim2.fromScale(0.5, 0.52), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = C(24, 28, 60), ClipsDescendants = true, ZIndex = 62 }, stage)
+				Ui.corner(reel, 18)
+				Ui.stroke(reel, 5, Ui.INK)
+				local strip = new("Frame", { Size = UDim2.fromOffset(N * STEP, 132), Position = UDim2.fromOffset(660, 12), BackgroundTransparency = 1, ZIndex = 62 }, reel)
+				local winCard
+				for i = 1, N do
+					local pd = Config.petById[i == WIN and petId or pick()]
+					local pr = Config.rarity[pd.rarity]
+					local card = new("Frame", { Size = UDim2.fromOffset(132, 132), Position = UDim2.fromOffset((i - 1) * STEP + 6, 0), BackgroundColor3 = pr.color:Lerp(C(20, 20, 40), 0.25), ZIndex = 63 }, strip)
+					Ui.corner(card, 14)
+					Ui.stroke(card, 3, Ui.INK)
+					local inner = new("Frame", { Size = UDim2.fromOffset(108, 108), Position = UDim2.fromOffset(12, 4), BackgroundTransparency = 1, ZIndex = 64 }, card)
+					Art.pet(pd)(inner)
+					Ui.text(card, { Position = UDim2.new(0, 2, 1, -24), Size = UDim2.new(1, -4, 0, 20), Text = pr.name, TextSize = 14, TextColor3 = Ui.WHITE, Outline = 2, ZIndex = 65 })
+					if i == WIN then
+						winCard = card
+					end
+				end
+				local pointer = new("Frame", { Size = UDim2.fromOffset(8, 176), Position = UDim2.fromScale(0.5, 0.52), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Ui.GOLD, ZIndex = 66 }, stage)
+				Ui.corner(pointer, 4)
+				Ui.stroke(pointer, 2, Ui.INK)
+				-- big pulls crawl to a stop and only just make it onto the card
+				local big = def.rarity >= 4
+				local spinT = big and 5 or 3.4
+				local endX = 320 - ((WIN - 1) * STEP + 6 + 66) + (big and 54 or math.random(-44, 44))
+				local tw = game:GetService("TweenService"):Create(strip, TweenInfo.new(spinT, big and Enum.EasingStyle.Quint or Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(endX, 12) })
+				tw:Play()
+				local t0 = os.clock()
+				while os.clock() - t0 < spinT + 0.05 and not skip do
+					task.wait(0.03)
+				end
+				tw:Cancel()
+				strip.Position = UDim2.fromOffset(endX, 12)
+				if winCard then
+					local sc = new("UIScale", {}, winCard)
+					winCard.ZIndex = 67
+					Ui.tween(sc, 0.18, { Scale = 1.14 }, Enum.EasingStyle.Back)
+					Ui.stroke(winCard, 5, Ui.GOLD)
+				end
+				task.wait(skip and 0.1 or 0.55)
+				reel:Destroy()
+				pointer:Destroy()
 			end
 			local flash = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Ui.WHITE, ZIndex = 70 }, dim)
 			Ui.tween(flash, 0.45, { BackgroundTransparency = 1 })
@@ -1320,6 +1443,74 @@ function Panels.build(app, ctx)
 				flash:Destroy()
 			end)
 			e:Destroy()
+		end
+		-- ===== the reveal gets louder with rarity: Rare and up get a coloured flash, spinning rays and a shake;
+		-- Legendary gets a blackout and a build-up first
+		local hype = (source == "evolve" or source == "clone") and 0 or def.rarity
+		if hype >= 5 and not skip then
+			Ui.tween(dim, 0.25, { BackgroundTransparency = 0.02 })
+			local tease = Ui.text(stage, { Position = UDim2.fromScale(0, 0.38), Size = UDim2.new(1, 0, 0, 70), Text = "SOMETHING LEGENDARY...", TextSize = 44, TextColor3 = rar.color, Outline = 4, ZIndex = 68 })
+			local ts = new("UIScale", { Scale = 0.6 }, tease)
+			for i = 1, 3 do
+				Ui.tween(ts, 0.16, { Scale = 1 + i * 0.12 }, Enum.EasingStyle.Back)
+				task.wait(0.2)
+				Ui.tween(ts, 0.14, { Scale = 0.8 + i * 0.1 })
+				task.wait(0.18)
+			end
+			tease:Destroy()
+			for i = 1, 2 do
+				local f2 = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Ui.WHITE, ZIndex = 70 }, dim)
+				Ui.tween(f2, 0.22, { BackgroundTransparency = 1 })
+				task.delay(0.3, function()
+					f2:Destroy()
+				end)
+				task.wait(0.14)
+			end
+		end
+		if hype >= 3 then
+			local fl = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = rar.color, BackgroundTransparency = 0.05, ZIndex = 69 }, dim)
+			Ui.tween(fl, hype >= 5 and 1 or 0.55, { BackgroundTransparency = 1 })
+			task.delay(1.1, function()
+				fl:Destroy()
+			end)
+			local rays = new("Frame", { Size = UDim2.fromOffset(10, 10), Position = UDim2.fromScale(0.5, 0.46), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, ZIndex = 60 }, stage)
+			local nRays = hype >= 5 and 9 or hype >= 4 and 7 or 5
+			for i = 1, nRays do
+				local ray = new("Frame", { Size = UDim2.fromOffset(hype >= 5 and 70 or 46, 1500), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Rotation = i / nRays * 180, BackgroundColor3 = i % 2 == 0 and rar.color or Ui.WHITE, BorderSizePixel = 0, ZIndex = 60 }, rays)
+				new("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.45), NumberSequenceKeypoint.new(1, 1) }) }, ray)
+			end
+			local rsc = new("UIScale", { Scale = 0.1 }, rays)
+			Ui.tween(rsc, 0.5, { Scale = 1 }, Enum.EasingStyle.Back)
+			task.spawn(function()
+				local t = os.clock()
+				while rays.Parent do
+					local now = os.clock()
+					rays.Rotation += (now - t) * (hype >= 5 and 70 or 40)
+					t = now
+					task.wait()
+				end
+			end)
+			-- shake
+			task.spawn(function()
+				local home = stage.Position
+				local amp = hype >= 5 and 22 or hype >= 4 and 14 or 8
+				for i = 1, hype >= 5 and 22 or 12 do
+					if not stage.Parent then
+						return
+					end
+					local k = 1 - i / 24
+					stage.Position = home + UDim2.fromOffset(math.random(-amp, amp) * k, math.random(-amp, amp) * k)
+					task.wait(0.03)
+				end
+				if stage.Parent then
+					stage.Position = home
+				end
+			end)
+			if hype >= 4 then
+				local shout = Ui.text(stage, { Position = UDim2.new(0, -200, 0, -70), Size = UDim2.new(1, 400, 0, 70), Text = rar.name:upper() .. (hype >= 5 and "!!!" or "!"), TextSize = hype >= 5 and 64 or 52, TextColor3 = rar.color, Outline = 5, ZIndex = 68 })
+				local ss = new("UIScale", { Scale = 3 }, shout)
+				Ui.tween(ss, 0.45, { Scale = 1 }, Enum.EasingStyle.Back)
+			end
 		end
 		local glow = new("Frame", { Size = UDim2.fromOffset(330, 330), Position = UDim2.fromScale(0.5, 0.46), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = rar.color, BackgroundTransparency = 0.25, ZIndex = 61 }, stage)
 		Ui.corner(glow, UDim.new(0.5, 0))
@@ -1333,7 +1524,7 @@ function Panels.build(app, ctx)
 		Ui.text(stage, { Position = UDim2.new(0, 0, 1, -54), Size = UDim2.new(1, 0, 0, 34), Text = rar.name:upper() .. "   +" .. Util.fmt(def.boost * Config.EVOS[evo or 0].mult * 100) .. "% power", TextSize = 26, TextColor3 = rar.color, Outline = 3, ZIndex = 63 })
 		local t0 = os.clock()
 		skip = false
-		while os.clock() - t0 < 2.4 and not skip do
+		while os.clock() - t0 < 2.4 + (hype >= 5 and 2 or hype >= 4 and 1 or 0) and not skip do
 			task.wait(0.05)
 		end
 		Ui.tween(dim, 0.15, { BackgroundTransparency = 1 })
@@ -1365,6 +1556,11 @@ function Panels.build(app, ctx)
 	function ctx.open(name, tab)
 		if string.sub(name, 1, 6) == "chest:" then
 			act("chest", string.sub(name, 7))
+			return
+		end
+		local tp = ({ arena_low = 0, arena_high = 2, arena_back = 1 })[name]
+		if tp then
+			act("arena_tp", tp)
 			return
 		end
 		if name == "clone" then

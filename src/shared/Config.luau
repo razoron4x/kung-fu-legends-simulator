@@ -53,9 +53,24 @@ Config.islands = {
 }
 Config.SAFE_RADIUS = 50 -- the plaza in the middle of every island is a safe zone; the rest is open for sparring
 for _, isl in Config.islands do
-	isl.r = isl.id == 1 and 170 or 105 -- island radius; the first island is the big hub
+	isl.r = isl.id == 1 and 190 or 105 -- island radius; the first island is the big hub
 	isl.mult = isl.ring
 end
+-- the home island is not a plain circle: extra land bulges out of the main disc. { angle, distance, radius }
+Config.islands[1].lobes = {
+	{ math.pi, 210, 125 }, -- the waterfall mountain
+	{ math.pi / 2, 150, 95 }, -- behind the Temple of Legends
+	{ 3.95, 150, 80 },
+	{ 4.71, 165, 85 },
+	{ 0.95, 150, 75 },
+}
+Config.SECRET_RING = 4 -- the hidden training spot behind the waterfall
+-- boss arena: a platform beside the home island, reached by the pads in the plaza or over the bridge
+Config.ARENAS = {
+	low = { name = "Guardian Isle", angle = 2.4, dist = 300, r = 56, pad = 3.05, col = C(255, 120, 90) },
+	high = { name = "Warlord Isle", angle = 5.25, dist = 305, r = 62, pad = 5.3, col = C(200, 40, 70) },
+}
+Config.BOSS_HIGH_RANK = 5 -- the Demon Warlord only takes damage from this rank up, and its slam drops anyone weaker
 
 -- ===== blades: six per island. might = Might per swing, price in Coins.
 local SWORDS = {
@@ -171,11 +186,32 @@ local STYLES = {
 	{ "supermaster", "Supermaster Elite Kung Fu", "wind", { { "Hundred Fists", "cross" }, { "Heaven Kick", "spinkick" }, { "Master's Palm", "palm" } }, 5 },
 	{ "demon_king_sorcerer", "Demon King Sorcerer Master Kung Fu", "fire", { { "Demon Fang", "uppercut" }, { "Hex Whirl", "spinkick" }, { "King's Wrath", "slam" } }, 5 },
 }
+-- two extra attacks are mixed into every style (so each has five that rotate on every click), and each
+-- style gets its own aura colours and strike effect
+local EXTRA_MOVES = {
+	{ "Elbow Smash", "elbow" }, { "Rising Knee", "knee" }, { "Spinning Backfist", "backfist" }, { "Axe Kick", "axekick" },
+	{ "Chain Punch", "doublepunch" }, { "Knife Hand", "chop" }, { "Crane Kick", "crane" }, { "Flying Kick", "flykick" },
+	{ "Tornado Kick", "tornado" }, { "Flip Kick", "backflip" }, { "Hammer Fist", "hammer" }, { "Windmill Fists", "windmill" },
+}
+local STYLE_FX = { "ring", "crescent", "burst", "pillar", "spikes", "twin", "spiral" }
+local STYLE_COLS = {
+	{ C(240, 240, 255), C(170, 190, 255) }, { C(255, 226, 90), C(255, 250, 200) }, { C(255, 80, 70), C(255, 190, 110) },
+	{ C(90, 70, 130), C(220, 200, 255) }, { C(120, 255, 200), C(255, 255, 255) }, { C(205, 150, 90), C(255, 226, 170) },
+	{ C(150, 60, 200), C(40, 30, 60) }, { C(140, 220, 90), C(230, 255, 170) }, { C(140, 100, 60), C(120, 200, 90) },
+	{ C(255, 140, 40), C(255, 230, 120) }, { C(255, 120, 150), C(255, 220, 120) }, { C(255, 70, 20), C(255, 210, 60) },
+	{ C(170, 235, 255), C(255, 190, 235) }, { C(235, 250, 255), C(120, 190, 255) }, { C(150, 255, 250), C(255, 255, 255) },
+	{ C(255, 240, 80), C(120, 180, 255) }, { C(190, 150, 255), C(255, 250, 150) }, { C(90, 255, 220), C(200, 90, 255) },
+	{ C(110, 60, 190), C(30, 20, 50) }, { C(255, 215, 90), C(255, 255, 255) }, { C(220, 30, 60), C(120, 40, 200) },
+}
 Config.styles = {}
 for i, s in STYLES do
+	local base = s[4]
+	local e1, e2 = EXTRA_MOVES[(i * 2 - 2) % #EXTRA_MOVES + 1], EXTRA_MOVES[(i * 2 + 4) % #EXTRA_MOVES + 1]
+	s[4] = { base[1], e1, base[2], e2, base[3] } -- the last move is the finisher
 	local chi = sig2(2.1 ^ (i - 1)) -- 22 styles reach about the same top Chi as before
 	Config.styles[i] = {
 		id = s[1], name = s[2], element = s[3], moves = s[4], index = i, island = s[5], tier = s[5],
+		c1 = STYLE_COLS[(i - 1) % #STYLE_COLS + 1][1], c2 = STYLE_COLS[(i - 1) % #STYLE_COLS + 1][2], fx = STYLE_FX[(i - 1) % #STYLE_FX + 1],
 		chi = chi, mult = chi, price = i == 1 and 0 or sig2(chi * 60 * 1.35 ^ i),
 	}
 end
@@ -219,6 +255,12 @@ Config.pets = {
 	{ id = "starfox", name = "Nine-Tail Starfox", rarity = 5, boost = 20, shape = "fox9", c1 = C(210, 190, 255), c2 = C(255, 120, 220) },
 	{ id = "angel_dove", name = "Angel Dove", rarity = 5, boost = 35, shape = "bird", c1 = C(255, 255, 255), c2 = C(255, 226, 130) },
 	{ id = "demon_dragon", name = "Demon Dragon King", rarity = 5, boost = 50, shape = "dragon", c1 = C(40, 20, 40), c2 = C(255, 50, 70) },
+	-- Celestial Egg only
+	{ id = "star_bunny", name = "Stardust Bun", rarity = 3, boost = 2, shape = "bunny", c1 = C(190, 170, 255), c2 = C(255, 240, 160) },
+	{ id = "comet_fox", name = "Comet Fox", rarity = 4, boost = 4, shape = "fox", c1 = C(90, 150, 255), c2 = C(255, 255, 255) },
+	{ id = "nebula_owl", name = "Nebula Owl", rarity = 4, boost = 6, shape = "owl", c1 = C(120, 60, 200), c2 = C(255, 130, 220) },
+	{ id = "celestial_dragon", name = "Celestial Dragon", rarity = 5, boost = 15, shape = "dragon", c1 = C(150, 120, 255), c2 = C(255, 235, 140) },
+	{ id = "galaxy_kirin", name = "Galaxy Kirin", rarity = 5, boost = 30, shape = "kirin", c1 = C(60, 40, 140), c2 = C(140, 255, 250) },
 }
 Config.petById = {}
 for _, p in Config.pets do
@@ -242,6 +284,8 @@ Config.eggs = {
 	{ id = "forge", name = "Volcano Egg", price = 250000, currency = "chi", island = 2, color = C(255, 130, 70), pool = { kitsu = 35, lava_pup = 35, tanuki = 18, kirin = 10, phoenix = 2 } },
 	{ id = "frost", name = "Ice Egg", price = 3e7, currency = "chi", island = 3, color = C(150, 220, 255), pool = { hoot = 40, frost_penguin = 30, bamboo = 18, wisp = 10, diamond_turtle = 2 } },
 	{ id = "storm", name = "Thunder Egg", price = 4e9, currency = "chi", island = 4, color = C(210, 170, 255), pool = { wisp = 38, storm_cat = 32, dragonling = 20, starfox = 8, angel_dove = 2 } },
+	-- premium egg bought with Gems on the home island; never handed out as a "best egg" reward
+	{ id = "celestial", name = "Celestial Egg", price = 750, currency = "gems", island = 1, premium = true, color = C(150, 120, 255), pool = { star_bunny = 50, comet_fox = 28, nebula_owl = 15, celestial_dragon = 6, galaxy_kirin = 1 } },
 	{ id = "shadow", name = "Shadow Egg", price = 5e11, currency = "chi", island = 5, color = C(120, 70, 190), pool = { shadow_wolf = 40, dragonling = 28, demon_imp = 20, demon_dragon = 8, angel_dove = 4 } },
 }
 Config.eggById = {}
@@ -311,8 +355,10 @@ Config.trades = {
 Config.passes = {
 	{ id = "x2coins", name = "x2 Coins", desc = "Double Coins when selling, forever.", robux = 299, passId = 0 },
 	{ id = "x2chi", name = "x2 Chi", desc = "Double Chi from Kung Fu, forever.", robux = 299, passId = 0 },
-	{ id = "autoswing", name = "Endless Auto-Train", desc = "Auto-train never runs out.", robux = 199, passId = 0 },
+	{ id = "autoswing", name = "Auto Clicker", desc = "Hold to strike, or switch on AUTO and train hands-free. Never runs out.", robux = 249, passId = 0 },
+	{ id = "infbelt", name = "Infinite Belt", desc = "Your belt never fills up. Sell whenever you like.", robux = 799, passId = 0 },
 	{ id = "petslots", name = "+2 Pet Slots", desc = "Equip two more pets.", robux = 399, passId = 0 },
+	{ id = "petslots2", name = "+3 More Pet Slots", desc = "Equip three more pets on top of everything else.", robux = 699, passId = 0 },
 	{ id = "clones", name = "x3 Pet Clones", desc = "Every clone makes three pets.", robux = 1499, passId = 0 },
 	{ id = "islands", name = "Permanent Islands", desc = "Keep your islands when you rank up.", robux = 499, passId = 0 },
 }
@@ -321,7 +367,22 @@ Config.products = {
 	{ id = "gems_l", name = "2,500 Gems", robux = 249, productId = 0, gems = 2500 },
 	{ id = "chi_pack", name = "Chi Pack", robux = 99, productId = 0, chiScale = 20000 },
 	{ id = "coin_pack", name = "Coin Pack", robux = 99, productId = 0, coinScale = 20000 },
-	{ id = "pet_pack", name = "Launch Pet Pack", robux = 399, productId = 0, pets = { "kirin", "wisp", "starfox" }, limited = true },
+	{ id = "pet_pack", name = "Launch Pet Pack", robux = 399, productId = 0, pets = { "kirin", "wisp", "starfox" }, limited = true, desc = "Three exclusive launch pets." },
+	{ id = "starter_pack", name = "Starter Pack", robux = 149, productId = 0, gems = 600, chiScale = 5000, coinScale = 5000, auto = 1800, pets = { "kitsu" }, desc = "600 Gems, a pile of Coins and Chi, 30 min Auto-Train and a Kitsu Kit." },
+	{ id = "gems_xl", name = "10,000 Gems", robux = 799, productId = 0, gems = 10000, desc = "The best value Gems." },
+	{ id = "legend_pack", name = "Legend Pack", robux = 999, productId = 0, gems = 6000, chiScale = 60000, coinScale = 60000, auto = 7200, pets = { "phoenix", "dragonling" }, desc = "6,000 Gems, huge Coins and Chi, 2 hours Auto-Train, a Dawn Phoenix and a Cloud Dragonling." },
+	{ id = "streak_restore", name = "Restore Daily Streak", robux = 39, productId = 0, restore = true, hidden = true },
+}
+-- ===== daily rewards: a seven day calendar, free every day. Miss a day and it starts again from day 1,
+-- unless the streak is restored (Robux). Day 7 loops back to day 1.
+Config.daily = {
+	{ gems = 150, chiScale = 400, text = "150 Gems + Chi" },
+	{ auto = 1800, coinScale = 600, text = "30 min Auto-Train + Coins" },
+	{ gems = 400, boost = "chi", secs = 1800, text = "400 Gems + 30 min x2 Chi" },
+	{ spin = 2, chiScale = 2000, text = "2 wheel spins + big Chi" },
+	{ gems = 800, eggBest = true, text = "800 Gems + your best egg" },
+	{ gems = 600, souls = 10, boost = "coins", secs = 3600, text = "600 Gems, 10 Souls, 1 hour x2 Coins" },
+	{ gems = 2500, spin = 2, pets = { "kirin" }, text = "2,500 Gems, 2 spins and an Epic Ember Kirin" },
 }
 Config.PREMIUM = { mult = 1.2, slots = 1, spins = 1 }
 
@@ -335,6 +396,10 @@ Config.codes = {
 	AUTOTRAIN = { auto = 900 },
 	SOULS5 = { souls = 5 },
 	SOULS20 = { souls = 20 },
+	-- the first three reels
+	ASSASSIN = { chi = 25000, gems = 300, egg = "meadow" },
+	BONKLOG = { coins = 20000, gems = 250, auto = 900 },
+	CELESTIAL = { gems = 500, egg = "celestial" },
 }
 
 -- ===== leaderboards (stat key in data.stats, title)
@@ -348,7 +413,7 @@ Config.boards = {
 -- ===== events
 Config.ORB_EVERY = 240 -- orb shower
 Config.BOSS_EVERY = 300
-Config.AMBIENT_ORBS = 14 -- Chi and Coin orbs lying around each island
+Config.AMBIENT_ORBS = 11 -- Chi and Coin orbs lying around each island
 Config.HILL_ISLAND = 3 -- King of the Hill zone: stand on it for passive Chi
 Config.PETXP_ISLAND = 4 -- pet training ground: x4 pet XP
 Config.DUEL_HP = 100

@@ -158,7 +158,7 @@ end
 local function buildBoss(def)
 	local m = Instance.new("Model")
 	m.Name = "SpiritGuardian"
-	local base = CFrame.new(def.pos + Vector3.new(0, 0, -44))
+	local base = def.bossCF or CFrame.new(def.pos + Vector3.new(0, 0, -44))
 	local el = Config.elements[def.element]
 	local stone = C(104, 96, 128)
 	local light = C(140, 130, 168)
@@ -232,14 +232,14 @@ local function buildBoss(def)
 	bb.Size = UDim2.fromOffset(300, 64)
 	bb.StudsOffset = Vector3.new(0, 20, 0)
 	bb.AlwaysOnTop = true
-	bb.MaxDistance = 400
+	bb.MaxDistance = 700
 	bb.Parent = core
 	local name = Instance.new("TextLabel")
 	name.BackgroundTransparency = 1
 	name.Size = UDim2.fromScale(1, 0.55)
 	name.Font = Enum.Font.FredokaOne
 	name.TextScaled = true
-	name.Text = def.name .. " Guardian"
+	name.Text = def.bossTitle or (def.name .. " Guardian")
 	name.TextColor3 = C(255, 255, 255)
 	name.Parent = bb
 	local st = Instance.new("UIStroke")
@@ -262,100 +262,195 @@ local function buildBoss(def)
 	return m, base, fill
 end
 
-function Events.spawnBoss(islandId: number?)
-	if boss then
+-- ===== bosses. Three slots can be awake at once:
+--   low  : the Lantern Guardian on its own arena island beside the home island. Anyone can fight it.
+--   high : the Demon Warlord on the second arena island. Only rank BOSS_HIGH_RANK and up can hurt it, and
+--          its slam drops anyone weaker.
+--   isle : the guardian of a random upper island.
+-- Rewards follow damage share exactly (1% of the damage = 1% of the pool); the top two get a bonus on top.
+local bosses = {}
+local lastWarn = {}
+local POOLS = {
+	low = { chi = 12000, coins = 12000, gems = 150, souls = 6, life = 200, hp = 160 },
+	high = { chi = 160000, coins = 160000, gems = 1600, souls = 60, life = 320, hp = 1300 },
+	isle = { chi = 9000, coins = 0, gems = 60, souls = 4, life = 150, hp = 120 },
+}
+
+local function spawn(slot: string, def)
+	if bosses[slot] then
 		return
 	end
-	local id = islandId or rng:NextInteger(1, topIsland())
-	local def = Config.islands[id]
 	local m, base, fill = buildBoss(def)
-	local nPlayers = math.max(1, playersOn(id))
-	local maxHp = 120 * id * (1 + (nPlayers - 1) * 0.6)
-	boss = { model = m, pivot = m:GetPivot(), base = base, fill = fill, hp = maxHp, max = maxHp, def = def, dmg = {}, t0 = os.clock(), lastSlam = os.clock() }
-	R.Notify:FireAllClients(("The %s Guardian awakens! Strike it for Chi, Gems, Souls and eggs."):format(def.name), "event")
-	R.Fx:FireAllClients("bossSpawn", def.id, base.Position)
+	if def.bossScale then
+		m:ScaleTo(def.bossScale)
+	end
+	local pool = POOLS[slot]
+	local n = math.max(1, slot == "isle" and playersOn(def.id) or #Players:GetPlayers())
+	local maxHp = pool.hp * (slot == "isle" and def.id or 1) * (1 + (n - 1) * 0.6)
+	bosses[slot] = { slot = slot, model = m, pivot = m:GetPivot(), base = base, fill = fill, hp = maxHp, max = maxHp, def = def, dmg = {}, t0 = os.clock(), lastSlam = os.clock(), pool = pool, title = def.bossTitle or (def.name .. " Guardian") }
+	local text = slot == "low" and "The Lantern Guardian wakes on Guardian Isle! Everyone can fight it. Use the red pad in the plaza."
+		or slot == "high" and ("The Demon Warlord rises on Warlord Isle! Rank %s and up only: its slam drops anyone weaker."):format(Config.ranks[Config.BOSS_HIGH_RANK].name)
+		or ("The %s Guardian awakens! Strike it for Chi, Gems, Souls and eggs."):format(def.name)
+	R.Notify:FireAllClients(text, "event")
+	R.Fx:FireAllClients("bossSpawn", def.fxId or def.id, base.Position)
+end
+
+local function arenaDef(slot: string)
+	local World = require(script.Parent.World)
+	local a = World.arenas[slot]
+	local home = Config.islands[1]
+	if slot == "low" then
+		return { id = 1, fxId = 1, element = home.element, name = home.name, bossTitle = "Lantern Guardian", bossCF = a.cf }
+	end
+	return { id = 1, fxId = 2, element = "fire", name = "Demon", bossTitle = "Demon Warlord", bossCF = a.cf, bossScale = 1.5 }
+end
+
+-- islandId: nil or 1 = the Lantern Guardian, "high" = the Demon Warlord, 2+ = that island's guardian
+function Events.spawnBoss(which)
+	if which == "high" then
+		spawn("high", arenaDef("high"))
+	elseif which == nil or which == 1 or which == "low" then
+		spawn("low", arenaDef("low"))
+	else
+		spawn("isle", Config.islands[which])
+	end
+end
+
+local function bestEgg(pd, cap: number?)
+	local eggDef = Config.eggs[1]
+	for _, e in Config.eggs do
+		if not e.premium and pd.found[tostring(e.island)] and e.island <= (cap or 99) then
+			eggDef = e
+		end
+	end
+	return eggDef
+end
+
+local function payOut(b)
+	local list, total = {}, 0
+	for p, v in b.dmg do
+		if p.Parent and Data.get(p) then
+			table.insert(list, { p = p, v = v })
+			total += v
+		end
+	end
+	table.sort(list, function(x, y)
+		return x.v > y.v
+	end)
+	if total <= 0 then
+		return
+	end
+	local pool = b.pool
+	local k = (b.slot == "isle" and b.def.id or 1) * (1 + (#list - 1) * 0.5) -- more fighters, bigger pool
+	local names = {}
+	for i, e in list do
+		local p, pd = e.p, Data.get(e.p)
+		local share = e.v / total
+		local bonus = i == 1 and 3 or i == 2 and 1.75 or 1 -- only the top two get extra
+		local bless = pd.kskills.blessing and 1.25 or 1
+		local mult = share * k * bonus * bless
+		local text = Game.grant(p, pd, {
+			chiScale = pool.chi * mult, coinScale = pool.coins * mult,
+			gems = math.max(1, math.floor(pool.gems * mult)), souls = math.max(i <= 2 and 1 or 0, math.floor(pool.souls * mult)),
+		})
+		Game.addKarma(p, pd, 10)
+		Game.stat(pd, "bossKills", 1)
+		local place = i == 1 and "TOP DAMAGE! x3 bonus. " or i == 2 and "2nd place! x1.75 bonus. " or ""
+		Game.notify(p, ("%s defeated! %sYou dealt %d%% of the damage: %s"):format(b.title, place, math.floor(share * 100 + 0.5), text), "good")
+		-- eggs: the top damage dealer always hatches one (two from the Warlord); second place usually does
+		local eggs = i == 1 and (b.slot == "high" and 2 or 1) or (i == 2 and rng:NextNumber() < 0.6 and 1 or 0)
+		for _ = 1, eggs do
+			if #pd.pets < Util.petStorage(pd) then
+				Game.hatch(p, pd, bestEgg(pd, b.slot == "isle" and b.def.id or nil))
+			end
+		end
+		Game.sync(p)
+		if i <= 3 then
+			table.insert(names, ("%s %d%%"):format(p.DisplayName, math.floor(share * 100 + 0.5)))
+		end
+	end
+	R.Notify:FireAllClients(("%s fell! Top damage: %s"):format(b.title, table.concat(names, ", ")), "event")
 end
 
 -- damage per hit grows with your rank and your helper pets (1 for a new player, 6+ for a strong one)
 function Events.damageBoss(player: Player, d)
-	if not boss then
-		return
-	end
 	local h = root(player)
-	if not h or (h.Position - boss.base.Position).Magnitude > 60 then
+	if not h then
 		return
 	end
-	local dmg = 1 + d.rank // 4 + #d.equipped * 0.5
-	if d.kskills.wrath then
-		dmg *= 2
-	end
-	boss.hp -= dmg
-	boss.dmg[player] = (boss.dmg[player] or 0) + dmg
-	Game.stat(d, "bossHits", 1)
-	boss.fill.Size = UDim2.fromScale(math.max(0, boss.hp / boss.max), 1)
-	R.Fx:FireClient(player, "bossHit", boss.base.Position + Vector3.new(0, 14, 0), dmg)
-	if boss.hp <= 0 then
-		local b = boss
-		boss = nil
-		R.Fx:FireAllClients("bossDeath", b.def.id, b.base.Position)
-		local total = 0
-		for _, v in b.dmg do
-			total += v
-		end
-		for p, v in b.dmg do
-			local pd = Data.get(p)
-			if pd and p.Parent then
-				local share = v / total
-				local bless = pd.kskills.blessing and 1.25 or 1
-				local text = Game.grant(p, pd, { chiScale = 2500 * (0.4 + share) * bless, gems = math.floor(15 * b.def.id * (0.5 + share) * bless), souls = b.def.id + 1 })
-				Game.addKarma(p, pd, 10)
-				Game.stat(pd, "bossKills", 1)
-				Game.notify(p, "Guardian defeated! " .. text, "good")
-				if rng:NextNumber() < 0.35 + share * 0.6 and #pd.pets < Util.petStorage(pd) then
-					local eggDef
-					for _, e in Config.eggs do
-						if e.island <= b.def.id then
-							eggDef = e
-						end
-					end
-					Game.hatch(p, pd, eggDef or Config.eggs[1])
+	for slot, b in bosses do
+		if (h.Position - b.base.Position).Magnitude <= (slot == "high" and 75 or 60) then
+			if slot == "high" and d.rank < Config.BOSS_HIGH_RANK then
+				if os.clock() - (lastWarn[player] or 0) > 5 then
+					lastWarn[player] = os.clock()
+					Game.notify(player, ("Your strikes bounce off! Reach rank %s to hurt the Demon Warlord."):format(Config.ranks[Config.BOSS_HIGH_RANK].name), "bad")
 				end
-				Game.sync(p)
+				return
 			end
+			local dmg = 1 + d.rank // 4 + #d.equipped * 0.5
+			if d.kskills.wrath then
+				dmg *= 2
+			end
+			b.hp -= dmg
+			b.dmg[player] = (b.dmg[player] or 0) + dmg
+			Game.stat(d, "bossHits", 1)
+			b.fill.Size = UDim2.fromScale(math.max(0, b.hp / b.max), 1)
+			R.Fx:FireClient(player, "bossHit", b.base.Position + Vector3.new(0, 14, 0), dmg)
+			if b.hp <= 0 then
+				bosses[slot] = nil
+				R.Fx:FireAllClients("bossDeath", b.def.fxId or b.def.id, b.base.Position)
+				payOut(b)
+				task.delay(1.2, function()
+					b.model:Destroy()
+				end)
+			end
+			return
 		end
-		task.delay(1.2, function()
-			b.model:Destroy()
-		end)
 	end
 end
 table.insert(Game.hooks.strike, function(player, d)
 	Events.damageBoss(player, d)
+end)
+Players.PlayerRemoving:Connect(function(p)
+	lastWarn[p] = nil
 end)
 
 task.spawn(function()
 	local bob = 0
 	while true do
 		task.wait(1 / 12)
-		if boss then
-			bob += 1 / 12
-			local y = math.sin(bob * 1.6) * 1.2
-			boss.model:PivotTo(boss.pivot * CFrame.new(0, y, 0))
-			-- ground slam every 7s: shockwave ring, harmless knockback
-			if os.clock() - boss.lastSlam > 7 then
-				boss.lastSlam = os.clock()
-				R.Fx:FireAllClients("bossSlam", boss.def.id, boss.base.Position)
+		bob += 1 / 12
+		for slot, b in bosses do
+			local y = math.sin(bob * 1.6 + (slot == "high" and 1 or 0)) * 1.2
+			b.model:PivotTo(b.pivot * CFrame.new(0, y, 0))
+			-- ground slam every 7s: shockwave ring and knockback. The Warlord's slam drops anyone under-ranked.
+			if os.clock() - b.lastSlam > 7 then
+				b.lastSlam = os.clock()
+				R.Fx:FireAllClients("bossSlam", b.def.fxId or b.def.id, b.base.Position)
 				for _, p in Players:GetPlayers() do
 					local h = root(p)
-					if h and (h.Position - boss.base.Position).Magnitude < 30 then
-						local away = (h.Position - boss.base.Position) * Vector3.new(1, 0, 1)
-						h.AssemblyLinearVelocity = away.Unit * 45 + Vector3.new(0, 45, 0)
+					local reach = slot == "high" and 46 or 30
+					if h and (h.Position - b.base.Position).Magnitude < reach then
+						local pd = Data.get(p)
+						local hum = h.Parent:FindFirstChildOfClass("Humanoid")
+						if slot == "high" and pd and pd.rank < Config.BOSS_HIGH_RANK and hum then
+							hum.Health = 0
+							Game.notify(p, ("The Demon Warlord crushed you. Come back at rank %s."):format(Config.ranks[Config.BOSS_HIGH_RANK].name), "bad")
+						else
+							local away = (h.Position - b.base.Position) * Vector3.new(1, 0, 1)
+							if away.Magnitude < 0.1 then
+								away = Vector3.new(1, 0, 0)
+							end
+							h.AssemblyLinearVelocity = away.Unit * 45 + Vector3.new(0, 45, 0)
+						end
 					end
 				end
 			end
-			if os.clock() - boss.t0 > 150 then
-				boss.model:Destroy()
-				boss = nil
-				R.Notify:FireAllClients("The Guardian slipped back into the stone.", "info")
+			if os.clock() - b.t0 > b.pool.life then
+				bosses[slot] = nil
+				b.model:Destroy()
+				-- whoever fought still gets their share of what was knocked off
+				R.Notify:FireAllClients(("The %s slipped away."):format(b.title), "info")
 			end
 		end
 	end
@@ -369,14 +464,32 @@ function Events.start()
 			task.wait(Config.ORB_EVERY)
 		end
 	end)
+	local function cycle(slot, first, gap)
+		task.spawn(function()
+			task.wait(first)
+			while true do
+				if #Players:GetPlayers() > 0 then
+					Events.spawnBoss(slot)
+					while bosses[slot] do
+						task.wait(2)
+					end
+				end
+				task.wait(gap)
+			end
+		end)
+	end
+	cycle("low", 45, 150)
+	cycle("high", 120, 270)
 	task.spawn(function()
-		task.wait(150)
+		task.wait(200)
 		while true do
-			Events.spawnBoss()
+			local top = topIsland()
+			if top > 1 then
+				Events.spawnBoss(rng:NextInteger(2, top))
+			end
 			task.wait(Config.BOSS_EVERY)
 		end
 	end)
 end
-
 Game.events = Events
 return Events

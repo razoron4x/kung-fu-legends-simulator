@@ -235,6 +235,21 @@ local function rarityFx(model, def)
 	e.Transparency = NumberSequence.new(0.1, 1)
 	e.SpreadAngle = Vector2.new(180, 180)
 	e.Parent = root
+	if def.rarity >= 5 then
+		-- Legendary pets carry a small, soft aura that stays close to the body so a full team never hides the screen
+		local a = Instance.new("ParticleEmitter")
+		a.Name = "LegendAura"
+		a.Texture = SPARK
+		a.Color = ColorSequence.new(col:Lerp(C(255, 255, 255), 0.3), col)
+		a.LightEmission = 0.9
+		a.Rate = 5
+		a.Lifetime = NumberRange.new(0.7, 1)
+		a.Speed = NumberRange.new(0, 0.2)
+		a.LockedToPart = true
+		a.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.3), NumberSequenceKeypoint.new(1, 2) })
+		a.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.72), NumberSequenceKeypoint.new(1, 1) })
+		a.Parent = root
+	end
 	if def.rarity >= 4 then
 		local l = Instance.new("PointLight")
 		l.Color = col

@@ -123,7 +123,8 @@ function Poser.rig(model)
 	end
 	local byName = {}
 	for _, d in model:GetDescendants() do
-		if d:IsA("Motor6D") then
+		-- upgraded avatars use AnimationConstraint joints instead of Motor6Ds; both take a Transform
+		if d:IsA("Motor6D") or d:IsA("AnimationConstraint") then
 			byName[d.Name] = d
 		end
 	end
@@ -234,7 +235,12 @@ local function step(rig, dt)
 	for short, motor in rig.joints do
 		local v = values[short]
 		if v then
-			motor.Transform = CFrame.new(v[4], v[5], v[6]) * CFrame.Angles(v[1], v[2], v[3])
+			local rot = CFrame.Angles(v[1], v[2], v[3])
+			-- AnimationConstraint joints turn the opposite way to Motor6Ds for the same Transform
+			if motor.ClassName == "AnimationConstraint" then
+				rot = rot:Inverse()
+			end
+			motor.Transform = CFrame.new(v[4], v[5], v[6]) * rot
 		end
 	end
 	if rig.dying then
@@ -248,7 +254,7 @@ local function step(rig, dt)
 	end
 end
 
-RunService.PreRender:Connect(function(dt)
+RunService.PreSimulation:Connect(function(dt)
 	for model, rig in rigs do
 		if not model.Parent then
 			rigs[model] = nil

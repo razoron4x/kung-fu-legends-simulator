@@ -6,6 +6,9 @@ local Util = {}
 
 local SUFFIX = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc" }
 function Util.fmt(n: number): string
+	if n == math.huge then
+		return "INF"
+	end
 	n = math.floor(n or 0)
 	if n < 10000 then
 		return (tostring(n):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))
@@ -124,6 +127,9 @@ function Util.petSlots(data): number
 	if Util.has(data, "petslots") then
 		n += 2
 	end
+	if Util.has(data, "petslots2") then
+		n += 3
+	end
 	return n
 end
 function Util.petStorage(data): number
@@ -146,6 +152,9 @@ function Util.G(data): number
 end
 
 function Util.cap(data): number
+	if Util.has(data, "infbelt") then
+		return math.huge
+	end
 	local belt = Util.byId(Config.belts, data.belt)
 	return math.floor((belt and belt.cap or 60) * Util.G(data))
 end
@@ -245,6 +254,20 @@ function Util.chestEvery(data, chest): number
 end
 function Util.maxCps(data): number
 	return Config.MAX_CPS + Util.elementSum(data, "cps")
+end
+
+-- daily rewards calendar: which day comes next, whether it can be claimed now, and whether a missed day
+-- broke the streak (lost = the day a restore would bring back)
+function Util.dailyState(data, nowSecs: number)
+	local today = nowSecs // 86400
+	local day, last = data.dailyDay or 0, data.dailyLast or 0
+	local nextDay = day % #Config.daily + 1
+	if last == today then
+		return { next = nextDay, canClaim = false, broken = false }
+	elseif day == 0 or last == today - 1 or nextDay == 1 then
+		return { next = nextDay, canClaim = true, broken = false }
+	end
+	return { next = 1, canClaim = true, broken = true, lost = nextDay }
 end
 
 function Util.petName(pet): string

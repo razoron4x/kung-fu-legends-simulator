@@ -294,6 +294,67 @@ end
 -- how the slash plane is rolled for each swing (0 = flat, 90 degrees = straight down)
 local BLADE_ROLL = { slashR = math.rad(-38), slashL = math.rad(28), overhead = math.rad(88) }
 
+-- every Kung Fu style has its own colours, a glow on the fists and its own strike effect
+local function styleGlow(char: Model, st)
+	local want = st and st.id or ""
+	if char:GetAttribute("glowStyle") == want then
+		return
+	end
+	char:SetAttribute("glowStyle", want)
+	for _, n in { "RightHand", "LeftHand" } do
+		local h = char:FindFirstChild(n)
+		if h then
+			local old = h:FindFirstChild("StyleGlow")
+			if old then
+				old:Destroy()
+			end
+			if st then
+				local a = Instance.new("Attachment")
+				a.Name = "StyleGlow"
+				a.Parent = h
+				local e = Instance.new("ParticleEmitter")
+				e.Texture = st.index % 2 == 0 and "rbxasset://textures/particles/sparkles_main.dds" or "rbxasset://textures/particles/fire_main.dds"
+				e.Color = ColorSequence.new(st.c1, st.c2)
+				e.LightEmission = 0.8
+				e.Rate = 10 + st.tier * 3
+				e.Lifetime = NumberRange.new(0.3, 0.6)
+				e.Speed = NumberRange.new(0.5, 2)
+				e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7 + st.tier * 0.08), NumberSequenceKeypoint.new(1, 0) })
+				e.SpreadAngle = Vector2.new(180, 180)
+				e.Parent = a
+				local l = Instance.new("PointLight")
+				l.Color, l.Range, l.Brightness, l.Shadows = st.c1, 6, 0.8, false
+				l.Parent = a
+			end
+		end
+	end
+end
+local function styleFx(st, at: CFrame, hrp: BasePart, heavy: boolean)
+	local k, c1, c2 = st.fx, st.c1, st.c2
+	local s = heavy and 1.5 or 1
+	local feet = hrp.Position - Vector3.new(0, 2.8, 0)
+	if k == "ring" then
+		Vfx.ring(CFrame.new(at.Position), c1, 1, 9 * s, 0.3, 0.25)
+	elseif k == "crescent" then
+		Vfx.crescent(hrp.CFrame * CFrame.new(0, 0.6, -1.5), 3.5 * s, math.rad(120), 1.4, c1, c2, 0.35, 14)
+	elseif k == "burst" then
+		Vfx.burst(at.Position, c1, c2, math.floor(16 * s), 26, 1)
+	elseif k == "pillar" then
+		Vfx.pillar(Vector3.new(at.Position.X, feet.Y, at.Position.Z), c1, c2, 12 * s, 1.4)
+	elseif k == "spikes" then
+		Vfx.spikes(Vector3.new(at.Position.X, feet.Y, at.Position.Z), c1, c2, 5, 2.2 * s)
+	elseif k == "twin" then
+		Vfx.ring(CFrame.new(feet), c1, 2, 12 * s, 0.35, 0.2)
+		Vfx.ring(CFrame.new(feet + Vector3.new(0, 0.1, 0)), c2, 1, 7 * s, 0.3, 0.2)
+	else
+		for i = 1, 3 do
+			task.delay(i * 0.05, function()
+				Vfx.ring(CFrame.new(feet + Vector3.new(0, i * 1.6, 0)), i % 2 == 0 and c1 or c2, 2, 6 * s, 0.3, 0.15)
+			end)
+		end
+	end
+end
+
 function Vfx.strike(player: Player, kind: string, anim: string, moveName: string, combo: number, flow: boolean)
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -310,6 +371,10 @@ function Vfx.strike(player: Player, kind: string, anim: string, moveName: string
 	local st = styleId and Util.byId(Config.styles, styleId)
 	local def = kind == "blade" and sw or st
 	local el = Config.elements[(def and def.element) or "spirit"]
+	if kind ~= "blade" and st and st.c1 then
+		el = { c1 = st.c1, c2 = st.c2 }
+	end
+	styleGlow(char, kind ~= "blade" and st or nil)
 	local cf = hrp.CFrame
 	local front = cf * CFrame.new(0, 0, -5.5)
 	local heavy = combo > 0 and combo % 10 == 0
@@ -343,6 +408,9 @@ function Vfx.strike(player: Player, kind: string, anim: string, moveName: string
 		local at = cf * CFrame.new(0, anim == "kick" and 0.5 or 0.8, -4.2)
 		task.delay(0.1, function()
 			Vfx.impact(at, el.c1, C(255, 255, 255):Lerp(el.c2, 0.4), (heavy and 1.5 or 1) * (0.85 + (st and st.tier or 1) * 0.12))
+			if st and st.fx and hrp.Parent then
+				styleFx(st, at, hrp, heavy)
+			end
 			if heavy then
 				local ground = (at * CFrame.new(0, 0, -1.2)).Position - Vector3.new(0, 3.4, 0)
 				Vfx.pillar(ground, el.c1, C(255, 255, 255), 22, 2.2)

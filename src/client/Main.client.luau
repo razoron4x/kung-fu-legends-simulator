@@ -120,10 +120,10 @@ local function strikeOnce(isAuto)
 	end
 	lastStrike = now
 	R.Train:FireServer(mode, isAuto == true or nil)
-	moveI = moveI % 3 + 1
+	local style = Util.byId(Config.styles, player:GetAttribute("style") or "wanderer")
+	moveI = moveI % (mode == "fist" and #style.moves or 3) + 1
 	local anim, name
 	if mode == "fist" then
-		local style = Util.byId(Config.styles, player:GetAttribute("style") or "wanderer")
 		local mv = style.moves[moveI]
 		name, anim = mv[1], mv[2]
 	else
@@ -168,7 +168,9 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		return
 	end
 	if input.UserInputType == Enum.UserInputType.MouseButton1 and not panels.anyOpen() then
+		-- one click, one strike. Holding only repeats with the Auto Clicker pass.
 		holding = true
+		strikeOnce(false)
 	elseif input.UserInputType == Enum.UserInputType.Keyboard then
 		if input.KeyCode == Enum.KeyCode.One then
 			ctx.setMode("blade", true)
@@ -178,6 +180,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 			ctx.setMode(mode == "blade" and "fist" or "blade")
 		elseif input.KeyCode == Enum.KeyCode.F then
 			holding = true
+			strikeOnce(false)
 		elseif input.KeyCode == Enum.KeyCode.E then
 			throwStar()
 		end
@@ -190,6 +193,7 @@ UserInputService.InputEnded:Connect(function(input)
 end)
 hud.strike.MouseButton1Down:Connect(function()
 	holding = true
+	strikeOnce(false)
 end)
 hud.strike.MouseButton1Up:Connect(function()
 	holding = false
@@ -202,7 +206,7 @@ RunService.RenderStepped:Connect(function()
 	if ctx.demoBusy then
 		return
 	end
-	if holding then
+	if holding and Util.has(ctx.state, "autoswing") then
 		if os.clock() - lastStrike >= 0.15 then
 			strikeOnce(false)
 		end
