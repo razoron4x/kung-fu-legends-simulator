@@ -140,7 +140,7 @@ function demos.climb(p, d, arg)
 	local dir = (Vector3.new(b.pos.X - a.pos.X, 0, b.pos.Z - a.pos.Z)).Unit
 	local c = p.Character
 	if c then
-		c:PivotTo(CFrame.lookAt(a.pos + dir * ((n == 1 and 130 or 105) - 26) + Vector3.new(0, 5, 0), a.pos + dir * 200 + Vector3.new(0, 5, 0)))
+		c:PivotTo(CFrame.lookAt(a.pos + dir * (a.r - 26) + Vector3.new(0, 5, 0), a.pos + dir * 200 + Vector3.new(0, 5, 0)))
 	end
 	return { n }
 end

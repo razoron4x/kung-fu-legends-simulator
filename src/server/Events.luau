@@ -174,6 +174,43 @@ local function buildBoss(def)
 	local core = box(m, Vector3.new(4, 4, 1.4), base * CFrame.new(0, 14, 3.2), el.c1, Enum.Material.Neon)
 	box(m, Vector3.new(1.5, 0.8, 0.6), base * CFrame.new(-1.6, 21.4, 2.7), el.c2, Enum.Material.Neon)
 	box(m, Vector3.new(1.5, 0.8, 0.6), base * CFrame.new(1.6, 21.4, 2.7), el.c2, Enum.Material.Neon)
+	-- armour and detail: a samurai-style guardian in the island's element colours
+	local dark = C(52, 46, 74)
+	local gold = C(255, 205, 80)
+	local NEON = Enum.Material.Neon
+	for _, sx in { -1, 1 } do
+		box(m, Vector3.new(3.4, 7, 3.8), base * CFrame.new(sx * 2.6, 3.5, 0), stone) -- legs
+		box(m, Vector3.new(4, 1.6, 4.6), base * CFrame.new(sx * 2.6, 0.8, 0.5), dark) -- boots
+		box(m, Vector3.new(3.8, 1, 4.2), base * CFrame.new(sx * 2.6, 5.4, 0), gold) -- knee bands
+		box(m, Vector3.new(7, 2.2, 7), base * CFrame.new(sx * 8, 19.8, 0) * CFrame.Angles(0, 0, sx * -0.18), dark) -- pauldrons
+		box(m, Vector3.new(7.4, 0.7, 7.4), base * CFrame.new(sx * 8, 18.6, 0) * CFrame.Angles(0, 0, sx * -0.18), gold)
+		box(m, Vector3.new(2.2, 3.4, 2.2), base * CFrame.new(sx * 9.4, 22, 0) * CFrame.Angles(0, 0, sx * -0.5), el.c1, NEON) -- shoulder spikes
+		box(m, Vector3.new(4.4, 1.2, 4.4), base * CFrame.new(sx * 8, 9.4, 0), gold) -- bracers
+		box(m, Vector3.new(0.7, 9, 0.5), base * CFrame.new(sx * 8, 13.5, 2.1), el.c1, NEON) -- glowing arm veins
+		box(m, Vector3.new(0.6, 8, 0.5), base * CFrame.new(sx * 3, 13, 3.1), el.c2, NEON) -- chest veins
+		box(m, Vector3.new(1.2, 7, 1.2), base * CFrame.new(sx * 4.4, 27.5, 0) * CFrame.Angles(0, 0, sx * -0.75), gold) -- helmet horns
+		box(m, Vector3.new(1.6, 4, 0.8), base * CFrame.new(sx * 2.4, 19.2, 2.6), dark) -- cheek guards
+	end
+	box(m, Vector3.new(8, 2.4, 6), base * CFrame.new(0, 24.8, 0), dark) -- helmet
+	box(m, Vector3.new(8.6, 0.8, 6.6), base * CFrame.new(0, 23.8, 0), gold)
+	box(m, Vector3.new(3, 4.4, 0.6), base * CFrame.new(0, 27, 2.6), gold) -- crest
+	box(m, Vector3.new(1.6, 1.6, 0.8), base * CFrame.new(0, 27.4, 2.8), el.c1, NEON)
+	box(m, Vector3.new(9.8, 1.8, 6.8), base * CFrame.new(0, 8.4, 0), el.c1:Lerp(C(0, 0, 0), 0.35)) -- sash
+	box(m, Vector3.new(3.2, 6, 0.6), base * CFrame.new(0, 5, 3.3), el.c1:Lerp(C(0, 0, 0), 0.2)) -- front cloth
+	box(m, Vector3.new(3.4, 0.6, 0.7), base * CFrame.new(0, 2.4, 3.3), gold)
+	box(m, Vector3.new(10, 14, 0.6), base * CFrame.new(0, 12, -3.4) * CFrame.Angles(-0.12, 0, 0), el.c1:Lerp(C(0, 0, 0), 0.5)) -- cape
+	box(m, Vector3.new(6.4, 6.4, 0.8), base * CFrame.new(0, 14, 3) * CFrame.Angles(0, 0, math.pi / 4), gold) -- chest emblem frame
+	-- giant blade planted point-down in the right hand
+	local blade = base * CFrame.new(8, 12, 5.4) * CFrame.Angles(0.12, 0, 0)
+	box(m, Vector3.new(2.4, 22, 0.7), blade * CFrame.new(0, -2, 0), C(214, 224, 240))
+	box(m, Vector3.new(1, 22, 0.9), blade * CFrame.new(0, -2, 0), el.c1, NEON)
+	box(m, Vector3.new(7, 1.2, 1.6), blade * CFrame.new(0, 9.6, 0), gold)
+	box(m, Vector3.new(1.2, 5, 1.2), blade * CFrame.new(0, 12.6, 0), dark)
+	-- halo of floating shards behind the shoulders
+	for i = 1, 12 do
+		local a = i / 12 * math.pi * 2
+		box(m, Vector3.new(1.4, 4.2, 0.6), base * CFrame.new(math.cos(a) * 13, 19 + math.sin(a) * 13, -4.6) * CFrame.Angles(0, 0, a - math.pi / 2), i % 2 == 0 and el.c1 or el.c2, NEON)
+	end
 	local pl = Instance.new("PointLight")
 	pl.Color = el.c1
 	pl.Range = 40

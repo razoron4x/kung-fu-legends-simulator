@@ -7,6 +7,11 @@ local Icons = {}
 
 -- drawn-icon name (see Ui.icon) -> uploaded image key
 local MAP = {
+	might = { "currency_might", "sword_ironwind" },
+	menu_styles = { "ui_btn_kungfu", "style_tiger" },
+	menu_auras = { "ui_btn_auras", "aura_ember" },
+	menu_rewards = { "ui_btn_rewards", "ui_btn_wheel" },
+	menu_store = { "ui_btn_store" },
 	coins = "currency_coins",
 	chi = "currency_chi",
 	gems = "currency_gems",
@@ -22,12 +27,21 @@ local MAP = {
 
 function Icons.image(key: string): string?
 	local k = MAP[key]
+	if type(k) == "table" then
+		for _, name in k do
+			if ArtIds[name] then
+				return ArtIds[name]
+			end
+		end
+		return nil
+	end
 	return k and ArtIds[k] or nil
 end
 
 -- item art: group is sword, style, pet, aura, egg or element; id is the Config id
 -- Config ids whose picture was drawn under the item's themed name instead of its id
 local ALIAS = {
+	["style:wanderer"] = "style_white_belt",
 	["aura:stone"] = "aura_diamond", -- Diamond Halo
 	["aura:storm"] = "aura_electro", -- Electro Crown
 	["aura:starfall"] = "aura_quantum", -- Quantum Radiance
@@ -48,7 +62,13 @@ for key, id in ArtIds do
 	end
 end
 function Icons.rank(index: number): string?
-	return ranks[index]
+	-- ranks past the last drawn badge keep the highest one
+	for i = index, 1, -1 do
+		if ranks[i] then
+			return ranks[i]
+		end
+	end
+	return nil
 end
 
 return Icons

@@ -102,6 +102,14 @@ function Ui.text(parent, props)
 	return l
 end
 
+-- a soft white shine across the top of a button or pill
+function Ui.gloss(parent, radius, z)
+	local g = new("Frame", { Name = "Gloss", Position = UDim2.new(0, 5, 0, 4), Size = UDim2.new(1, -10, 0.42, 0), BackgroundColor3 = Ui.WHITE, BorderSizePixel = 0, ZIndex = z or parent.ZIndex }, parent)
+	Ui.corner(g, math.max(4, (radius or 14) - 4))
+	new("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0.95) }) }, g)
+	return g
+end
+
 -- chunky button. opts: Text, Icon, Color, Size, Position, AnchorPoint, TextSize, Click, Radius, ZIndex
 function Ui.button(parent, opts)
 	local b = new("TextButton", {
@@ -112,6 +120,7 @@ function Ui.button(parent, opts)
 	Ui.corner(b, opts.Radius or 14)
 	Ui.stroke(b, 3, Ui.INK)
 	Ui.fill(b, opts.Color or "yellow", true)
+	Ui.gloss(b, opts.Radius or 14, opts.ZIndex or 1)
 	local scale = new("UIScale", {}, b)
 	local z = (opts.ZIndex or 1) + 1
 	local label = Ui.text(b, {

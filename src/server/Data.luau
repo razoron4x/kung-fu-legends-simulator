@@ -26,7 +26,7 @@ local function defaults()
 		pets = {}, equipped = {}, nextUid = 1,
 		boosts = { coins = 0, chi = 0, autosell = 0 }, auto = 300, chests = {}, streak = 0,
 		spinDay = 0, spinsUsed = 0, extraSpins = 0,
-		codes = {}, lastSeen = 0, tut = 1, flags = {}, testFlags = {},
+		codes = {}, lastSeen = 0, tut = 1, auraHide = false, flags = {}, testFlags = {},
 		stats = { might = 0, coins = 0, chi = 0, bossHits = 0, bossKills = 0, duels = 0, clones = 0, hatched = 0, evolves = 0, jump = 0, strikes = 0, time = 0, sold = 0 },
 	}
 end

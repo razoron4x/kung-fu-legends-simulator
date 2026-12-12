@@ -92,3 +92,19 @@ Cloud climbs: jump-tested in Studio by a scripted character that walks and jumps
 - Every 10th blade hit throws a slash wave ahead; every 10th Kung Fu hit raises a pillar of light and ground spikes (`Vfx.pillar`, `Vfx.spikes`).
 - Uploaded icon art is wired in through `Icons` (backed by `ArtIds`): currencies, six menu buttons, the rank badge, and sword, style, aura and egg pictures in the windows. Anything without an uploaded picture keeps its drawn icon. Pets keep their 3D previews.
 - Cloud climbs 1 to 4 were climbed with real key presses (hold W, tap Space): each reached the next island. Climb 4 took two tries after one fall at a moving cloud.
+
+## Added in the review overhaul pass
+- HUD: new Kung Fu, Auras, Rewards and Might icons, gloss on buttons and stat bars, small hint that hides while playing and returns after 90 idle seconds. Seen on screen.
+- Hotbar: slots 1 (blade) and 2 (Kung Fu) with item pictures; pressing the active slot puts it away. AUTO and AURA ON/OFF buttons. Key toggle and aura toggle tested.
+- SELL NOW button when the belt is full; second press confirms, teleports to the first island's SELL ring and sells. Server action tested; the button's new position was not re-viewed.
+- 21 Kung Fu styles (White, Yellow, Red, Black Belt, Kung Fu Master, Dojo Specialist, Secret Assassin Master first), 25 ranks, Bonk Bonk Bonk Log sword (builds without errors, not seen clearly on screen), clearer island names, x2 Jump for 30K Coins.
+- World: first island radius 170, Temple of Legends with Sunrise and Moonlight towers, taller lamps, richer mountains, pond garden with bridge, Old Master detail, solid props. Seen on screen. Sky climbs not re-run after the island move.
+- Safe zones: plaza within 50 studs of each island centre is safe; elsewhere a strike damages a player in front of you. Zone tag seen; player-vs-player damage not tested (needs two players).
+
+## Added in the leftovers pass
+- Boss: armoured guardian (helmet, horns, pauldrons, giant blade, cape, shard halo). Seen on screen on island 1.
+- Upper islands: 6-tier showpiece tower with gate and lamps, 3-tier shop. Island 2 seen from above; islands 3 to 5 not viewed. Mountains that would overlap a tower or shop are skipped, so island 2 has one mountain.
+- Walk-through scan: non-colliding opaque parts near ground are thin trim, signs and small decoration backed by solid parts.
+- Climb 1 re-run with real key presses after the island move: all 16 platforms, 0 falls (test character had x6 Jump). Climbs 2 to 4 not re-run.
+- SELL NOW button: clicked on screen, confirm state shown, second click teleported to the ring and sold (might 72 to 0, coins 0 to 72).
+- Known: the /demo boss camera on island 1 now sits inside the Sunrise Tower roof.

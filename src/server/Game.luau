@@ -29,7 +29,7 @@ end
 Game.root = root
 
 -- ===== replication
-local ATTRS = { "might", "coins", "chi", "gems", "souls", "karma", "path", "rank", "sword", "style", "aura", "belt", "island", "star", "auto" }
+local ATTRS = { "might", "coins", "chi", "gems", "souls", "karma", "path", "rank", "sword", "style", "aura", "belt", "island", "star", "auto", "auraHide" }
 function Game.push(player: Player)
 	local d = Data.get(player)
 	if not d then
@@ -279,9 +279,9 @@ R.Train.OnServerEvent:Connect(function(player: Player, kind: any, isAuto: any)
 			if (d.boosts.autosell or 0) > os.time() then
 				Game.sell(player, d)
 				full = false
-			elseif t - st.fullT > 6 then
+			elseif t - st.fullT > 30 then
 				st.fullT = t
-				Game.notify(player, "Belt is full! Step into the yellow SELL ring.", "info")
+				Game.notify(player, "Belt is full! Press SELL NOW or step into the yellow ring.", "info")
 			end
 		end
 		if d.tut == 1 and full then
@@ -328,6 +328,24 @@ R.Train.OnServerEvent:Connect(function(player: Player, kind: any, isAuto: any)
 	end
 	R.Combo:FireClient(player, st.combo, comboFrac, flow, gainShown, kind, rmult, moveName, full)
 	hook("strike", player, d, kind)
+	-- open sparring: outside the safe plazas a strike hurts another player standing right in front of you
+	if not st.duel and not World.safeAt(hrp.Position) then
+		for _, other in Players:GetPlayers() do
+			local oh = other ~= player and root(other)
+			local hum = oh and oh.Parent:FindFirstChildOfClass("Humanoid")
+			local ost = state[other]
+			if oh and hum and hum.Health > 0 and not (ost and ost.duel) and not World.safeAt(oh.Position) then
+				local off = oh.Position - hrp.Position
+				if off.Magnitude < 9 and hrp.CFrame.LookVector:Dot(off.Unit) > 0.2 then
+					hum:TakeDamage(kind == "blade" and 12 or 9)
+					if hum.Health <= 0 then
+						Game.notify(player, "You knocked out " .. other.DisplayName .. "!", "good")
+						Game.notify(other, player.DisplayName .. " knocked you out. The plaza in the middle of each island is safe.", "info")
+					end
+				end
+			end
+		end
+	end
 end)
 
 -- ===== actions
@@ -508,6 +526,31 @@ function actions.equip_aura(player, d, id)
 	end
 	d.aura = id
 	return true, "Equipped"
+end
+
+-- show or hide the aura you have on (the bonus stays either way)
+function actions.aura_toggle(player, d)
+	if not d.aura then
+		return false, "Pick an aura at the Aura Shrine first"
+	end
+	d.auraHide = not d.auraHide
+	return true, d.auraHide and "Aura hidden" or "Aura on"
+end
+
+-- teleport to the first island's SELL ring and sell the belt
+function actions.sell_tp(player, d)
+	if d.might <= 0 then
+		return false, "Nothing to sell yet"
+	end
+	local hrp = root(player)
+	local spot = World.sellSpot(1)
+	if hrp and spot then
+		d.island = 1
+		player:SetAttribute("island", 1)
+		hrp.Parent:PivotTo(CFrame.new(spot + Vector3.new(0, 4, 0)))
+	end
+	Game.sell(player, d)
+	return true, ""
 end
 
 -- ===== ranks: pay Coins, multiply everything, start the climb again

@@ -62,7 +62,6 @@ app.BackgroundTransparency = 1
 app.Parent = screen
 pcall(function()
 	game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
-	game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
 end)
 
 ctx.hud = Hud.build(app, ctx)
@@ -79,9 +78,17 @@ local mode = "blade"
 local holding = false
 local lastStrike = 0
 local moveI = 0
-function ctx.setMode(m)
+-- m is "blade", "fist" or "none" (hands empty). toggle = true puts the item away if it is already out.
+function ctx.setMode(m, toggle)
+	if toggle and mode == m then
+		m = "none"
+	end
 	mode = m
 	hud.setMode(m)
+	local c = player.Character
+	if c then
+		Gear.sheath(c, m ~= "blade", true)
+	end
 end
 ctx.setMode("blade")
 function ctx.toggleAuto()
@@ -101,6 +108,14 @@ end
 local function strikeOnce(isAuto)
 	local now = os.clock()
 	if now - lastStrike < 0.13 or not hrp() then
+		return
+	end
+	hud.activity()
+	if mode == "none" then
+		if now - (ctx.noneT or 0) > 4 then
+			ctx.noneT = now
+			hud.toast("Press 1 for your blade or 2 for Kung Fu", "info")
+		end
 		return
 	end
 	lastStrike = now
@@ -156,9 +171,9 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		holding = true
 	elseif input.UserInputType == Enum.UserInputType.Keyboard then
 		if input.KeyCode == Enum.KeyCode.One then
-			ctx.setMode("blade")
+			ctx.setMode("blade", true)
 		elseif input.KeyCode == Enum.KeyCode.Two then
-			ctx.setMode("fist")
+			ctx.setMode("fist", true)
 		elseif input.KeyCode == Enum.KeyCode.Q then
 			ctx.setMode(mode == "blade" and "fist" or "blade")
 		elseif input.KeyCode == Enum.KeyCode.F then

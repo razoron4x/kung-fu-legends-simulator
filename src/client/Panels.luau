@@ -560,7 +560,7 @@ function Panels.build(app, ctx)
 					act("equip_aura", e.id)
 				end)
 			elseif e.path and d.path ~= e.path then
-				D.note("Only for the " .. Config.karma[e.path].name .. ". Visit the Karma Shrine on Ember Forge.")
+				D.note("Only for the " .. Config.karma[e.path].name .. ". Visit the Karma Shrine on " .. Config.islands[2].name .. ".")
 				D.button("LOCKED", "grey", function() end)
 			else
 				D.price(e.price, e.cur)

@@ -35,7 +35,8 @@ Config.rarity = {
 -- ===== ranks: bought with Coins. mult multiplies Might, Chi and belt capacity.
 local RANK_NAMES = {
 	"Initiate", "Novice", "Disciple", "Adept", "Striker", "Warrior", "Shadowhand", "Blade Dancer", "Stormfist", "Sage",
-	"Master", "Grandmaster", "Elder", "Mythic", "Ascendant", "Celestial", "Demon Slayer", "Dragon Lord", "Immortal", "Legend of Legends",
+	"Master", "Grandmaster", "Elder", "Mythic", "Ascendant", "Celestial", "Demon Slayer", "Dragon Lord", "Immortal",
+	"Kung Fu God", "Eternal Dragon", "Void Emperor", "Supreme Sensei", "Titan of Chi", "Legend of Legends",
 }
 Config.ranks = {}
 for i, name in RANK_NAMES do
@@ -44,13 +45,15 @@ end
 
 -- ===== islands: a tower of floating islands joined by parkour climbs. ring = training ring multiplier.
 Config.islands = {
-	{ id = 1, name = "Lantern Meadow", rank = 1, jumps = 1, ring = 1.5, element = "wind", accent = C(255, 120, 90), pos = Vector3.new(0, 300, 0), blurb = "Where every path begins." },
-	{ id = 2, name = "Ember Forge", rank = 2, jumps = 2, ring = 3, element = "fire", accent = C(255, 140, 40), pos = Vector3.new(349, 386, -108), blurb = "Anvils that never cool." },
-	{ id = 3, name = "Frostbell Monastery", rank = 3, jumps = 3, ring = 6, element = "water", accent = C(110, 200, 255), pos = Vector3.new(560, 488, 158), blurb = "Silent bells, patient monks." },
-	{ id = 4, name = "Tempest Spire", rank = 5, jumps = 4, ring = 12, element = "lightning", accent = C(210, 160, 255), pos = Vector3.new(360, 605, 433), blurb = "Storms circle the tower." },
-	{ id = 5, name = "Shadow Sanctum", rank = 7, jumps = 5, ring = 25, element = "spirit", accent = C(255, 90, 200), pos = Vector3.new(31, 738, 346), blurb = "Where demons kneel." },
+	{ id = 1, name = "Lantern Meadow", rank = 1, jumps = 1, ring = 1.5, element = "wind", accent = C(255, 120, 90), pos = Vector3.new(-38, 300, 12), blurb = "Where every path begins." },
+	{ id = 2, name = "Volcano Dojo", rank = 2, jumps = 2, ring = 3, element = "fire", accent = C(255, 140, 40), pos = Vector3.new(349, 386, -108), blurb = "Anvils that never cool." },
+	{ id = 3, name = "Ice Mountain Temple", rank = 3, jumps = 3, ring = 6, element = "water", accent = C(110, 200, 255), pos = Vector3.new(560, 488, 158), blurb = "Silent bells, patient monks." },
+	{ id = 4, name = "Thunder Tower", rank = 5, jumps = 4, ring = 12, element = "lightning", accent = C(210, 160, 255), pos = Vector3.new(360, 605, 433), blurb = "Storms circle the tower." },
+	{ id = 5, name = "Shadow Demon Palace", rank = 7, jumps = 5, ring = 25, element = "spirit", accent = C(255, 90, 200), pos = Vector3.new(31, 738, 346), blurb = "Where demons kneel." },
 }
+Config.SAFE_RADIUS = 50 -- the plaza in the middle of every island is a safe zone; the rest is open for sparring
 for _, isl in Config.islands do
+	isl.r = isl.id == 1 and 170 or 105 -- island radius; the first island is the big hub
 	isl.mult = isl.ring
 end
 
@@ -58,9 +61,9 @@ end
 local SWORDS = {
 	-- island 1: bamboo, wood, grass
 	{ "bokken", "Training Bokken", "earth", 3.4, 0.34, C(196, 150, 96), C(255, 220, 160), 0 },
+	{ "bonk_log", "Bonk Bonk Bonk Log", "earth", 3.4, 0.95, C(170, 112, 62), C(255, 214, 130), 0, true }, -- goofy log bat with a face
 	{ "bamboo_blade", "Bamboo Cutter", "earth", 3.6, 0.36, C(150, 200, 90), C(210, 255, 150), 0.02 },
 	{ "grassreed", "Grassblade Reed Sword", "wind", 4.0, 0.26, C(110, 220, 120), C(190, 255, 200), 0.08 },
-	{ "oakheart", "Oakheart Club-Sword", "earth", 3.6, 0.7, C(140, 96, 60), C(255, 200, 120), 0 },
 	{ "ironwind", "Ironwind Katana", "wind", 4.2, 0.32, C(200, 214, 230), C(160, 255, 210), 0.05 },
 	{ "jadeserpent", "Jade Serpent Dao", "earth", 4.4, 0.7, C(60, 170, 110), C(150, 255, 190), 0.1 },
 	-- island 2: fire, lava
@@ -103,7 +106,7 @@ Config.swords = {}
 for i, s in SWORDS do
 	local might = sig2(2.4 ^ (i - 1))
 	Config.swords[i] = {
-		id = s[1], name = s[2], element = s[3], len = s[4], w = s[5], col = s[6], glow = s[7], curve = s[8], index = i,
+		id = s[1], name = s[2], element = s[3], len = s[4], w = s[5], col = s[6], glow = s[7], curve = s[8], goofy = s[9], index = i,
 		island = math.ceil(i / 6), tier = math.ceil(i / 6), might = might, mult = might,
 		price = i == 1 and 0 or sig2(might * 150 * 1.25 ^ i),
 	}
@@ -139,33 +142,40 @@ Config.stars = {
 
 -- ===== skills (Coins). level 1 is what you start with.
 Config.skills = {
-	jump = { name = "Sky Jump", desc = "Extra jumps in the air. Needed for the higher climbs.", max = 6, price = function(level) return ({ 80000, 2e7, 8e9, 3e12, 1e15 })[level - 1] end, label = function(level) return "x" .. level .. " Jump" end },
+	jump = { name = "Sky Jump", desc = "Extra jumps in the air. Needed for the higher climbs.", max = 6, price = function(level) return ({ 30000, 2e7, 8e9, 3e12, 1e15 })[level - 1] end, label = function(level) return "x" .. level .. " Jump" end },
 	speed = { name = "Wind Step", desc = "Run faster.", max = 6, price = function(level) return ({ 20000, 1.5e6, 3e8, 6e10, 2e13 })[level - 1] end, label = function(level) return "+" .. (level - 1) * 10 .. "% Speed" end },
 }
 
--- ===== Kung Fu styles: three per island. chi = Chi per strike, price in Chi. Moves map to Anims.luau clips.
+-- ===== Kung Fu styles. The first island teaches the belts in order, then the masters; later islands teach
+-- the themed styles. chi = Chi per strike, price in Chi. Moves map to Anims.luau clips. Last field = island.
 local STYLES = {
-	{ "wanderer", "Wanderer's Fist", "earth", { { "Jab", "jab" }, { "Cross", "cross" }, { "Hook", "hook" } } },
-	{ "bamboo_staff", "Bamboo Whisper Kung Fu", "wind", { { "Reed Snap", "jab" }, { "Bending Stalk", "sweep" }, { "Leaf Kick", "kick" } } },
-	{ "wood_fist", "Iron Oak Fist", "earth", { { "Root Punch", "cross" }, { "Trunk Breaker", "uppercut" }, { "Oak Slam", "slam" } } },
-	{ "tiger", "Ember Tiger Claw", "fire", { { "Claw Rake", "rake" }, { "Pounce", "uppercut" }, { "Roar Burst", "slam" } } },
-	{ "drunken", "Drunken Ember Master", "fire", { { "Sway Palm", "palm" }, { "Stumble Kick", "kick" }, { "Flask Splash", "sweep" } } },
-	{ "lava_dragon", "Lava Dragon Fist", "fire", { { "Magma Fang", "uppercut" }, { "Tail Whip", "spinkick" }, { "Eruption", "slam" } } },
-	{ "ice_palm", "Frozen Lotus Palm", "water", { { "Petal Palm", "palm" }, { "Frost Sweep", "sweep" }, { "Bloom Burst", "slam" } } },
-	{ "crane", "Snow Crane Style", "water", { { "Wing Sweep", "sweep" }, { "Beak Strike", "jab" }, { "Sky Kick", "spinkick" } } },
-	{ "diamond_body", "Diamond Body Kung Fu", "water", { { "Prism Jab", "jab" }, { "Facet Hook", "hook" }, { "Shatter Drop", "slam" } } },
-	{ "electro_fist", "Electro Fury Kung Fu", "lightning", { { "Chain Snap", "jab" }, { "Volt Cross", "cross" }, { "Static Barrage", "rake" } } },
-	{ "thunder", "Thunder God Palm", "lightning", { { "Thunder Palm", "palm" }, { "Flip Kick", "spinkick" }, { "Sky Hammer", "slam" } } },
-	{ "quantum_fist", "Quantum Blink Kung Fu", "spirit", { { "Blink Jab", "jab" }, { "Phase Kick", "kick" }, { "Paradox Palm", "palm" } } },
-	{ "shadow_step", "Shadow Ninja Mastery", "spirit", { { "Shade Rake", "rake" }, { "Wraith Kick", "spinkick" }, { "Eclipse", "slam" } } },
-	{ "supermaster", "Supermaster Elite Kung Fu", "wind", { { "Hundred Fists", "cross" }, { "Heaven Kick", "spinkick" }, { "Master's Palm", "palm" } } },
-	{ "demon_king_sorcerer", "Demon King Sorcerer Master Kung Fu", "fire", { { "Demon Fang", "uppercut" }, { "Hex Whirl", "spinkick" }, { "King's Wrath", "slam" } } },
+	{ "wanderer", "White Belt Kung Fu", "earth", { { "Jab", "jab" }, { "Cross", "cross" }, { "Hook", "hook" } }, 1 },
+	{ "yellow_belt", "Yellow Belt Kung Fu", "earth", { { "Quick Jab", "jab" }, { "Front Kick", "kick" }, { "Hook", "hook" } }, 1 },
+	{ "red_belt", "Red Belt Kung Fu", "fire", { { "Power Cross", "cross" }, { "Low Sweep", "sweep" }, { "Rising Fist", "uppercut" } }, 1 },
+	{ "black_belt", "Black Belt Kung Fu", "spirit", { { "Snap Kick", "kick" }, { "Iron Palm", "palm" }, { "Spin Kick", "spinkick" } }, 1 },
+	{ "kungfu_master", "Kung Fu Master", "wind", { { "Master Jab", "jab" }, { "Whirl Kick", "spinkick" }, { "Open Palm", "palm" } }, 1 },
+	{ "dojo_specialist", "Dojo Specialist", "earth", { { "Board Breaker", "cross" }, { "Brick Chop", "rake" }, { "Dojo Slam", "slam" } }, 1 },
+	{ "secret_assassin", "Secret Assassin Master", "spirit", { { "Silent Rake", "rake" }, { "Shadow Kick", "spinkick" }, { "Vanishing Palm", "palm" } }, 1 },
+	{ "bamboo_staff", "Bamboo Whisper Kung Fu", "wind", { { "Reed Snap", "jab" }, { "Bending Stalk", "sweep" }, { "Leaf Kick", "kick" } }, 2 },
+	{ "wood_fist", "Iron Oak Fist", "earth", { { "Root Punch", "cross" }, { "Trunk Breaker", "uppercut" }, { "Oak Slam", "slam" } }, 2 },
+	{ "tiger", "Ember Tiger Claw", "fire", { { "Claw Rake", "rake" }, { "Pounce", "uppercut" }, { "Roar Burst", "slam" } }, 2 },
+	{ "drunken", "Drunken Ember Master", "fire", { { "Sway Palm", "palm" }, { "Stumble Kick", "kick" }, { "Flask Splash", "sweep" } }, 2 },
+	{ "lava_dragon", "Lava Dragon Fist", "fire", { { "Magma Fang", "uppercut" }, { "Tail Whip", "spinkick" }, { "Eruption", "slam" } }, 2 },
+	{ "ice_palm", "Frozen Lotus Palm", "water", { { "Petal Palm", "palm" }, { "Frost Sweep", "sweep" }, { "Bloom Burst", "slam" } }, 3 },
+	{ "crane", "Snow Crane Style", "water", { { "Wing Sweep", "sweep" }, { "Beak Strike", "jab" }, { "Sky Kick", "spinkick" } }, 3 },
+	{ "diamond_body", "Diamond Body Kung Fu", "water", { { "Prism Jab", "jab" }, { "Facet Hook", "hook" }, { "Shatter Drop", "slam" } }, 3 },
+	{ "electro_fist", "Electro Fury Kung Fu", "lightning", { { "Chain Snap", "jab" }, { "Volt Cross", "cross" }, { "Static Barrage", "rake" } }, 4 },
+	{ "thunder", "Thunder God Palm", "lightning", { { "Thunder Palm", "palm" }, { "Flip Kick", "spinkick" }, { "Sky Hammer", "slam" } }, 4 },
+	{ "quantum_fist", "Quantum Blink Kung Fu", "spirit", { { "Blink Jab", "jab" }, { "Phase Kick", "kick" }, { "Paradox Palm", "palm" } }, 4 },
+	{ "shadow_step", "Shadow Ninja Mastery", "spirit", { { "Shade Rake", "rake" }, { "Wraith Kick", "spinkick" }, { "Eclipse", "slam" } }, 5 },
+	{ "supermaster", "Supermaster Elite Kung Fu", "wind", { { "Hundred Fists", "cross" }, { "Heaven Kick", "spinkick" }, { "Master's Palm", "palm" } }, 5 },
+	{ "demon_king_sorcerer", "Demon King Sorcerer Master Kung Fu", "fire", { { "Demon Fang", "uppercut" }, { "Hex Whirl", "spinkick" }, { "King's Wrath", "slam" } }, 5 },
 }
 Config.styles = {}
 for i, s in STYLES do
-	local chi = sig2(2.9 ^ (i - 1))
+	local chi = sig2(2.1 ^ (i - 1)) -- 22 styles reach about the same top Chi as before
 	Config.styles[i] = {
-		id = s[1], name = s[2], element = s[3], moves = s[4], index = i, island = math.ceil(i / 3), tier = math.ceil(i / 3),
+		id = s[1], name = s[2], element = s[3], moves = s[4], index = i, island = s[5], tier = s[5],
 		chi = chi, mult = chi, price = i == 1 and 0 or sig2(chi * 60 * 1.35 ^ i),
 	}
 end
@@ -229,9 +239,9 @@ end
 -- ===== eggs: bought with Chi at each island's hatchery. Odds are shown in the shop.
 Config.eggs = {
 	{ id = "meadow", name = "Meadow Egg", price = 2000, currency = "chi", island = 1, color = C(255, 214, 140), pool = { mochi = 45, leaf_sprout = 30, kitsu = 18, tanuki = 6, bamboo = 1 } },
-	{ id = "forge", name = "Forge Egg", price = 250000, currency = "chi", island = 2, color = C(255, 130, 70), pool = { kitsu = 35, lava_pup = 35, tanuki = 18, kirin = 10, phoenix = 2 } },
-	{ id = "frost", name = "Frostbell Egg", price = 3e7, currency = "chi", island = 3, color = C(150, 220, 255), pool = { hoot = 40, frost_penguin = 30, bamboo = 18, wisp = 10, diamond_turtle = 2 } },
-	{ id = "storm", name = "Tempest Egg", price = 4e9, currency = "chi", island = 4, color = C(210, 170, 255), pool = { wisp = 38, storm_cat = 32, dragonling = 20, starfox = 8, angel_dove = 2 } },
+	{ id = "forge", name = "Volcano Egg", price = 250000, currency = "chi", island = 2, color = C(255, 130, 70), pool = { kitsu = 35, lava_pup = 35, tanuki = 18, kirin = 10, phoenix = 2 } },
+	{ id = "frost", name = "Ice Egg", price = 3e7, currency = "chi", island = 3, color = C(150, 220, 255), pool = { hoot = 40, frost_penguin = 30, bamboo = 18, wisp = 10, diamond_turtle = 2 } },
+	{ id = "storm", name = "Thunder Egg", price = 4e9, currency = "chi", island = 4, color = C(210, 170, 255), pool = { wisp = 38, storm_cat = 32, dragonling = 20, starfox = 8, angel_dove = 2 } },
 	{ id = "shadow", name = "Shadow Egg", price = 5e11, currency = "chi", island = 5, color = C(120, 70, 190), pool = { shadow_wolf = 40, dragonling = 28, demon_imp = 20, demon_dragon = 8, angel_dove = 4 } },
 }
 Config.eggById = {}

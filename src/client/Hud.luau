@@ -29,9 +29,9 @@ local MENU = {
 }
 local HINTS = {
 	"Click to swing your blade and fill your belt with Might!",
-	"Belt full! Walk into the yellow SELL ring to turn Might into Coins.",
+	"Belt full! Press SELL NOW to turn Might into Coins.",
 	"Open the SHOP and buy a stronger blade.",
-	"Press Q for Kung Fu, then strike to earn Chi.",
+	"Press 2 for Kung Fu, then strike to earn Chi.",
 	"You have enough Chi! Hatch a pet at the Pet Hatchery.",
 }
 
@@ -61,6 +61,7 @@ function Hud.build(app, ctx)
 		Ui.corner(b, 14)
 		Ui.stroke(b, 3, Ui.INK)
 		Ui.fill(b, s.color, true)
+		Ui.gloss(b, 14)
 		Ui.icon(b, s.key, i == 1 and 46 or 38, { Position = UDim2.new(0, -6, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), ZIndex = 3 })
 		local value = Ui.text(b, { Name = "Value", Position = UDim2.fromOffset(46, i == 1 and 2 or 0), Size = UDim2.new(1, -56, 0, i == 1 and 30 or 38), Text = "0", TextSize = i == 1 and 22 or 24, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 2 })
 		local entry = { frame = b, value = value, scale = new("UIScale", {}, b) }
@@ -189,27 +190,121 @@ function Hud.build(app, ctx)
 	end)
 
 	-- ===== bottom: training buttons + combo meter
-	local bar = new("Frame", { Name = "Actions", Position = UDim2.new(0.5, 0, 1, -14), AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(560, 92), BackgroundTransparency = 1 }, root)
-	local bladeBtn = Ui.button(bar, { Text = "BLADE", Color = "white", Size = UDim2.fromOffset(120, 54), Position = UDim2.fromOffset(0, 34), TextSize = 20, Click = function()
-		ctx.setMode("blade")
-	end })
-	local fistBtn = Ui.button(bar, { Text = "KUNG FU", Color = "white", Size = UDim2.fromOffset(120, 54), Position = UDim2.fromOffset(130, 34), TextSize = 20, Click = function()
-		ctx.setMode("fist")
-	end })
-	hud.strike = Ui.button(bar, { Text = "STRIKE!", Color = "red", Size = UDim2.fromOffset(170, 80), Position = UDim2.fromOffset(260, 8), TextSize = 30, Radius = 22 })
-	local autoBtn = Ui.button(bar, { Text = "AUTO", Color = "grey", Size = UDim2.fromOffset(110, 54), Position = UDim2.fromOffset(440, 34), TextSize = 20, Click = function()
+	-- Hotbar: slot 1 is the blade, slot 2 the Kung Fu style. Press the key (or click) to take it out, press it
+	-- again to put it away. Small AUTO and AURA toggles sit either side; touch screens also get a STRIKE button.
+	local bar = new("Frame", { Name = "Actions", Position = UDim2.new(0.5, 0, 1, -12), AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(420, 84), BackgroundTransparency = 1 }, root)
+	local slots = {}
+	for i, s in { { "blade", "sword", "orange" }, { "fist", "style", "teal" } } do
+		local b = Ui.button(bar, { Text = "", Color = "navy", Size = UDim2.fromOffset(76, 76), Position = UDim2.fromOffset(i == 1 and 128 or 216, 4), Radius = 16, Click = function()
+			ctx.setMode(s[1], true)
+		end })
+		local pic = new("ImageLabel", { Size = UDim2.fromScale(0.82, 0.82), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, ZIndex = 2 }, b.inst)
+		local alt = Ui.icon(b.inst, s[1], 44, { Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 2 })
+		Ui.text(b.inst, { Position = UDim2.fromOffset(6, 2), Size = UDim2.fromOffset(18, 18), Text = tostring(i), TextSize = 16, ZIndex = 4 })
+		local function draw()
+			local image = Icons.item(s[2], player:GetAttribute(s[2]) or "")
+			pic.Image = image or ""
+			alt.Visible = image == nil
+		end
+		player:GetAttributeChangedSignal(s[2]):Connect(draw)
+		draw()
+		slots[s[1]] = { btn = b, on = s[3], scale = new("UIScale", {}, pic) }
+	end
+	local autoBtn = Ui.button(bar, { Text = "AUTO", Color = "grey", Size = UDim2.fromOffset(84, 40), Position = UDim2.fromOffset(304, 38), TextSize = 16, Click = function()
 		ctx.toggleAuto()
 	end })
-	Ui.text(bar, { Position = UDim2.fromOffset(0, 12), Size = UDim2.fromOffset(250, 18), Text = "Q swaps   |   E throws stars", TextSize = 13, TextColor3 = C(235, 240, 255) })
+	local auraBtn = Ui.button(bar, { Text = "AURA ON", Color = "purple", Size = UDim2.fromOffset(96, 40), Position = UDim2.fromOffset(20, 38), TextSize = 15, Click = function()
+		local ok, msg = ctx.call("aura_toggle")
+		if not ok and msg then
+			hud.toast(msg, "info")
+		end
+	end })
+	local function drawAura()
+		local has = player:GetAttribute("aura") ~= nil
+		local hidden = player:GetAttribute("auraHide") == true
+		auraBtn.inst.Visible = has
+		auraBtn.setColor(hidden and "grey" or "purple")
+		auraBtn.setText(hidden and "AURA OFF" or "AURA ON")
+	end
+	player:GetAttributeChangedSignal("aura"):Connect(drawAura)
+	player:GetAttributeChangedSignal("auraHide"):Connect(drawAura)
+	drawAura()
+	local touch = game:GetService("UserInputService").TouchEnabled
+	hud.strike = Ui.button(root, { Text = "STRIKE!", Color = "red", Size = UDim2.fromOffset(130, 130), Position = UDim2.new(1, -210, 1, -150), AnchorPoint = Vector2.new(1, 1), TextSize = 24, Radius = 65 })
+	hud.strike.inst.Visible = touch
 	function hud.setMode(m)
-		bladeBtn.setColor(m == "blade" and "orange" or "white")
-		fistBtn.setColor(m == "fist" and "teal" or "white")
-		hud.strike.setColor(m == "blade" and "red" or "blue")
+		for key, s in slots do
+			local on = key == m
+			s.btn.setColor(on and s.on or "navy")
+			Ui.tween(s.scale, 0.15, { Scale = on and 1.12 or 0.9 }, Enum.EasingStyle.Back)
+		end
+		hud.strike.setColor(m == "fist" and "blue" or "red")
 	end
 	function hud.setAuto(on)
 		autoBtn.setColor(on and "green" or "grey")
 		autoBtn.setText(on and "AUTO ON" or "AUTO")
 	end
+
+	-- zone tag: tells you whether other players can hit you where you stand
+	local zone = new("Frame", { Position = UDim2.new(0.5, 0, 0, 96), AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(170, 26), BackgroundColor3 = C(70, 200, 110) }, root)
+	Ui.corner(zone, 13)
+	Ui.stroke(zone, 2.5, Ui.INK)
+	local zoneText = Ui.text(zone, { Size = UDim2.fromScale(1, 1), Text = "SAFE ZONE", TextSize = 14 })
+	task.spawn(function()
+		local last
+		while true do
+			task.wait(0.3)
+			local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			if hrp then
+				local safe = false
+				for _, def in Config.islands do
+					local dx, dz = hrp.Position.X - def.pos.X, hrp.Position.Z - def.pos.Z
+					if dx * dx + dz * dz <= Config.SAFE_RADIUS ^ 2 and math.abs(hrp.Position.Y - def.pos.Y) < 40 then
+						safe = true
+					end
+				end
+				if safe ~= last then
+					last = safe
+					zone.BackgroundColor3 = safe and C(70, 200, 110) or C(240, 80, 90)
+					zoneText.Text = safe and "SAFE ZONE" or "SPARRING ZONE"
+				end
+			end
+		end
+	end)
+
+	-- SELL NOW: shows while the belt is full. One press asks to confirm, the second teleports to the SELL ring.
+	local sellBtn = Ui.button(root, { Text = "BELT FULL  -  SELL NOW", Color = "yellow", Size = UDim2.fromOffset(270, 44), Position = UDim2.new(0.5, 0, 1, -236), ZIndex = 5, AnchorPoint = Vector2.new(0.5, 1), TextSize = 17 })
+	sellBtn.inst.Visible = false
+	local sellArmed = 0
+	sellBtn.inst.Activated:Connect(function()
+		if os.clock() - sellArmed < 4 then
+			sellArmed = 0
+			sellBtn.setText("BELT FULL  -  SELL NOW")
+			sellBtn.setColor("yellow")
+			local ok, msg = ctx.call("sell_tp")
+			if not ok and msg and msg ~= "" then
+				hud.toast(msg, "info")
+			end
+		else
+			sellArmed = os.clock()
+			sellBtn.setText("CONFIRM: TELEPORT AND SELL")
+			sellBtn.setColor("green")
+			task.delay(4, function()
+				if sellArmed ~= 0 and os.clock() - sellArmed >= 3.9 then
+					sellArmed = 0
+					sellBtn.setText("BELT FULL  -  SELL NOW")
+					sellBtn.setColor("yellow")
+				end
+			end)
+		end
+	end)
+	local function drawSell()
+		local full = (player:GetAttribute("might") or 0) >= (player:GetAttribute("cap") or 60) and (player:GetAttribute("might") or 0) > 0
+		sellBtn.inst.Visible = full
+	end
+	player:GetAttributeChangedSignal("might"):Connect(drawSell)
+	player:GetAttributeChangedSignal("cap"):Connect(drawSell)
+	drawSell()
 
 	local combo = new("Frame", { Position = UDim2.new(0.5, 0, 1, -116), AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(360, 56), BackgroundTransparency = 1, Visible = false }, root)
 	local comboText = Ui.text(combo, { Size = UDim2.new(1, 0, 0, 34), Text = "", TextSize = 30, TextColor3 = Ui.GOLD, Outline = 3 })
@@ -297,22 +392,33 @@ function Hud.build(app, ctx)
 	end
 
 	-- ===== tutorial hint
-	local hint = new("Frame", { Position = UDim2.new(0.5, 0, 1, -182), AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(560, 42), BackgroundColor3 = Ui.WHITE, Visible = false }, root)
-	Ui.corner(hint, 16)
-	Ui.stroke(hint, 3, Ui.INK)
+	-- Small and quiet: a hint shows for a few seconds when the next step changes, hides as soon as the player is
+	-- doing things, and comes back only after 90 seconds of doing nothing.
+	local hint = new("Frame", { Position = UDim2.new(0.5, 0, 1, -152), AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(400, 30), BackgroundColor3 = Ui.WHITE, Visible = false }, root)
+	Ui.corner(hint, 12)
+	Ui.stroke(hint, 2.5, Ui.INK)
 	Ui.fill(hint, "yellow", true)
 	local hintText = Ui.text(hint, { Size = UDim2.new(1, -20, 0.86, 0), Position = UDim2.fromOffset(10, 0), Text = "", TextScaled = true })
 	local hintScale = new("UIScale", {}, hint)
+	local showUntil, quietUntil = os.clock() + 12, os.clock() + 90
+	function hud.activity()
+		quietUntil = os.clock() + 90
+	end
 	local function drawHint()
 		local step = player:GetAttribute("tut") or 6
-		hint.Visible = HINTS[step] ~= nil
+		local t = os.clock()
+		hint.Visible = HINTS[step] ~= nil and (t < showUntil or t > quietUntil)
 		hintText.Text = HINTS[step] or ""
 	end
-	player:GetAttributeChangedSignal("tut"):Connect(drawHint)
+	player:GetAttributeChangedSignal("tut"):Connect(function()
+		showUntil = os.clock() + 7
+		drawHint()
+	end)
 	drawHint()
 	task.spawn(function()
 		while true do
-			Ui.tween(hintScale, 0.6, { Scale = 1.05 }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+			drawHint()
+			Ui.tween(hintScale, 0.6, { Scale = 1.04 }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
 			task.wait(0.6)
 			Ui.tween(hintScale, 0.6, { Scale = 1 }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
 			task.wait(0.6)

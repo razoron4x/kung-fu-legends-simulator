@@ -93,6 +93,20 @@ function Gear.buildSword(def)
 		first = first or s
 		last = s
 	end
+	if def.goofy and first then
+		-- two googly eyes and a grin on the fat end of the log
+		for _, side in { 1, -1 } do
+			local eye = part({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.34, Color = C(255, 255, 255), Material = Enum.Material.SmoothPlastic }, m)
+			eye.CFrame = last.CFrame * CFrame.new(side * 0.2, -0.3, -0.1)
+			weld(handle, eye)
+			local pupil = part({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.16, Color = C(20, 20, 30), Material = Enum.Material.SmoothPlastic }, m)
+			pupil.CFrame = eye.CFrame * CFrame.new(side * -0.03, 0.04, -0.12)
+			weld(handle, pupil)
+		end
+		local grin = part({ Size = Vector3.new(0.4, 0.08, 0.06), Color = C(60, 30, 20), Material = Enum.Material.SmoothPlastic }, m)
+		grin.CFrame = last.CFrame * CFrame.new(0, -0.62, -0.08)
+		weld(handle, grin)
+	end
 	-- tip
 	local tip = part({ Size = Vector3.new(def.w * 0.4, 0.5, 0.1), Color = def.glow, Material = Enum.Material.Neon }, m)
 	tip.CFrame = cf * CFrame.new(0, 0.2, 0)
@@ -177,12 +191,12 @@ end
 -- Kung Fu is fought bare-handed: the blade moves to the back while fists are in use and returns to the hand
 -- on the next blade swing
 local lastBlade = setmetatable({}, { __mode = "k" })
-function Gear.sheath(char: Model, on: boolean)
+function Gear.sheath(char: Model, on: boolean, now: boolean?)
 	-- a blade swing draws the sword at once; it only goes back after a moment of fists alone, so a combo
 	-- that mixes both does not flick it in and out
 	if not on then
 		lastBlade[char] = os.clock()
-	elseif os.clock() - (lastBlade[char] or 0) < 0.6 then
+	elseif not now and os.clock() - (lastBlade[char] or 0) < 0.6 then
 		return
 	end
 	if (char:GetAttribute("Sheathed") == true) == on then
@@ -264,7 +278,7 @@ local function hook(player: Player)
 		local c = player.Character
 		if c and c.Parent then
 			Gear.applySword(c, player:GetAttribute("sword"))
-			Gear.applyAura(c, player:GetAttribute("aura"))
+			Gear.applyAura(c, not player:GetAttribute("auraHide") and player:GetAttribute("aura") or nil)
 			Gear.applyBelt(c, player:GetAttribute("belt"))
 		end
 	end
@@ -285,12 +299,14 @@ local function hook(player: Player)
 			Gear.applySword(c, player:GetAttribute("sword"))
 		end
 	end)
-	player:GetAttributeChangedSignal("aura"):Connect(function()
+	local function auraChanged()
 		local c = player.Character
 		if c then
-			Gear.applyAura(c, player:GetAttribute("aura"))
+			Gear.applyAura(c, not player:GetAttribute("auraHide") and player:GetAttribute("aura") or nil)
 		end
-	end)
+	end
+	player:GetAttributeChangedSignal("aura"):Connect(auraChanged)
+	player:GetAttributeChangedSignal("auraHide"):Connect(auraChanged)
 	if player.Character then
 		task.spawn(function()
 			task.wait(0.6)

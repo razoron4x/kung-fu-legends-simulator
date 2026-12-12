@@ -28,6 +28,13 @@ local function P(props, parent)
 			p[k] = v
 		end
 	end
+	-- anything solid-looking is solid: chunky, opaque, non-ball parts collide unless the caller said otherwise
+	if props.CanCollide == nil and p.Transparency < 0.5 and props.Shape ~= Enum.PartType.Ball then
+		local s = p.Size
+		if math.min(s.X, s.Y, s.Z) >= 0.9 and s.X * s.Y * s.Z >= 12 then
+			p.CanCollide = true
+		end
+	end
 	p.Parent = parent
 	return p
 end
@@ -191,9 +198,17 @@ local function rock(parent, pos, color, s)
 end
 
 local function lantern(parent, pos, color)
-	P({ Size = Vector3.new(0.7, 7, 0.7), Position = pos + Vector3.new(0, 3.5, 0), Color = C(70, 50, 60) }, parent)
-	P({ Size = Vector3.new(3.4, 0.5, 0.7), Position = pos + Vector3.new(0.8, 6.8, 0), Color = C(70, 50, 60) }, parent)
-	P({ Shape = Enum.PartType.Ball, Size = Vector3.new(2, 2.4, 2), Position = pos + Vector3.new(2, 5.4, 0), Color = color, Material = Enum.Material.Neon }, parent)
+	local dark = C(70, 50, 60)
+	P({ Size = Vector3.new(1.6, 1, 1.6), Position = pos + Vector3.new(0, 0.5, 0), Color = dark }, parent)
+	P({ Size = Vector3.new(0.9, 16, 0.9), Position = pos + Vector3.new(0, 8, 0), Color = dark, CanCollide = true }, parent)
+	P({ Size = Vector3.new(5.4, 0.6, 0.9), Position = pos + Vector3.new(1.4, 15.6, 0), Color = dark }, parent)
+	P({ Size = Vector3.new(0.2, 1.6, 0.2), Position = pos + Vector3.new(3.4, 14.6, 0), Color = dark }, parent)
+	local glow = P({ Shape = Enum.PartType.Ball, Size = Vector3.new(3, 3.6, 3), Position = pos + Vector3.new(3.4, 12.2, 0), Color = color, Material = Enum.Material.Neon }, parent)
+	P({ Size = Vector3.new(2, 0.5, 2), Position = pos + Vector3.new(3.4, 14, 0), Color = dark }, parent)
+	P({ Size = Vector3.new(1.6, 0.4, 1.6), Position = pos + Vector3.new(3.4, 10.3, 0), Color = dark }, parent)
+	local l = Instance.new("PointLight")
+	l.Color, l.Range, l.Brightness, l.Shadows = color, 22, 0.9, false
+	l.Parent = glow
 end
 
 local function torii(parent, cf, color, width)
@@ -210,14 +225,14 @@ end
 -- giant pagoda: stone platform, stacked cream tiers with red pillars, flared roofs with corner lanterns, a
 -- glowing doorway, sign and a walk-up pad that opens a shop
 local CREAM, WOOD, STONE = C(255, 244, 222), C(92, 58, 52), C(156, 156, 172)
-local function pagoda(parent, cf: CFrame, roof: Color3, title: string, sub: string, open: string, tiers: number, s: number)
+local function pagoda(parent, cf: CFrame, roof: Color3, title: string, sub: string, open: string?, tiers: number, s: number)
 	local w, h = 30 * s, 13 * s
 	local trim = roof:Lerp(C(0, 0, 0), 0.3)
 	P({ Size = Vector3.new(w + 12 * s, 2, w + 12 * s), CFrame = cf * CFrame.new(0, 1, 0), Color = STONE, CanCollide = true }, parent)
 	P({ Size = Vector3.new(14 * s, 1, 6 * s), CFrame = cf * CFrame.new(0, 0.5, -(w / 2 + 8 * s)), Color = STONE, CanCollide = true }, parent)
 	local y = 2
 	for t = 1, tiers do
-		local tw = w * (1 - (t - 1) * 0.26)
+		local tw = w * (1 - (t - 1) * math.min(0.26, 0.8 / tiers))
 		local th = t == 1 and h or h * 0.8
 		P({ Size = Vector3.new(tw, th, tw), CFrame = cf * CFrame.new(0, y + th / 2, 0), Color = CREAM, CanCollide = t == 1 }, parent)
 		P({ Size = Vector3.new(tw + 2 * s, 1.4 * s, tw + 2 * s), CFrame = cf * CFrame.new(0, y + th - 0.7 * s, 0), Color = WOOD }, parent)
@@ -257,6 +272,13 @@ local function pagoda(parent, cf: CFrame, roof: Color3, title: string, sub: stri
 		P({ Size = Vector3.new(0.5, 4.6 * s, 1.2), CFrame = cf * CFrame.new(x, 2 + 6.5 * s, fz), Color = roof }, parent)
 	end
 	sign(parent, (cf * CFrame.new(0, h + 9 * s, -(w / 2 + 9 * s))).Position, title, sub, roof:Lerp(C(255, 255, 255), 0.4), 330, 170)
+	-- wide stone steps up to the door
+	for i = 0, 2 do
+		P({ Size = Vector3.new((16 - i * 2) * s, 0.7, 3 * s), CFrame = cf * CFrame.new(0, 0.35 + i * 0.6, -(w / 2 + (10 - i * 2.2) * s)), Color = STONE:Lerp(C(255, 255, 255), i * 0.08), CanCollide = true }, parent)
+	end
+	if not open then
+		return
+	end
 	local padPos = (cf * CFrame.new(0, 0.35, -(w / 2 + 17 * s))).Position
 	local pad = disc(parent, padPos, 13, 0.5, roof, { Material = Enum.Material.Neon, Transparency = 0.2, Name = "Pad" })
 	disc(parent, padPos + Vector3.new(0, 0.05, 0), 10.5, 0.5, C(255, 255, 255), { Transparency = 0.3 })
@@ -273,20 +295,48 @@ local function mountain(parent, pos: Vector3, w: number, h: number, rockCol: Col
 		pyramid(parent, cf * CFrame.new(0, ph * 0.66, 0), pw * 0.36, ph * 0.35, capCol)
 	end
 	pyramid(parent, CFrame.new(pos) * CFrame.Angles(0, 0.6, 0), w * 1.35, h * 0.3, hillCol, { CanCollide = true })
+	pyramid(parent, CFrame.new(pos) * CFrame.Angles(0, 1.4, 0), w * 1.15, h * 0.48, hillCol:Lerp(rockCol, 0.5), { CanCollide = true })
 	peak(pos, w, h, rockCol)
-	for i = 1, 3 do
-		local a = rng:NextNumber(0, math.pi * 2)
-		peak(pos + Vector3.new(math.cos(a) * w * 0.34, 0, math.sin(a) * w * 0.34), w * rng:NextNumber(0.45, 0.62), h * rng:NextNumber(0.42, 0.64), rockCol:Lerp(C(0, 0, 0), 0.07 * i))
+	-- a lighter face and a darker face give the peak some shape
+	pyramid(parent, CFrame.new(pos + Vector3.new(w * 0.05, 0, w * 0.05)) * CFrame.Angles(0, 0.3, 0), w * 0.8, h * 0.9, rockCol:Lerp(C(255, 255, 255), 0.14))
+	for i = 1, 6 do
+		local a = i / 6 * math.pi * 2 + rng:NextNumber(-0.3, 0.3)
+		local far = i % 2 == 0 and 0.46 or 0.3
+		peak(pos + Vector3.new(math.cos(a) * w * far, 0, math.sin(a) * w * far), w * rng:NextNumber(0.34, 0.6), h * rng:NextNumber(0.3, 0.66), rockCol:Lerp(C(0, 0, 0), 0.05 * i))
+	end
+	-- boulders and little pines around the foot
+	for i = 1, 9 do
+		local a = i / 9 * math.pi * 2 + rng:NextNumber(-0.2, 0.2)
+		local p = pos + Vector3.new(math.cos(a) * w * 0.66, 0, math.sin(a) * w * 0.66)
+		if i % 3 == 0 then
+			local th = rng:NextNumber(7, 11)
+			P({ Size = Vector3.new(1, th * 0.4, 1), Position = p + Vector3.new(0, th * 0.2, 0), Color = C(110, 76, 60) }, parent)
+			pyramid(parent, CFrame.new(p + Vector3.new(0, th * 0.3, 0)), th * 0.7, th * 0.5, hillCol:Lerp(C(30, 120, 70), 0.5))
+			pyramid(parent, CFrame.new(p + Vector3.new(0, th * 0.6, 0)), th * 0.5, th * 0.45, hillCol:Lerp(C(40, 140, 80), 0.5))
+		else
+			local s = rng:NextNumber(3, 6)
+			P({ Size = Vector3.new(s, s * 0.7, s * 0.9), CFrame = CFrame.new(p + Vector3.new(0, s * 0.25, 0)) * CFrame.Angles(rng:NextNumber(-0.3, 0.3), rng:NextNumber(0, 3), rng:NextNumber(-0.3, 0.3)), Color = rockCol:Lerp(C(0, 0, 0), rng:NextNumber(0, 0.2)), CanCollide = true }, parent)
+		end
 	end
 end
 
 -- stone lantern (toro)
 local function stoneLamp(parent, pos: Vector3, glow: Color3)
-	P({ Size = Vector3.new(2.6, 0.8, 2.6), Position = pos + Vector3.new(0, 0.4, 0), Color = STONE }, parent)
-	P({ Size = Vector3.new(1.1, 3.4, 1.1), Position = pos + Vector3.new(0, 2.5, 0), Color = STONE, CanCollide = true }, parent)
-	P({ Size = Vector3.new(2.8, 0.5, 2.8), Position = pos + Vector3.new(0, 4.4, 0), Color = STONE }, parent)
-	P({ Size = Vector3.new(1.9, 1.7, 1.9), Position = pos + Vector3.new(0, 5.5, 0), Color = glow, Material = Enum.Material.Neon }, parent)
-	pyramid(parent, CFrame.new(pos + Vector3.new(0, 6.3, 0)), 4, 1.8, STONE:Lerp(C(0, 0, 0), 0.25))
+	P({ Size = Vector3.new(4, 1, 4), Position = pos + Vector3.new(0, 0.5, 0), Color = STONE }, parent)
+	P({ Size = Vector3.new(3, 0.8, 3), Position = pos + Vector3.new(0, 1.4, 0), Color = STONE:Lerp(C(0, 0, 0), 0.12) }, parent)
+	P({ Size = Vector3.new(1.5, 9, 1.5), Position = pos + Vector3.new(0, 6.3, 0), Color = STONE, CanCollide = true }, parent)
+	P({ Size = Vector3.new(4.2, 0.7, 4.2), Position = pos + Vector3.new(0, 11.1, 0), Color = STONE }, parent)
+	local lamp = P({ Size = Vector3.new(2.8, 2.8, 2.8), Position = pos + Vector3.new(0, 12.8, 0), Color = glow, Material = Enum.Material.Neon }, parent)
+	for _, sx in { -1, 1 } do
+		for _, sz in { -1, 1 } do
+			P({ Size = Vector3.new(0.5, 2.8, 0.5), Position = pos + Vector3.new(sx * 1.4, 12.8, sz * 1.4), Color = STONE }, parent)
+		end
+	end
+	pyramid(parent, CFrame.new(pos + Vector3.new(0, 14.2, 0)), 6.4, 2.8, STONE:Lerp(C(0, 0, 0), 0.25))
+	P({ Shape = Enum.PartType.Ball, Size = Vector3.one * 1.2, Position = pos + Vector3.new(0, 17.2, 0), Color = STONE }, parent)
+	local l = Instance.new("PointLight")
+	l.Color, l.Range, l.Brightness, l.Shadows = glow, 26, 1, false
+	l.Parent = lamp
 end
 
 local FLOWERS = { C(255, 120, 170), C(255, 222, 90), C(255, 255, 255), C(196, 136, 255), C(255, 150, 90), C(120, 200, 255) }
@@ -382,8 +432,27 @@ local function npc(parent, cf: CFrame, robe: Color3, hat: Color3)
 	P({ Shape = Enum.PartType.Ball, Size = Vector3.one * 2.6, CFrame = cf * CFrame.new(0, 6.6, 0), Color = C(255, 214, 170) }, parent)
 	P({ Size = Vector3.new(0.9, 3.6, 0.9), CFrame = cf * CFrame.new(-2, 3.4, 0), Color = robe }, parent)
 	P({ Size = Vector3.new(0.9, 3.6, 0.9), CFrame = cf * CFrame.new(2, 3.4, 0), Color = robe }, parent)
-	P({ Size = Vector3.new(1, 1, 0.4), CFrame = cf * CFrame.new(0, 5.4, -0.9), Color = C(250, 250, 250) }, parent)
-	pyramid(parent, cf * CFrame.new(0, 7.5, 0), 5.2, 1.8, hat)
+	-- long white beard, moustache, brows and eyes
+	P({ Size = Vector3.new(1.3, 2.6, 0.5), CFrame = cf * CFrame.new(0, 5, -1.15), Color = C(250, 250, 250) }, parent)
+	P({ Size = Vector3.new(0.8, 1.2, 0.4), CFrame = cf * CFrame.new(0, 3.5, -1.2), Color = C(250, 250, 250) }, parent)
+	for _, sx in { -1, 1 } do
+		P({ Size = Vector3.new(1, 0.3, 0.3), CFrame = cf * CFrame.new(sx * 0.7, 6.15, -1.25) * CFrame.Angles(0, 0, sx * -0.35), Color = C(250, 250, 250) }, parent)
+		P({ Size = Vector3.new(0.8, 0.25, 0.3), CFrame = cf * CFrame.new(sx * 0.6, 7.25, -1.2) * CFrame.Angles(0, 0, sx * 0.3), Color = C(250, 250, 250) }, parent)
+		P({ Size = Vector3.new(0.45, 0.2, 0.2), CFrame = cf * CFrame.new(sx * 0.6, 6.9, -1.25), Color = C(30, 30, 40) }, parent)
+		-- wide sleeves and sandals
+		P({ Size = Vector3.new(1.5, 1.6, 1.5), CFrame = cf * CFrame.new(sx * 2, 2.2, 0), Color = robe:Lerp(C(0, 0, 0), 0.1) }, parent)
+		P({ Size = Vector3.new(1.1, 0.5, 1.8), CFrame = cf * CFrame.new(sx * 0.8, 0.75, -0.2), Color = C(110, 76, 60) }, parent)
+	end
+	-- robe skirt, gold trim and a sash in the hat colour
+	P({ Size = Vector3.new(3.6, 1.6, 2.6), CFrame = cf * CFrame.new(0, 1.6, 0), Color = robe }, parent)
+	P({ Size = Vector3.new(0.7, 4.4, 0.2), CFrame = cf * CFrame.new(0, 3.2, -1.05), Color = hat }, parent)
+	P({ Size = Vector3.new(0.5, 2, 0.3), CFrame = cf * CFrame.new(0.9, 2, -1.15) * CFrame.Angles(0, 0, 0.15), Color = hat }, parent)
+	-- wide straw hat with a tip, and a tall staff with a glowing orb
+	pyramid(parent, cf * CFrame.new(0, 7.5, 0), 6.6, 2, hat)
+	P({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.8, CFrame = cf * CFrame.new(0, 9.6, 0), Color = hat:Lerp(C(255, 255, 255), 0.4) }, parent)
+	P({ Size = Vector3.new(0.5, 10.5, 0.5), CFrame = cf * CFrame.new(2.9, 5.6, -0.8), Color = C(110, 76, 60) }, parent)
+	local orb = P({ Shape = Enum.PartType.Ball, Size = Vector3.one * 1.7, CFrame = cf * CFrame.new(2.9, 11.6, -0.8), Color = hat:Lerp(C(255, 255, 255), 0.3), Material = Enum.Material.Neon }, parent)
+	emitter(orb, { Color = ColorSequence.new(hat, C(255, 255, 255)), Rate = 8, Lifetime = NumberRange.new(0.8, 1.4), Speed = NumberRange.new(1, 2), Size = NumberSequence.new(0.7, 0), SpreadAngle = Vector2.new(180, 180) })
 end
 
 local stations = {}
@@ -521,7 +590,8 @@ local function buildIsland(world, def)
 	m.Name = "Island" .. def.id
 	m.Parent = world
 	local c = def.pos
-	local R = def.id == 1 and 130 or 105
+	local R = def.r
+	local big = def.id == 1
 	local th = THEMES[def.id]
 	local el = Config.elements[def.element]
 
@@ -589,23 +659,48 @@ local function buildIsland(world, def)
 
 	-- shops
 	if def.id == 1 then
-		pagoda(m, facing(math.pi * 0.25, 98), C(240, 70, 80), "BLADE FORGE", "Blades, belts, skills, ranks", "shop", 3, 1)
-		pagoda(m, facing(math.pi * 0.75, 98), C(50, 150, 255), "KUNG FU DOJO", "Fighting styles", "styles", 3, 1)
-		pagoda(m, facing(math.pi * 1.25, 98), C(170, 90, 255), "AURA SHRINE", "Glow up", "auras", 3, 1)
-		pagoda(m, facing(math.pi * 1.75, 98), C(70, 210, 110), "PET HATCHERY", "Eggs, evolving, cloning", "pets", 3, 1)
+		pagoda(m, facing(math.pi * 0.25, 126), C(240, 70, 80), "BLADE FORGE", "Blades, belts, skills, ranks", "shop", 3, 1.2)
+		pagoda(m, facing(math.pi * 0.75, 126), C(50, 150, 255), "KUNG FU DOJO", "Fighting styles", "styles", 3, 1.2)
+		pagoda(m, facing(math.pi * 1.25, 126), C(170, 90, 255), "AURA SHRINE", "Glow up", "auras", 3, 1.2)
+		pagoda(m, facing(math.pi * 1.75, 126), C(70, 210, 110), "PET HATCHERY", "Eggs, evolving, cloning", "pets", 3, 1.2)
+		-- showpieces: the Great Temple with a tall tower on each side, and a grand gate in front of it
+		pagoda(m, facing(math.pi * 0.5, 134), C(255, 196, 60), "TEMPLE OF LEGENDS", "Home of the masters", nil, 4, 1.5)
+		pagoda(m, facing(math.pi * 0.5 - 0.42, 140), C(240, 90, 110), "SUNRISE TOWER", "", nil, 6, 0.75)
+		pagoda(m, facing(math.pi * 0.5 + 0.42, 140), C(110, 130, 255), "MOONLIGHT TOWER", "", nil, 6, 0.75)
+		torii(m, facing(math.pi * 0.5, 92), C(240, 64, 64), 26)
+		for _, sgn in { -1, 1 } do
+			for _, dist in { 84, 98 } do
+				stoneLamp(m, (facing(math.pi * 0.5, dist) * CFrame.new(sgn * 17, 0, 0)).Position, C(255, 214, 120))
+			end
+		end
+		table.insert(blocked, { at(math.pi * 0.5, 134), 44 })
+		table.insert(blocked, { at(math.pi * 0.5 - 0.42, 140), 24 })
+		table.insert(blocked, { at(math.pi * 0.5 + 0.42, 140), 24 })
+		table.insert(blocked, { at(math.pi * 0.5, 96), 20 })
 	else
 		local ba = math.pi / 4 + (def.id % 4) * math.pi / 2
 		if angDist(ba, pa) < 0.6 then
 			ba += math.pi / 2
 		end
-		pagoda(m, facing(ba, 80), def.accent, def.name:upper() .. " SHOP", "Blades, belts, skills, ranks", "shop", 2, 0.8)
-		table.insert(blocked, { at(ba, 80), 30 })
+		pagoda(m, facing(ba, 80), def.accent, def.name:upper() .. " SHOP", "Blades, belts, skills, ranks", "shop", 3, 0.85)
+		table.insert(blocked, { at(ba, 80), 32 })
+		-- showpiece: a tall tower in the island's colours on the far side from the sky path, behind a grand gate
+		local ta = pa + math.pi
+		if angDist(ta, ba) < 0.75 then
+			ta += angDist(ta + 0.1, ba) > angDist(ta, ba) and 0.8 or -0.8
+		end
+		pagoda(m, facing(ta, 84), def.accent:Lerp(el.c1, 0.5), def.name:upper(), def.blurb, nil, 6, 0.7)
+		torii(m, facing(ta, 56), def.accent, 20)
+		for _, sgn in { -1, 1 } do
+			stoneLamp(m, (facing(ta, 60) * CFrame.new(sgn * 14, 0, 0)).Position, el.c1)
+		end
+		table.insert(blocked, { at(ta, 84), 24 })
 	end
 	-- egg stand + chests
 	for _, egg in Config.eggs do
 		if egg.island == def.id then
 			local a = def.id == 1 and (math.pi * 1.75 + 0.3) or (math.pi * 0.5 + 0.62)
-			local dist = def.id == 1 and 80 or 70
+			local dist = def.id == 1 and 100 or 70
 			eggStand(m, facing(a, dist), egg)
 			padAt(m, at(a, dist - 9), egg.color, "pets", 9)
 			table.insert(blocked, { at(a, dist), 12 })
@@ -656,16 +751,42 @@ local function buildIsland(world, def)
 	local cap = (th.lava and C(255, 140, 40)) or C(250, 252, 255)
 	local first = true
 	for _, ma in { math.pi, math.pi * 1.5, 0 } do
-		if angDist(ma, pa) > 0.75 then
-			local mw = (def.id == 1 and 64 or 52) * rng:NextNumber(0.9, 1.1)
-			local mh = (def.id == 1 and 96 or 80) * rng:NextNumber(0.85, 1.15)
+		local mfree = true
+		for _, b in blocked do
+			if b[2] >= 24 and (at(ma, R * 0.84) - b[1]).Magnitude < b[2] + 34 then
+				mfree = false
+			end
+		end
+		if mfree and angDist(ma, pa) > 0.75 then
+			local mw = (def.id == 1 and 78 or 56) * rng:NextNumber(0.9, 1.1)
+			local mh = (def.id == 1 and 128 or 92) * rng:NextNumber(0.85, 1.15)
 			local mp = at(ma, R * 0.84)
 			mountain(m, mp, mw, mh, th.rock:Lerp(C(120, 130, 150), 0.5), cap, hill)
 			table.insert(blocked, { mp, mw * 0.7 })
 			if first and (def.id == 1 or def.id == 3) then
 				local pp = at(ma + 0.35, R * 0.47)
-				pond(m, pp, 26, mp + Vector3.new(0, mh * 0.5, 0) + (pp - mp).Unit * mw * 0.22)
-				table.insert(blocked, { pp, 18 })
+				pond(m, pp, big and 34 or 26, mp + Vector3.new(0, mh * 0.5, 0) + (pp - mp).Unit * mw * 0.22)
+				table.insert(blocked, { pp, big and 30 or 18 })
+				if big then
+					-- garden around the pond: an arched red bridge, blossom trees, tall lamps and flower beds
+					local bcf = CFrame.lookAt(pp, Vector3.new(c.X, pp.Y, c.Z)) * CFrame.Angles(0, math.pi / 2, 0)
+					for i = -3, 3 do
+						P({ Size = Vector3.new(7, 0.8, 5.6), CFrame = bcf * CFrame.new(0, 3.4 - i * i * 0.3, i * 5) * CFrame.Angles(i * 0.12, 0, 0), Color = C(214, 60, 64), CanCollide = true }, m)
+						for _, sx in { -1, 1 } do
+							P({ Size = Vector3.new(0.6, 2.6, 0.6), CFrame = bcf * CFrame.new(sx * 3.4, 5 - i * i * 0.3, i * 5), Color = C(170, 40, 46) }, m)
+						end
+					end
+					for i = 1, 8 do
+						local a = i / 8 * math.pi * 2
+						local gp = pp + Vector3.new(math.cos(a) * 27, 0, math.sin(a) * 27)
+						if i % 2 == 0 then
+							blossom(m, gp, th.leaf, th.leaf2, 0.8)
+						else
+							stoneLamp(m, gp, C(255, 190, 220))
+						end
+						flowers(m, pp + Vector3.new(math.cos(a + 0.4) * 22, 0, math.sin(a + 0.4) * 22))
+					end
+				end
 			end
 			first = false
 		end
@@ -680,7 +801,7 @@ local function buildIsland(world, def)
 	end
 
 	-- big trees on the outer band, clear of paths, buildings, mountains and the sky path
-	for _ = 1, def.id == 1 and 44 or 30 do
+	for _ = 1, def.id == 1 and 80 or 30 do
 		local a = rng:NextNumber(0, math.pi * 2)
 		local r = rng:NextNumber(0.5, 0.92) * R
 		local diag = math.abs(((a - math.pi / 4) % (math.pi / 2)) - math.pi / 4)
@@ -700,7 +821,7 @@ local function buildIsland(world, def)
 		local a = i * math.pi / 2 + math.pi / 4
 		local dir = Vector3.new(math.cos(a), 0, math.sin(a))
 		local side = Vector3.new(-dir.Z, 0, dir.X)
-		for _, dist in (def.id == 1 and { 54, 66, 78 } or { 54, 66 }) do
+		for _, dist in (def.id == 1 and { 54, 70, 86, 102 } or { 54, 66 }) do
 			for _, sgn in { -1, 1 } do
 				stoneLamp(m, c + dir * dist + side * sgn * 8.5, C(255, 214, 120))
 			end
@@ -708,7 +829,7 @@ local function buildIsland(world, def)
 	end
 	-- flowers and bushes
 	if th.flowers then
-		for _ = 1, def.id == 1 and 70 or 40 do
+		for _ = 1, def.id == 1 and 130 or 40 do
 			local a = rng:NextNumber(0, math.pi * 2)
 			local r = rng:NextNumber(0.4, 0.95) * R
 			local diag = math.abs(((a - math.pi / 4) % (math.pi / 2)) - math.pi / 4)
@@ -814,7 +935,7 @@ local function skyPaths(world)
 			local m = Instance.new("Model")
 			m.Name = "SkyPath" .. i
 			m.Parent = world
-			local RA, RB = def.id == 1 and 130 or 105, 105
+			local RA, RB = def.r, nxt.r
 			local flat = Vector3.new(nxt.pos.X - def.pos.X, 0, nxt.pos.Z - def.pos.Z)
 			local dir = flat.Unit
 			local side = Vector3.new(-dir.Z, 0, dir.X)
@@ -843,8 +964,8 @@ local function skyPaths(world)
 					local rest = disc(m, pos - Vector3.new(0, 0.4, 0), 18, 2.4, C(150, 200, 120), { CanCollide = true, Name = "GateRest" })
 					rest:SetAttribute("TopOff", 1.2)
 					rest:AddTag("OneWay")
-					disc(m, pos - Vector3.new(0, 3.4, 0), 13, 4, C(120, 110, 130))
-					pyramid(m, CFrame.new(pos - Vector3.new(0, 5.4, 0)) * CFrame.Angles(math.pi, 0, 0), 11, 11, C(100, 92, 112))
+					disc(m, pos - Vector3.new(0, 3.4, 0), 13, 4, C(120, 110, 130), { CanCollide = false })
+					pyramid(m, CFrame.new(pos - Vector3.new(0, 5.4, 0)) * CFrame.Angles(math.pi, 0, 0), 11, 11, C(100, 92, 112), { CanCollide = false })
 					stoneLamp(m, pos + side * 6.4 + Vector3.new(0, 0.8, 0), nxt.accent)
 					sign(m, pos + Vector3.new(0, 12, 0), "x" .. nxt.jumps .. " Jump needed", nil, nil, 220, 120)
 				else
@@ -975,7 +1096,7 @@ end
 function World.islandAt(pos: Vector3)
 	for _, def in Config.islands do
 		local dx, dz = pos.X - def.pos.X, pos.Z - def.pos.Z
-		local R = def.id == 1 and 132 or 107
+		local R = def.r + 2
 		if dx * dx + dz * dz <= R * R and pos.Y > def.pos.Y - 4 and pos.Y < def.pos.Y + 110 then
 			return def
 		end
@@ -990,6 +1111,21 @@ function World.sellAt(pos: Vector3): boolean
 		end
 	end
 	return false
+end
+
+-- the plaza in the middle of an island is safe; the rest of the island, the climbs and the duel arena are not
+function World.safeAt(pos: Vector3): boolean
+	for _, def in Config.islands do
+		local dx, dz = pos.X - def.pos.X, pos.Z - def.pos.Z
+		if dx * dx + dz * dz <= Config.SAFE_RADIUS ^ 2 and math.abs(pos.Y - def.pos.Y) < 40 then
+			return true
+		end
+	end
+	return false
+end
+
+function World.sellSpot(id: number): Vector3?
+	return sellSpots[id]
 end
 
 function World.zoneAt(pos: Vector3): string?
