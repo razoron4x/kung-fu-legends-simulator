@@ -9,6 +9,7 @@ local Util = require(ReplicatedStorage.Shared.Util)
 local Ui = require(script.Parent.Ui)
 local Gear = require(script.Parent.Gear)
 local Pets = require(script.Parent.Pets)
+local Skins = require(script.Parent.Skins)
 local Icons = require(ReplicatedStorage.Shared.Icons)
 local ArtIds = require(ReplicatedStorage.Shared.ArtIds)
 
@@ -204,6 +205,55 @@ function Panels.build(app, ctx)
 
 	-- ===== catalog: grid of cells on the left, detail pane on the right
 	-- spec: list() -> entries; key(e); art(e) -> fn(parent); cell(e) -> { tag, state }; detail(e, D)
+	-- ===== rarity backgrounds for catalog cells: a tinted gradient from Uncommon up, a glowing rim from Rare,
+	-- a gradient that turns from Epic, a pulse from Legendary and a colour cycle for Ultra Mythic
+	local tiered = {} -- { frame = catalog frame, items = { { grad, rim, r, col } } }
+	local function tierFx(b, r: number, bucket)
+		local col = Config.rarity[r].color
+		local grad = new("UIGradient", { Rotation = 55, Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, col:Lerp(Ui.WHITE, r == 1 and 0.9 or 0.72)),
+			ColorSequenceKeypoint.new(0.5, col:Lerp(Ui.WHITE, r >= 6 and 0.85 or (r == 1 and 0.8 or 0.35))),
+			ColorSequenceKeypoint.new(1, col:Lerp(Ui.WHITE, r == 1 and 0.7 or 0.08)),
+		}) }, b)
+		local rim
+		if r >= 3 then
+			local glow = new("Frame", { Size = UDim2.new(1, -8, 1, -8), Position = UDim2.fromOffset(4, 4), BackgroundTransparency = 1 }, b)
+			Ui.corner(glow, 11)
+			rim = new("UIStroke", { Color = col:Lerp(Ui.WHITE, 0.25), Thickness = math.min(1 + (r - 2), 4), Transparency = 0.15 }, glow)
+		end
+		if r >= 4 then
+			table.insert(bucket, { grad = grad, rim = rim, r = r, col = col })
+		end
+	end
+	local function shown(gui)
+		local g = gui
+		while g and g:IsA("GuiObject") do
+			if not g.Visible then
+				return false
+			end
+			g = g.Parent
+		end
+		return true
+	end
+	game:GetService("RunService").Heartbeat:Connect(function()
+		local now = os.clock()
+		for _, cat in tiered do
+			if #cat.items > 0 and shown(cat.frame) then
+				for _, it in cat.items do
+					it.grad.Rotation = (now * (20 + it.r * 14)) % 360
+					if it.rim and it.r >= 5 then
+						it.rim.Transparency = 0.1 + (math.sin(now * (2 + it.r * 0.5)) * 0.5 + 0.5) * 0.55
+					end
+					if it.r >= 7 then
+						local c = Color3.fromHSV((now * 0.25) % 1, 0.55, 1)
+						it.grad.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, c:Lerp(Ui.WHITE, 0.6)), ColorSequenceKeypoint.new(0.5, Ui.WHITE), ColorSequenceKeypoint.new(1, c) })
+						it.rim.Color = c
+					end
+				end
+			end
+		end
+	end)
+
 	local function catalog(parent, spec)
 		local frame = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, parent)
 		local grid = Ui.scroll(frame, { Size = UDim2.new(0.6, -6, 1, 0) })
@@ -213,6 +263,8 @@ function Panels.build(app, ctx)
 		local holder
 		local cells, sig, selected = {}, nil, nil
 		local self = { frame = frame }
+		local bucket = { frame = frame, items = {} }
+		table.insert(tiered, bucket)
 
 		local function drawPane()
 			if holder then
@@ -290,11 +342,16 @@ function Panels.build(app, ctx)
 					c.button:Destroy()
 				end
 				cells = {}
+				table.clear(bucket.items)
 				for i, e in list do
 					local key = keys[i]
 					local b = new("TextButton", { Text = "", AutoButtonColor = false, BackgroundColor3 = C(214, 232, 255), LayoutOrder = i }, grid)
 					Ui.corner(b, 14)
 					local stroke = Ui.stroke(b, 3, Ui.INK)
+					local rar = spec.rarity and spec.rarity(e)
+					if rar then
+						tierFx(b, rar, bucket.items)
+					end
 					local box = new("Frame", { Size = UDim2.new(1, -8, 1, -30), Position = UDim2.fromOffset(4, 2), BackgroundTransparency = 1 }, b)
 					spec.art(e)(box)
 					local tagBack = new("Frame", { Size = UDim2.new(1, 0, 0, 26), Position = UDim2.new(0, 0, 1, -26), BackgroundColor3 = Ui.INK }, b)
@@ -308,7 +365,7 @@ function Panels.build(app, ctx)
 					b.Activated:Connect(function()
 						select(key)
 					end)
-					cells[key] = { button = b, stroke = stroke, tag = tag, check = check, shade = shade, back = tagBack }
+					cells[key] = { button = b, stroke = stroke, tag = tag, check = check, shade = shade, back = tagBack, rar = rar }
 				end
 				if not selected or not cells[selected] then
 					selected = spec.default and spec.default(list) or keys[1]
@@ -321,7 +378,7 @@ function Panels.build(app, ctx)
 				c.tag.TextColor3 = st.tagColor or Ui.WHITE
 				c.check.Visible = st.state == "owned" or st.state == "equipped"
 				c.shade.Visible = st.state == "locked"
-				c.button.BackgroundColor3 = st.state == "equipped" and C(170, 255, 150) or (st.back or C(214, 232, 255))
+				c.button.BackgroundColor3 = st.state == "equipped" and C(170, 255, 150) or (st.back or (c.rar and Ui.WHITE) or C(214, 232, 255))
 				c.back.BackgroundColor3 = st.state == "equipped" and C(40, 146, 34) or Ui.INK
 			end
 			select(selected)
@@ -329,11 +386,86 @@ function Panels.build(app, ctx)
 		return self
 	end
 
+	-- the best belt you own, as a place on the belt ladder: blades and Kung Fu styles each need one
+	local function beltIndex()
+		local best = 1
+		for _, b in Config.belts do
+			if S().belts[b.id] then
+				best = b.index
+			end
+		end
+		return best
+	end
+	local styleSpec = {
+		list = function()
+			return Config.styles
+		end,
+		key = function(e)
+			return e.id
+		end,
+		art = function(e)
+			local el = Config.elements[e.element]
+			return Art.image("style", e.id, Art.orb(el.c1, el.c2, "fist"))
+		end,
+		rarity = function(e)
+			return e.rarity
+		end,
+		default = function()
+			return S().style
+		end,
+		cell = function(e)
+			local d = S()
+			if d.style == e.id then
+				return { tag = "EQUIPPED", state = "equipped" }
+			elseif d.styles[e.id] then
+				return { tag = "LEARNED", state = "owned" }
+			elseif not found(e.island) then
+				return { tag = Config.islands[e.island].name, state = "locked" }
+			elseif beltIndex() < e.needBelt then
+				return { tag = "Needs belt", state = "locked" }
+			end
+			return { tag = Util.fmt(e.price), tagColor = d.chi >= e.price and C(150, 255, 150) or C(150, 240, 255) }
+		end,
+		detail = function(e, D)
+			local d = S()
+			local el = Config.elements[e.element]
+			D.title(e.name)
+			D.sub(Config.islands[e.island].name .. "   " .. el.name, el.c1)
+			D.art(Art.image("style", e.id, Art.orb(el.c1, el.c2, "fist")), 96)
+			D.line("Chi per strike", "+" .. Util.fmt(e.chi * Util.G(d)))
+			D.line("Rarity", Config.rarity[e.rarity].name, Config.rarity[e.rarity].color)
+			D.line("Finisher", e.moves[#e.moves][1])
+			local lvl = Util.styleLevel(d, e.id)
+			if d.styles[e.id] then
+				local need = lvl < Config.STYLE_MASTERY_MAX and Config.masteryNeed(lvl + 1) or nil
+				D.line("Mastery " .. lvl .. " (+" .. lvl * 10 .. "% Chi)", need and ((d.styleXp[e.id] or 0) .. " / " .. need .. " strikes") or "MAX", Ui.GOLD)
+			end
+			if d.style == e.id then
+				D.button("EQUIPPED", "grey", function() end)
+			elseif d.styles[e.id] then
+				D.button("EQUIP", "blue", function()
+					act("equip_style", e.id)
+				end)
+			elseif not found(e.island) then
+				D.note("Climb to " .. Config.islands[e.island].name .. " to learn this style.")
+				D.button("LOCKED", "grey", function() end)
+			elseif beltIndex() < e.needBelt then
+				D.note("Upgrade your belt to the " .. Config.belts[e.needBelt].name .. " to learn this Kung Fu.", C(255, 150, 150))
+				D.button("NEEDS BELT", "grey", function() end)
+			else
+				D.price(e.price, "chi")
+				D.button("LEARN", "green", function()
+					act("buy_style", e.id)
+				end)
+			end
+		end,
+	}
+
 	-- ===================================================================== SHOP (blades, belts, skills, ranks)
 	local shop = window("shop", "SHOP", UDim2.fromOffset(900, 560), "blue")
 	local shopTab = "blades"
 	local shopPages = {}
-	for _, id in { "blades", "belts", "skills", "ranks" } do
+	for _, id in { "blades", "belts", "kungfu", "skills", "ranks" } do
 		shopPages[id] = new("Frame", { Position = UDim2.fromOffset(0, 52), Size = UDim2.new(1, 0, 1, -52), BackgroundTransparency = 1, Visible = false }, shop.body)
 	end
 	local function gearCatalog(page, kind)
@@ -348,6 +480,9 @@ function Panels.build(app, ctx)
 			end,
 			art = function(e)
 				return kind == "sword" and Art.image("sword", e.id, Art.sword(e)) or Art.pic(Icons.belt(e.id), Art.belt(e))
+			end,
+			rarity = function(e)
+				return e.rarity
 			end,
 			default = function()
 				-- first thing you do not own yet
@@ -366,6 +501,8 @@ function Panels.build(app, ctx)
 					return { tag = "OWNED", state = "owned" }
 				elseif not found(e.island) then
 					return { tag = Config.islands[e.island].name, state = "locked" }
+				elseif kind == "sword" and beltIndex() < e.needBelt then
+					return { tag = "Needs belt", state = "locked" }
 				end
 				local price = kind == "sword" and Util.swordPrice(d, e) or e.price
 				return { tag = Util.fmt(price), tagColor = d.coins >= price and C(150, 255, 150) or Ui.GOLD }
@@ -374,13 +511,14 @@ function Panels.build(app, ctx)
 				local d = S()
 				D.title(e.name)
 				D.sub(Config.islands[e.island].name .. (kind == "sword" and ("   " .. Config.elements[e.element].name) or ""), kind == "sword" and Config.elements[e.element].c1 or Ui.GOLD)
-				D.art(kind == "sword" and Art.sword(e, 0.9) or Art.belt(e), 150)
+				D.art(kind == "sword" and Art.sword(e, 0.9) or Art.pic(Icons.belt(e.id), Art.belt(e)), kind == "sword" and 130 or 120)
+				D.line("Rarity", Config.rarity[e.rarity].name, Config.rarity[e.rarity].color)
 				if kind == "sword" then
 					D.line("Might per swing", "+" .. Util.fmt(e.might * Util.G(d)))
-					D.line("Base power", "x" .. Util.fmt(e.might))
+					D.line("Needs belt", Config.belts[e.needBelt].name, beltIndex() >= e.needBelt and C(150, 255, 150) or C(255, 150, 150))
 				else
-					D.line("Holds", Util.fmt(e.cap * Util.G(d)) .. " Might")
-					D.line("Base size", Util.fmt(e.cap))
+					D.line("Carries", Util.fmt(e.cap * Util.G(d)) .. " Might")
+					D.note("How much Might you can carry before you sell. Better belts also unlock better blades and Kung Fu.")
 				end
 				local price = kind == "sword" and Util.swordPrice(d, e) or e.price
 				if d[kind] == e.id then
@@ -392,6 +530,9 @@ function Panels.build(app, ctx)
 				elseif not found(e.island) then
 					D.note("Climb to " .. Config.islands[e.island].name .. " to unlock this.")
 					D.button("LOCKED", "grey", function() end)
+				elseif kind == "sword" and beltIndex() < e.needBelt then
+					D.note("Upgrade your belt to the " .. Config.belts[e.needBelt].name .. " to swing this blade.", C(255, 150, 150))
+					D.button("NEEDS BELT", "grey", function() end)
 				else
 					D.price(price, "coins")
 					D.button("BUY", "green", function()
@@ -403,6 +544,7 @@ function Panels.build(app, ctx)
 	end
 	local bladeCat = gearCatalog(shopPages.blades, "sword")
 	local beltCat = gearCatalog(shopPages.belts, "belt")
+	local kungfuCat = catalog(shopPages.kungfu, styleSpec)
 	local skillRows = rows(shopPages.skills, { Size = UDim2.fromScale(1, 1) })
 	local rankRows = rows(shopPages.ranks, { Size = UDim2.fromScale(1, 1) })
 	local function drawSkills()
@@ -466,13 +608,15 @@ function Panels.build(app, ctx)
 			bladeCat.refresh()
 		elseif shopTab == "belts" then
 			beltCat.refresh()
+		elseif shopTab == "kungfu" then
+			kungfuCat.refresh()
 		elseif shopTab == "skills" then
 			drawSkills()
 		else
 			drawRanks()
 		end
 	end
-	shopSelect = Ui.tabs(shop.body, { { "blades", "BLADES" }, { "belts", "BELTS" }, { "skills", "SKILLS", 130 }, { "ranks", "RANKS" } }, function(id)
+	shopSelect = Ui.tabs(shop.body, { { "blades", "BLADES", 112 }, { "belts", "BELTS", 104 }, { "kungfu", "KUNG FU", 128 }, { "skills", "SKILLS", 112 }, { "ranks", "RANKS", 104 } }, function(id)
 		shopTab = id
 		for pid, page in shopPages do
 			page.Visible = pid == id
@@ -485,67 +629,74 @@ function Panels.build(app, ctx)
 
 	-- ===================================================================== KUNG FU STYLES
 	local styles = window("styles", "KUNG FU DOJO", UDim2.fromOffset(900, 540), "teal")
-	local styleCat = catalog(styles.body, {
-		list = function()
-			return Config.styles
-		end,
-		key = function(e)
-			return e.id
-		end,
-		art = function(e)
-			local el = Config.elements[e.element]
-			return Art.image("style", e.id, Art.orb(el.c1, el.c2, "fist"))
-		end,
-		default = function()
-			return S().style
-		end,
-		cell = function(e)
-			local d = S()
-			if d.style == e.id then
-				return { tag = "EQUIPPED", state = "equipped" }
-			elseif d.styles[e.id] then
-				return { tag = "LEARNED", state = "owned" }
-			elseif not found(e.island) then
-				return { tag = Config.islands[e.island].name, state = "locked" }
-			end
-			return { tag = Util.fmt(e.price), tagColor = d.chi >= e.price and C(150, 255, 150) or C(150, 240, 255) }
-		end,
-		detail = function(e, D)
-			local d = S()
-			local el = Config.elements[e.element]
-			D.title(e.name)
-			D.sub(Config.islands[e.island].name .. "   " .. el.name, el.c1)
-			D.art(Art.image("style", e.id, Art.orb(el.c1, el.c2, "fist")), 96)
-			D.line("Chi per strike", "+" .. Util.fmt(e.chi * Util.G(d)))
-			D.line("Attacks", #e.moves .. " that rotate")
-			D.line("Finisher", e.moves[#e.moves][1])
-			local lvl = Util.styleLevel(d, e.id)
-			if d.styles[e.id] then
-				local need = lvl < Config.STYLE_MASTERY_MAX and Config.masteryNeed(lvl + 1) or nil
-				D.line("Mastery " .. lvl .. " (+" .. lvl * 10 .. "% Chi)", need and ((d.styleXp[e.id] or 0) .. " / " .. need .. " strikes") or "MAX", Ui.GOLD)
-			end
-			if d.style == e.id then
-				D.button("EQUIPPED", "grey", function() end)
-			elseif d.styles[e.id] then
-				D.button("EQUIP", "blue", function()
-					act("equip_style", e.id)
-				end)
-			elseif not found(e.island) then
-				D.note("Climb to " .. Config.islands[e.island].name .. " to learn this style.")
-				D.button("LOCKED", "grey", function() end)
-			else
-				D.price(e.price, "chi")
-				D.button("LEARN", "green", function()
-					act("buy_style", e.id)
-				end)
-			end
-		end,
-	})
+	local styleCat = catalog(styles.body, styleSpec)
 	styles.refresh = styleCat.refresh
 
 	-- ===================================================================== AURAS
 	local auras = window("auras", "AURA SHRINE", UDim2.fromOffset(900, 540), "purple")
-	local auraCat = catalog(auras.body, {
+	local auraPages = {
+		auras = new("Frame", { Position = UDim2.fromOffset(0, 52), Size = UDim2.new(1, 0, 1, -52), BackgroundTransparency = 1 }, auras.body),
+		skins = new("Frame", { Position = UDim2.fromOffset(0, 52), Size = UDim2.new(1, 0, 1, -52), BackgroundTransparency = 1, Visible = false }, auras.body),
+	}
+	local auraTab = "auras"
+	local function skinArt(e)
+		local sp = Skins.SPEC[e.id]
+		return Art.image("skin", e.id, Art.orb(sp.cloth, sp.glow))
+	end
+	local skinCat = catalog(auraPages.skins, {
+		list = function()
+			return Config.skins
+		end,
+		key = function(e)
+			return e.id
+		end,
+		rarity = function(e)
+			return e.rarity
+		end,
+		art = skinArt,
+		default = function()
+			return S().skin or Config.skins[1].id
+		end,
+		cell = function(e)
+			local d = S()
+			if d.skin == e.id then
+				return { tag = "ON", state = "equipped" }
+			elseif d.skins[e.id] then
+				return { tag = "OWNED", state = "owned" }
+			elseif e.product then
+				return { tag = Util.byId(Config.products, e.product).robux .. " R$", tagColor = C(150, 255, 150) }
+			end
+			return { tag = Util.fmt(e.price) .. " Gems", tagColor = d.gems >= e.price and C(150, 255, 150) or Ui.WHITE }
+		end,
+		detail = function(e, D)
+			local d = S()
+			local rar = Config.rarity[e.rarity]
+			D.title(e.name)
+			D.sub(rar.name .. " skin", rar.color)
+			D.art(skinArt(e), 120)
+			D.note(e.desc)
+			D.note("Skins change your look for everyone to see. Your aura, blade and belt still show.")
+			if d.skin == e.id then
+				D.button("TAKE OFF", "orange", function()
+					act("equip_skin", "none")
+				end)
+			elseif d.skins[e.id] then
+				D.button("WEAR", "blue", function()
+					act("equip_skin", e.id)
+				end)
+			elseif e.product then
+				D.button(Util.byId(Config.products, e.product).robux .. " R$", "green", function()
+					act("buy_skin", e.id)
+				end)
+			else
+				D.price(e.price, "gems")
+				D.button("BUY", "green", function()
+					act("buy_skin", e.id)
+				end)
+			end
+		end,
+	})
+	local auraCat = catalog(auraPages.auras, {
 		list = function()
 			return Config.auras
 		end,
@@ -567,6 +718,9 @@ function Panels.build(app, ctx)
 				return { tag = "OWNED", state = "owned" }
 			elseif e.path and d.path ~= e.path then
 				return { tag = e.path == "light" and "Light path" or "Shadow path", state = "locked" }
+			elseif e.rank or e.mastery then
+				local met = Util.auraEarned(d, e)
+				return { tag = met and "CLAIM!" or (e.rank and "Rank " .. e.rank or "Mastery " .. e.mastery), tagColor = met and C(150, 255, 150) or Ui.WHITE, state = not met and "locked" or nil }
 			end
 			return { tag = Util.fmt(e.price) .. " " .. (e.cur == "chi" and "Chi" or e.cur == "gems" and "Gems" or "Souls"), tagColor = d[e.cur] >= e.price and C(150, 255, 150) or Ui.WHITE }
 		end,
@@ -589,6 +743,14 @@ function Panels.build(app, ctx)
 			elseif e.path and d.path ~= e.path then
 				D.note("Only for the " .. Config.karma[e.path].name .. ". Visit the Karma Shrine on " .. Config.islands[2].name .. ".")
 				D.button("LOCKED", "grey", function() end)
+			elseif e.rank or e.mastery then
+				local met, need = Util.auraEarned(d, e)
+				D.note("Earned, never bought. " .. need .. ".")
+				D.button(met and "CLAIM" or "LOCKED", met and "green" or "grey", function()
+					if met then
+						act("buy_aura", e.id)
+					end
+				end)
 			else
 				D.price(e.price, e.cur)
 				D.button("BUY", "green", function()
@@ -597,7 +759,21 @@ function Panels.build(app, ctx)
 			end
 		end,
 	})
-	auras.refresh = auraCat.refresh
+	function auras.refresh()
+		if auraTab == "auras" then
+			auraCat.refresh()
+		else
+			skinCat.refresh()
+		end
+	end
+	local auraSelect = Ui.tabs(auras.body, { { "auras", "AURAS" }, { "skins", "SKINS" } }, function(id)
+		auraTab = id
+		auraPages.auras.Visible = id == "auras"
+		auraPages.skins.Visible = id == "skins"
+		auras.refresh()
+	end)
+	auras.tab = auraSelect
+	auraSelect("auras")
 
 	-- ===================================================================== PETS (my pets, eggs)
 	local pets = window("pets", "PETS", UDim2.fromOffset(900, 560), "green")
@@ -701,7 +877,8 @@ function Panels.build(app, ctx)
 			for _, id in ids do
 				local w = egg.pool[id]
 				local def = Config.petById[id]
-				table.insert(odds, ("%s %s%%"):format(def.name, tostring(math.floor(w / total * 1000 + 0.5) / 10)))
+				local pct = w / total * 100
+				table.insert(odds, ("%s %s%%"):format(def.name, pct < 1 and tostring(math.floor(pct * 100 + 0.5) / 100) or tostring(math.floor(pct * 10 + 0.5) / 10)))
 			end
 			local open = found(egg.island)
 			table.insert(list, {
@@ -1048,7 +1225,7 @@ function Panels.build(app, ctx)
 		for _, p in Config.passes do
 			local has = Util.has(d, p.id)
 			table.insert(list, {
-				art = Art.icon("crown"), height = 70, color = C(255, 170, 60), title = p.name, sub = p.desc,
+				art = Art.image("pass", p.id, Art.icon("crown")), height = 70, color = C(255, 170, 60), title = p.name, sub = p.desc,
 				button = { has and "OWNED" or (p.robux .. " R$"), has and "blue" or "green", function()
 					if not has then
 						act("store", p.id)
@@ -1068,7 +1245,7 @@ function Panels.build(app, ctx)
 				end },
 			})
 		end
-		table.insert(list, { art = Art.pic(Icons.image("premium_star"), Art.icon("star")), height = 66, color = C(150, 158, 188), title = "Roblox Premium perks", sub = "x1.2 everything, +1 pet slot and +1 daily wheel spin." .. (Util.has(d, "premium") and "  Active!" or "") })
+		table.insert(list, { art = Art.pic(Icons.image("premium_star"), Art.icon("star")), height = 66, color = C(150, 158, 188), title = "Roblox Premium perks", sub = "Premium members get the VIP perks free: x1.2 everything, +1 pet slot and +1 daily wheel spin." .. (Util.has(d, "premium") and "  Active!" or "") })
 		storeRows.set(list)
 	end
 
@@ -1491,7 +1668,7 @@ function Panels.build(app, ctx)
 		local hype = (source == "evolve" or source == "clone") and 0 or def.rarity
 		if hype >= 5 and not skip then
 			Ui.tween(dim, 0.25, { BackgroundTransparency = 0.02 })
-			local tease = Ui.text(stage, { Position = UDim2.fromScale(0, 0.38), Size = UDim2.new(1, 0, 0, 70), Text = "SOMETHING LEGENDARY...", TextSize = 44, TextColor3 = rar.color, Outline = 4, ZIndex = 68 })
+			local tease = Ui.text(stage, { Position = UDim2.fromScale(0, 0.38), Size = UDim2.new(1, 0, 0, 70), Text = "SOMETHING " .. rar.name:upper() .. "...", TextSize = 44, TextColor3 = rar.color, Outline = 4, ZIndex = 68 })
 			local ts = new("UIScale", { Scale = 0.6 }, tease)
 			for i = 1, 3 do
 				Ui.tween(ts, 0.16, { Scale = 1 + i * 0.12 }, Enum.EasingStyle.Back)
@@ -1516,7 +1693,7 @@ function Panels.build(app, ctx)
 				fl:Destroy()
 			end)
 			local rays = new("Frame", { Size = UDim2.fromOffset(10, 10), Position = UDim2.fromScale(0.5, 0.46), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, ZIndex = 60 }, stage)
-			local nRays = hype >= 5 and 9 or hype >= 4 and 7 or 5
+			local nRays = hype >= 6 and 13 or hype >= 5 and 9 or hype >= 4 and 7 or 5
 			for i = 1, nRays do
 				local ray = new("Frame", { Size = UDim2.fromOffset(hype >= 5 and 70 or 46, 1500), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Rotation = i / nRays * 180, BackgroundColor3 = i % 2 == 0 and rar.color or Ui.WHITE, BorderSizePixel = 0, ZIndex = 60 }, rays)
 				new("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.45), NumberSequenceKeypoint.new(1, 1) }) }, ray)
@@ -1599,6 +1776,10 @@ function Panels.build(app, ctx)
 	function ctx.open(name, tab)
 		if string.sub(name, 1, 6) == "chest:" then
 			act("chest", string.sub(name, 7))
+			return
+		end
+		if name == "home" then
+			act("travel", 1)
 			return
 		end
 		local tp = ({ arena_low = 0, arena_high = 2, arena_back = 1 })[name]

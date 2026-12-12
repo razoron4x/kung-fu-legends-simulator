@@ -250,6 +250,38 @@ local function rarityFx(model, def)
 		a.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.72), NumberSequenceKeypoint.new(1, 1) })
 		a.Parent = root
 	end
+	if def.rarity >= 6 then
+		-- Mythic and Ultra Mythic: a low shadow haze with lightning crackling through it, kept close to the body
+		local sh = Instance.new("ParticleEmitter")
+		sh.Name = "ShadowHaze"
+		sh.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		sh.Color = ColorSequence.new(C(30, 14, 50), C(10, 6, 20))
+		sh.LightEmission = 0
+		sh.Rate = def.rarity >= 7 and 9 or 6
+		sh.Lifetime = NumberRange.new(0.8, 1.3)
+		sh.Speed = NumberRange.new(0.2, 0.8)
+		sh.SpreadAngle = Vector2.new(180, 180)
+		sh.RotSpeed = NumberRange.new(-40, 40)
+		sh.LockedToPart = true
+		sh.ZOffset = -1
+		sh.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.1), NumberSequenceKeypoint.new(1, 2.2) })
+		sh.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.55), NumberSequenceKeypoint.new(1, 1) })
+		sh.Parent = root
+		local bolt = Instance.new("ParticleEmitter")
+		bolt.Name = "ShadowBolts"
+		bolt.Texture = SPARK
+		bolt.Color = ColorSequence.new(C(255, 255, 255), col)
+		bolt.LightEmission = 1
+		bolt.Rate = def.rarity >= 7 and 22 or 13
+		bolt.Lifetime = NumberRange.new(0.08, 0.2)
+		bolt.Speed = NumberRange.new(7, 13)
+		bolt.SpreadAngle = Vector2.new(180, 180)
+		bolt.Orientation = Enum.ParticleOrientation.VelocityParallel
+		bolt.Squash = NumberSequence.new(2.6)
+		bolt.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 0.1) })
+		bolt.Transparency = NumberSequence.new(0, 0.6)
+		bolt.Parent = root
+	end
 	if def.rarity >= 4 then
 		local l = Instance.new("PointLight")
 		l.Color = col

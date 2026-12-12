@@ -214,6 +214,34 @@ function Hud.build(app, ctx)
 		ctx.toggleAuto()
 	end })
 	local auraBtn = Ui.button(bar, { Text = "AURA ON", Color = "purple", Size = UDim2.fromOffset(96, 40), Position = UDim2.fromOffset(20, 38), TextSize = 15, Click = function()
+		-- with no aura on the button does nothing but say so, in small red text above the hotbar
+		if player:GetAttribute("aura") == nil then
+			local note = root:FindFirstChild("NoAuraNote")
+			if not note then
+				note = Instance.new("TextLabel")
+				note.Name = "NoAuraNote"
+				note.BackgroundTransparency = 1
+				note.AnchorPoint = Vector2.new(0.5, 1)
+				note.Position = UDim2.new(0.5, 0, 1, -146)
+				note.Size = UDim2.fromOffset(420, 22)
+				note.Font = Enum.Font.GothamBold
+				note.TextSize = 17
+				note.TextColor3 = Color3.fromRGB(255, 70, 70)
+				note.TextStrokeTransparency = 0.25
+				note.Text = "No aura. Buy one at the Aura Shrine."
+				note.ZIndex = 20
+				note.Parent = root
+			end
+			note.Visible = true
+			local stamp = os.clock()
+			note:SetAttribute("stamp", stamp)
+			task.delay(2.5, function()
+				if note:GetAttribute("stamp") == stamp then
+					note.Visible = false
+				end
+			end)
+			return
+		end
 		local ok, msg = ctx.call("aura_toggle")
 		if not ok and msg then
 			hud.toast(msg, "info")
@@ -223,7 +251,7 @@ function Hud.build(app, ctx)
 	local function drawAura()
 		local has = player:GetAttribute("aura") ~= nil
 		local hidden = player:GetAttribute("auraHide") == true
-		auraBtn.inst.Visible = has
+		hidden = hidden or not has
 		auraBtn.setColor(hidden and "grey" or "purple")
 		local pic = Icons.image(hidden and "aura_off" or "aura_on")
 		if auraPic and pic then

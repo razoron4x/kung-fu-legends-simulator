@@ -30,7 +30,7 @@ end
 Game.root = root
 
 -- ===== replication
-local ATTRS = { "might", "coins", "chi", "gems", "souls", "karma", "path", "rank", "sword", "style", "aura", "belt", "island", "star", "auto", "auraHide" }
+local ATTRS = { "might", "coins", "chi", "gems", "souls", "karma", "path", "rank", "sword", "style", "aura", "belt", "island", "star", "auto", "auraHide", "skin" }
 function Game.push(player: Player)
 	local d = Data.get(player)
 	if not d then
@@ -166,6 +166,11 @@ function Game.grant(player: Player, d, r, scale: number?): string
 		-- put the daily calendar back as if yesterday had been claimed
 		d.dailyLast = os.time() // 86400 - 1
 		table.insert(parts, "Daily streak restored")
+	end
+	if r.skin then
+		d.skins[r.skin] = true
+		d.skin = r.skin
+		table.insert(parts, Util.byId(Config.skins, r.skin).name .. " skin")
 	end
 	if r.pets then
 		for _, id in r.pets do
@@ -412,6 +417,9 @@ function actions.buy_sword(player, d, id)
 	if not found(d, def.island) then
 		return false, "Reach " .. Config.islands[def.island].name .. " first"
 	end
+	if bestOwned(Config.belts, d.belts).index < def.needBelt then
+		return false, "Upgrade your belt to the " .. Config.belts[def.needBelt].name .. " to swing this blade"
+	end
 	local ok, msg = pay(d, "coins", Util.swordPrice(d, def))
 	if not ok then
 		return false, msg
@@ -513,6 +521,9 @@ function actions.buy_style(player, d, id)
 	if not found(d, def.island) then
 		return false, "Reach " .. Config.islands[def.island].name .. " first"
 	end
+	if bestOwned(Config.belts, d.belts).index < def.needBelt then
+		return false, "Upgrade your belt to the " .. Config.belts[def.needBelt].name .. " to learn this Kung Fu"
+	end
 	local ok, msg = pay(d, "chi", def.price)
 	if not ok then
 		return false, msg
@@ -537,13 +548,47 @@ function actions.buy_aura(player, d, id)
 	if def.path and d.path ~= def.path then
 		return false, "Needs the " .. Config.karma[def.path].name
 	end
-	local ok, msg = pay(d, def.cur, def.price)
-	if not ok then
-		return false, msg
+	local met, need = Util.auraEarned(d, def)
+	if met == false then
+		return false, need
+	elseif met == nil then
+		local ok, msg = pay(d, def.cur, def.price)
+		if not ok then
+			return false, msg
+		end
 	end
 	d.auras[id] = true
 	d.aura = id
+	return true, (met and "Earned " or "Bought ") .. def.name
+end
+
+-- ===== skins
+function actions.buy_skin(player, d, id)
+	local def = Util.byId(Config.skins, id)
+	if not def or d.skins[id] then
+		return false, def and "Already owned" or "Unknown skin"
+	end
+	if def.product then
+		return actions.store(player, d, def.product)
+	end
+	local ok, msg = pay(d, "gems", def.price)
+	if not ok then
+		return false, msg
+	end
+	d.skins[id] = true
+	d.skin = id
 	return true, "Bought " .. def.name
+end
+function actions.equip_skin(player, d, id)
+	if id == "none" then
+		d.skin = nil
+		return true, "Skin off"
+	end
+	if not d.skins[id] then
+		return false, "Not owned"
+	end
+	d.skin = id
+	return true, "Wearing " .. Util.byId(Config.skins, id).name
 end
 function actions.equip_aura(player, d, id)
 	if id == "none" then
@@ -821,7 +866,13 @@ function actions.chest(player, d, id)
 	if not chest then
 		return false, "Unknown chest"
 	end
-	if d.island ~= chest.island then
+	if chest.sky then
+		-- a sky chest sits halfway up a climb: you have to be standing next to it
+		local spot, h = World.skyChests[id], root(player)
+		if not spot or not h or (h.Position - spot).Magnitude > 45 then
+			return false, "That chest is on the sky climb above " .. Config.islands[chest.island].name
+		end
+	elseif d.island ~= chest.island then
 		return false, "That chest is on " .. Config.islands[chest.island].name
 	end
 	if chest.group then
@@ -1085,7 +1136,7 @@ end
 
 function Game.refreshFlags(player: Player, d)
 	d.flags = d.flags or {}
-	d.flags.premium = player.MembershipType == Enum.MembershipType.Premium or d.testFlags.premium == true
+	local roblox = player.MembershipType == Enum.MembershipType.Premium or d.testFlags.premium == true
 	for _, pass in Config.passes do
 		local owned = d.testFlags[pass.id] == true
 		if not owned and pass.passId ~= 0 then
@@ -1094,6 +1145,8 @@ function Game.refreshFlags(player: Player, d)
 		end
 		d.flags[pass.id] = owned
 	end
+	-- the VIP pass gives the Premium perks to anyone
+	d.flags.premium = roblox or d.flags.vip == true
 end
 MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, _, bought)
 	local d = Data.get(player)

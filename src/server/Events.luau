@@ -327,7 +327,8 @@ function Events.spawnBoss(which)
 	elseif which == nil or which == 1 or which == "low" then
 		spawn("low", arenaDef("low"))
 	else
-		spawn("isle", Config.islands[which])
+		-- regular islands have no guardians any more: bosses only wake on the two arena islands
+		spawn("low", arenaDef("low"))
 	end
 end
 
@@ -405,6 +406,10 @@ function Events.damageBoss(player: Player, d)
 			local dmg = 1 + d.rank // 4 + #d.equipped * 0.5
 			if d.kskills.wrath then
 				dmg *= 2
+			end
+			-- the Blade of Legends fells the Lantern Guardian in a single blow
+			if b.slot == "low" and d.sword == Config.swords[#Config.swords].id then
+				dmg = math.max(dmg, b.hp)
 			end
 			b.hp -= dmg
 			b.dmg[player] = (b.dmg[player] or 0) + dmg
@@ -498,16 +503,7 @@ function Events.start()
 	end
 	cycle("low", 45, 150)
 	cycle("high", 120, 270)
-	task.spawn(function()
-		task.wait(200)
-		while true do
-			local top = topIsland()
-			if top > 1 then
-				Events.spawnBoss(rng:NextInteger(2, top))
-			end
-			task.wait(Config.BOSS_EVERY)
-		end
-	end)
+	-- (the old third cycle woke a guardian on a random upper island; bosses now live only on the arena islands)
 end
 Game.events = Events
 return Events

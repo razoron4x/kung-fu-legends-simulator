@@ -44,7 +44,7 @@ end
 ctx.state = {
 	might = 0, coins = 0, chi = 0, gems = 0, souls = 0, karma = 0, path = "", rank = 1, island = 1, found = { ["1"] = true },
 	sword = "bokken", belt = "white", style = "wanderer", star = 0, swords = { bokken = true }, belts = { white = true }, styles = { wanderer = true }, auras = {},
-	skills = { jump = 1, speed = 1 }, kskills = {}, elements = {}, styleXp = {}, pets = {}, equipped = {}, boosts = {}, auto = 0, chests = {}, streak = 0,
+	skills = { jump = 1, speed = 1 }, kskills = {}, elements = {}, styleXp = {}, skins = {}, pets = {}, equipped = {}, boosts = {}, auto = 0, chests = {}, streak = 0,
 	spinDay = 0, spinsUsed = 0, extraSpins = 0, codes = {}, tut = 1, flags = {}, stats = {},
 }
 local clockOffset = 0
@@ -235,6 +235,31 @@ end)
 
 -- ===== Sky Jump: extra jumps in the air (level from the "jumps" attribute)
 local jumpsUsed, lastJump = 0, 0
+-- small counter above the hotbar: air jumps left, shown only while you are in the air
+local jumpLabel
+do
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "JumpCount"
+	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 40
+	gui.Parent = player:WaitForChild("PlayerGui")
+	jumpLabel = Instance.new("TextLabel")
+	jumpLabel.BackgroundTransparency = 1
+	jumpLabel.AnchorPoint = Vector2.new(0.5, 1)
+	jumpLabel.Position = UDim2.new(0.5, 0, 1, -122)
+	jumpLabel.Size = UDim2.fromOffset(240, 22)
+	jumpLabel.Font = Enum.Font.GothamBold
+	jumpLabel.TextSize = 17
+	jumpLabel.TextColor3 = Color3.new(1, 1, 1)
+	jumpLabel.TextStrokeTransparency = 0.25
+	jumpLabel.Visible = false
+	jumpLabel.Parent = gui
+end
+local function showJumps(inAir: boolean)
+	local total = (player:GetAttribute("jumps") or 1) - 1
+	jumpLabel.Visible = inAir and total > 0
+	jumpLabel.Text = "Air jumps: " .. math.max(total - jumpsUsed, 0) .. " / " .. total
+end
 -- after an air jump part of gravity is cancelled until you land, so double jumps hang like low gravity
 local floatForce
 local function setFloat(on: boolean)
@@ -268,6 +293,9 @@ local function hookChar(char)
 		if new == Enum.HumanoidStateType.Landed or new == Enum.HumanoidStateType.Running then
 			jumpsUsed = 0
 			setFloat(false)
+			showJumps(false)
+		elseif new == Enum.HumanoidStateType.Freefall or new == Enum.HumanoidStateType.Jumping then
+			showJumps(true)
 		end
 	end)
 end
@@ -307,6 +335,7 @@ end
 airJump = function(root)
 	if os.clock() - lastJump > 0.25 and jumpsUsed < (player:GetAttribute("jumps") or 1) - 1 then
 		jumpsUsed += 1
+		showJumps(true)
 		lastJump = os.clock()
 		local v = root.AssemblyLinearVelocity
 		root.AssemblyLinearVelocity = Vector3.new(v.X, Config.AIR_JUMP.speed, v.Z)
