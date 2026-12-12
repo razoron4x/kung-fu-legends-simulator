@@ -517,8 +517,13 @@ function Hud.build(app, ctx)
 	end
 
 	-- big centre text for moments (rank up, duel start, sell)
-	function hud.bigText(text, color)
+	function hud.bigText(text, color, plate)
 		local t = Ui.text(app, { Position = UDim2.fromScale(0.5, 0.36), AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(900, 90), Text = text, TextSize = 64, TextColor3 = color or Ui.WHITE, Outline = 5, ZIndex = 35 })
+		-- optional scroll banner behind the text (island unlock); skipped if the art is missing
+		local banner = plate and Icons.image("unlock_banner")
+		if banner then
+			new("ImageLabel", { Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(820, 294), BackgroundTransparency = 1, Image = banner, ScaleType = Enum.ScaleType.Fit, ZIndex = 34 }, t)
+		end
 		local s = new("UIScale", { Scale = 0.3 }, t)
 		Ui.tween(s, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
 		task.delay(1.6, function()

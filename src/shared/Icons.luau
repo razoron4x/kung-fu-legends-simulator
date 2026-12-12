@@ -12,6 +12,7 @@ local MAP = {
 	menu_auras = { "ui_btn_auras", "aura_ember" },
 	menu_rewards = { "ui_btn_rewards", "ui_btn_wheel" },
 	menu_store = { "ui_btn_store" },
+	unlock_banner = "island_unlock_banner",
 	aura_on = "ui_aura_on",
 	aura_off = "ui_aura_off",
 	lock = "ui_lock",
