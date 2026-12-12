@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Util = require(ReplicatedStorage.Shared.Util)
 local Aura = require(script.Parent.Aura)
+local Skins = require(script.Parent.Skins)
 
 local Gear = {}
 local C = Color3.fromRGB
@@ -277,11 +278,18 @@ local function hook(player: Player)
 	local function refresh()
 		local c = player.Character
 		if c and c.Parent then
+			Skins.apply(c, player:GetAttribute("skin"))
 			Gear.applySword(c, player:GetAttribute("sword"))
 			Gear.applyAura(c, not player:GetAttribute("auraHide") and player:GetAttribute("aura") or nil)
 			Gear.applyBelt(c, player:GetAttribute("belt"))
 		end
 	end
+	player:GetAttributeChangedSignal("skin"):Connect(function()
+		local c = player.Character
+		if c then
+			Skins.apply(c, player:GetAttribute("skin"))
+		end
+	end)
 	player:GetAttributeChangedSignal("belt"):Connect(function()
 		local c = player.Character
 		if c then

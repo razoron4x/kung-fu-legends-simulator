@@ -30,6 +30,8 @@ Config.rarity = {
 	{ name = "Rare", color = C(64, 170, 255) },
 	{ name = "Epic", color = C(196, 92, 255) },
 	{ name = "Legendary", color = C(255, 196, 44) },
+	{ name = "Mythic", color = C(255, 70, 110) },
+	{ name = "Ultra Mythic", color = C(80, 255, 235) },
 }
 
 -- ===== ranks: bought with Coins. mult multiplies Might, Chi and belt capacity.
@@ -47,9 +49,9 @@ end
 Config.islands = {
 	{ id = 1, name = "Lantern Meadow", rank = 1, jumps = 1, ring = 1.5, element = "wind", accent = C(255, 120, 90), pos = Vector3.new(-38, 300, 12), blurb = "Where every path begins." },
 	{ id = 2, name = "Volcano Dojo", rank = 2, jumps = 2, ring = 3, element = "fire", accent = C(255, 140, 40), pos = Vector3.new(349, 386, -108), blurb = "Anvils that never cool." },
-	{ id = 3, name = "Ice Mountain Temple", rank = 3, jumps = 3, ring = 6, element = "water", accent = C(110, 200, 255), pos = Vector3.new(560, 488, 158), blurb = "Silent bells, patient monks." },
-	{ id = 4, name = "Thunder Tower", rank = 5, jumps = 4, ring = 12, element = "lightning", accent = C(210, 160, 255), pos = Vector3.new(360, 605, 433), blurb = "Storms circle the tower." },
-	{ id = 5, name = "Shadow Demon Palace", rank = 7, jumps = 5, ring = 25, element = "spirit", accent = C(255, 90, 200), pos = Vector3.new(31, 738, 346), blurb = "Where demons kneel." },
+	{ id = 3, name = "Ice Mountain Temple", rank = 3, jumps = 3, ring = 6, element = "water", accent = C(110, 200, 255), pos = Vector3.new(604, 488, 213), blurb = "Silent bells, patient monks." },
+	{ id = 4, name = "Thunder Tower", rank = 5, jumps = 4, ring = 12, element = "lightning", accent = C(210, 160, 255), pos = Vector3.new(363, 605, 545), blurb = "Storms circle the tower." },
+	{ id = 5, name = "Shadow Demon Palace", rank = 7, jumps = 5, ring = 25, element = "spirit", accent = C(255, 90, 200), pos = Vector3.new(-63, 738, 432), blurb = "Where demons kneel." },
 }
 Config.SAFE_RADIUS = 50 -- the plaza in the middle of every island is a safe zone; the rest is open for sparring
 for _, isl in Config.islands do
@@ -72,7 +74,7 @@ Config.ARENAS = {
 }
 Config.BOSS_HIGH_RANK = 5 -- the Demon Warlord only takes damage from this rank up, and its slam drops anyone weaker
 
--- ===== blades: six per island. might = Might per swing, price in Coins.
+-- ===== blades: seven or eight per island (see SWORD_COUNTS). might = Might per swing, price in Coins.
 local SWORDS = {
 	-- island 1: bamboo, wood, grass
 	{ "bokken", "Training Bokken", "earth", 3.4, 0.34, C(196, 150, 96), C(255, 220, 160), 0 },
@@ -80,11 +82,13 @@ local SWORDS = {
 	{ "bamboo_blade", "Bamboo Cutter", "earth", 3.6, 0.36, C(150, 200, 90), C(210, 255, 150), 0.02 },
 	{ "grassreed", "Grassblade Reed Sword", "wind", 4.0, 0.26, C(110, 220, 120), C(190, 255, 200), 0.08 },
 	{ "ironwind", "Ironwind Katana", "wind", 4.2, 0.32, C(200, 214, 230), C(160, 255, 210), 0.05 },
+	{ "lantern_blade", "Lantern Festival Blade", "wind", 4.3, 0.34, C(255, 120, 90), C(255, 226, 130), 0.04 },
 	{ "jadeserpent", "Jade Serpent Dao", "earth", 4.4, 0.7, C(60, 170, 110), C(150, 255, 190), 0.1 },
 	-- island 2: fire, lava
 	{ "emberfang", "Emberfang Tanto", "fire", 2.9, 0.46, C(70, 40, 40), C(255, 110, 40), 0.03 },
 	{ "cinder", "Cinder Wakizashi", "fire", 3.6, 0.36, C(110, 60, 50), C(255, 150, 60), 0.05 },
 	{ "lavafang", "Lavafang Cleaver", "fire", 4.0, 0.9, C(60, 36, 36), C(255, 90, 20), 0.02 },
+	{ "obsidian_fang", "Obsidian Fang", "fire", 4.6, 0.5, C(24, 20, 30), C(255, 70, 30), 0.08 },
 	{ "forgeheart", "Forgeheart Greatsword", "fire", 5.2, 0.66, C(150, 150, 160), C(255, 170, 60), 0 },
 	{ "sunfall", "Sunfall Blade", "fire", 4.8, 0.62, C(255, 214, 110), C(255, 150, 40), 0.04 },
 	{ "magma_king", "Magma King's Edge", "fire", 5.6, 0.74, C(40, 26, 30), C(255, 200, 60), 0.06 },
@@ -92,14 +96,18 @@ local SWORDS = {
 	{ "frostthorn", "Frostthorn Saber", "water", 4.2, 0.4, C(190, 230, 255), C(90, 200, 255), 0.07 },
 	{ "tidecutter", "Tidecutter", "water", 4.4, 0.5, C(60, 130, 220), C(150, 240, 255), 0.1 },
 	{ "glacier", "Glacier Greatblade", "water", 5.4, 0.8, C(170, 220, 250), C(220, 250, 255), 0 },
+	{ "aurora_rapier", "Aurora Rapier", "water", 5.0, 0.22, C(150, 255, 220), C(200, 150, 255), 0 },
 	{ "snowpetal", "Snowpetal Katana", "water", 4.6, 0.3, C(250, 250, 255), C(255, 180, 220), 0.06 },
+	{ "permafrost", "Permafrost Executioner", "water", 5.8, 0.95, C(120, 190, 240), C(240, 255, 255), 0.02 },
 	{ "moonshard", "Moonshard Nodachi", "spirit", 5.6, 0.36, C(210, 200, 255), C(255, 130, 220), 0.06 },
 	{ "diamond_edge", "Diamond Edge Katana", "water", 5.0, 0.44, C(200, 250, 255), C(255, 255, 255), 0.05 },
 	-- island 4: electro, storm
 	{ "electro_edge", "Electro Edge", "lightning", 4.6, 0.4, C(60, 60, 110), C(255, 255, 110), 0.03 },
 	{ "stormcaller", "Stormcaller Odachi", "lightning", 5.4, 0.42, C(90, 80, 140), C(230, 190, 255), 0.05 },
 	{ "thunderfang", "Thunderfang", "lightning", 4.8, 0.76, C(50, 50, 80), C(140, 220, 255), 0.08 },
+	{ "plasma_katana", "Plasma Katana", "lightning", 5.0, 0.32, C(40, 30, 70), C(255, 110, 240), 0.05 },
 	{ "quantum_saber", "Quantum Saber", "spirit", 5.2, 0.34, C(30, 30, 50), C(90, 255, 230), 0 },
+	{ "tempest_glaive", "Tempest Glaive", "wind", 6.2, 0.6, C(200, 220, 240), C(150, 230, 255), 0.07 },
 	{ "skysplitter", "Skysplitter", "wind", 6.0, 0.5, C(230, 240, 255), C(160, 255, 240), 0.04 },
 	{ "dragonedge", "Dragon Emperor's Edge", "lightning", 6.4, 0.7, C(255, 224, 120), C(120, 220, 255), 0.05 },
 	-- island 5: shadow, demon, sorcerer, angelic
@@ -107,6 +115,7 @@ local SWORDS = {
 	{ "voidreaver", "Void Reaver", "spirit", 5.8, 0.55, C(30, 20, 60), C(190, 90, 255), 0.09 },
 	{ "sorcerer_staffblade", "Archsorcerer Staffblade", "spirit", 6.2, 0.36, C(70, 40, 120), C(120, 255, 200), 0 },
 	{ "demon_king", "Demon King's Soulrender", "fire", 6.2, 0.9, C(50, 10, 20), C(255, 40, 60), 0.07 },
+	{ "eclipse_scythe", "Eclipse Scytheblade", "spirit", 6.4, 0.62, C(20, 16, 34), C(255, 150, 60), 0.16 },
 	{ "angelic", "Seraph's Halo Blade", "wind", 6.0, 0.5, C(255, 255, 250), C(255, 230, 140), 0.03 },
 	{ "legend", "Blade of Legends", "lightning", 6.8, 0.8, C(255, 240, 200), C(255, 120, 220), 0.06 },
 }
@@ -117,12 +126,36 @@ local function sig2(n)
 	local p = 10 ^ (math.floor(math.log10(n)) - 1)
 	return math.floor(n / p + 0.5) * p
 end
+local N_BELTS = 25
+-- which island sells entry i of a ladder split into the given counts, and where it sits on that island (0..1)
+local function ladderSpot(counts, i)
+	local seen = 0
+	for island, n in counts do
+		if i <= seen + n then
+			return island, (i - seen) / n
+		end
+		seen += n
+	end
+	return #counts, 1
+end
+-- rarity (1 Common .. 7 Ultra Mythic) rises with the island; the second half of each island is a tier up and
+-- the very last item of a ladder is Ultra Mythic. Drives the icon backgrounds in the shop.
+local function ladderRarity(island, frac, last)
+	return last and 7 or math.min(6, island + (frac > 0.5 and 1 or 0))
+end
+-- the belt you must own before buying entry i of a ladder n long: keeps blades and Kung Fu in step with belts
+local function beltNeed(i, n, slack, island)
+	return math.clamp(math.floor(i / n * N_BELTS + 0.5) - slack, 1, island * 5)
+end
+local SWORD_COUNTS = { 7, 7, 8, 8, 7 }
+local SWORD_STEP = 2.4 ^ (29 / (#SWORDS - 1)) -- the top blade keeps the Might it had when there were 30
 Config.swords = {}
 for i, s in SWORDS do
-	local might = sig2(2.4 ^ (i - 1))
+	local might = sig2(SWORD_STEP ^ (i - 1))
+	local island, frac = ladderSpot(SWORD_COUNTS, i)
 	Config.swords[i] = {
 		id = s[1], name = s[2], element = s[3], len = s[4], w = s[5], col = s[6], glow = s[7], curve = s[8], goofy = s[9], index = i,
-		island = math.ceil(i / 6), tier = math.ceil(i / 6), might = might, mult = might,
+		island = island, tier = island, rarity = ladderRarity(island, frac, i == #SWORDS), needBelt = beltNeed(i, #SWORDS, 1, island), might = might, mult = might,
 		price = i == 1 and 0 or sig2(might * 150 * 1.25 ^ i),
 	}
 end
@@ -143,7 +176,7 @@ local BELTS = {
 Config.belts = {}
 for i, b in BELTS do
 	local cap = sig2(60 * 2.98 ^ (i - 1))
-	Config.belts[i] = { id = b[1], name = b[2], col = b[3], index = i, island = math.ceil(i / 5), cap = cap, price = i == 1 and 0 or sig2(cap * 5 * 1.3 ^ i) }
+	Config.belts[i] = { id = b[1], name = b[2], col = b[3], index = i, island = math.ceil(i / 5), rarity = ladderRarity(math.ceil(i / 5), ((i - 1) % 5 + 1) / 5, i == #BELTS), cap = cap, price = i == 1 and 0 or sig2(cap * 5 * 1.3 ^ i) }
 end
 
 -- ===== throwing stars: a ranged strike (key E) worth a share of your blade's Might. price in Coins.
@@ -175,16 +208,23 @@ local STYLES = {
 	{ "wood_fist", "Iron Oak Fist", "earth", { { "Root Punch", "cross" }, { "Trunk Breaker", "uppercut" }, { "Oak Slam", "slam" } }, 2 },
 	{ "tiger", "Ember Tiger Claw", "fire", { { "Claw Rake", "rake" }, { "Pounce", "uppercut" }, { "Roar Burst", "slam" } }, 2 },
 	{ "drunken", "Drunken Ember Master", "fire", { { "Sway Palm", "palm" }, { "Stumble Kick", "kick" }, { "Flask Splash", "sweep" } }, 2 },
+	{ "phoenix_wing", "Phoenix Wing Kung Fu", "fire", { { "Wing Slash", "rake" }, { "Ash Kick", "kick" }, { "Rebirth Burst", "slam" } }, 2 },
 	{ "lava_dragon", "Lava Dragon Fist", "fire", { { "Magma Fang", "uppercut" }, { "Tail Whip", "spinkick" }, { "Eruption", "slam" } }, 2 },
 	{ "ice_palm", "Frozen Lotus Palm", "water", { { "Petal Palm", "palm" }, { "Frost Sweep", "sweep" }, { "Bloom Burst", "slam" } }, 3 },
 	{ "crane", "Snow Crane Style", "water", { { "Wing Sweep", "sweep" }, { "Beak Strike", "jab" }, { "Sky Kick", "spinkick" } }, 3 },
+	{ "glacier_bear", "Glacier Bear Stance", "water", { { "Bear Paw", "palm" }, { "Avalanche", "cross" }, { "Icebreaker", "slam" } }, 3 },
+	{ "tidal_serpent", "Tidal Serpent Flow", "water", { { "Coil Jab", "jab" }, { "Riptide Sweep", "sweep" }, { "Serpent Rise", "uppercut" } }, 3 },
 	{ "diamond_body", "Diamond Body Kung Fu", "water", { { "Prism Jab", "jab" }, { "Facet Hook", "hook" }, { "Shatter Drop", "slam" } }, 3 },
 	{ "electro_fist", "Electro Fury Kung Fu", "lightning", { { "Chain Snap", "jab" }, { "Volt Cross", "cross" }, { "Static Barrage", "rake" } }, 4 },
 	{ "thunder", "Thunder God Palm", "lightning", { { "Thunder Palm", "palm" }, { "Flip Kick", "spinkick" }, { "Sky Hammer", "slam" } }, 4 },
+	{ "storm_monkey", "Storm Monkey Kung Fu", "lightning", { { "Spark Swipe", "rake" }, { "Vine Kick", "spinkick" }, { "Thunder Drum", "slam" } }, 4 },
+	{ "sky_dragon", "Sky Dragon Ascension", "wind", { { "Dragon Claw", "rake" }, { "Cloud Kick", "kick" }, { "Heaven Rise", "uppercut" } }, 4 },
 	{ "quantum_fist", "Quantum Blink Kung Fu", "spirit", { { "Blink Jab", "jab" }, { "Phase Kick", "kick" }, { "Paradox Palm", "palm" } }, 4 },
 	{ "shadow_step", "Shadow Ninja Mastery", "spirit", { { "Shade Rake", "rake" }, { "Wraith Kick", "spinkick" }, { "Eclipse", "slam" } }, 5 },
+	{ "void_mantis", "Void Mantis Style", "spirit", { { "Mantis Hook", "hook" }, { "Void Slice", "rake" }, { "Null Palm", "palm" } }, 5 },
 	{ "supermaster", "Supermaster Elite Kung Fu", "wind", { { "Hundred Fists", "cross" }, { "Heaven Kick", "spinkick" }, { "Master's Palm", "palm" } }, 5 },
 	{ "demon_king_sorcerer", "Demon King Sorcerer Master Kung Fu", "fire", { { "Demon Fang", "uppercut" }, { "Hex Whirl", "spinkick" }, { "King's Wrath", "slam" } }, 5 },
+	{ "celestial_emperor", "Celestial Emperor Kung Fu", "lightning", { { "Star Fist", "cross" }, { "Comet Kick", "spinkick" }, { "Emperor's Decree", "slam" } }, 5 },
 }
 -- two extra attacks are mixed into every style (so each has five that rotate on every click), and each
 -- style gets its own aura colours and strike effect
@@ -204,13 +244,20 @@ local STYLE_COLS = {
 	{ C(110, 60, 190), C(30, 20, 50) }, { C(255, 215, 90), C(255, 255, 255) }, { C(220, 30, 60), C(120, 40, 200) },
 }
 Config.styles = {}
+local STYLE_STEP = 2.1 ^ (20 / (#STYLES - 1)) -- the top style keeps the Chi it had when there were 21
+local styleCounts = {}
+for _, s in STYLES do
+	styleCounts[s[5]] = (styleCounts[s[5]] or 0) + 1
+end
 for i, s in STYLES do
 	local base = s[4]
 	local e1, e2 = EXTRA_MOVES[(i * 2 - 2) % #EXTRA_MOVES + 1], EXTRA_MOVES[(i * 2 + 4) % #EXTRA_MOVES + 1]
 	s[4] = { base[1], e1, base[2], e2, base[3] } -- the last move is the finisher
-	local chi = sig2(2.1 ^ (i - 1)) -- 22 styles reach about the same top Chi as before
+	local chi = sig2(STYLE_STEP ^ (i - 1))
+	local _, frac = ladderSpot(styleCounts, i)
 	Config.styles[i] = {
 		id = s[1], name = s[2], element = s[3], moves = s[4], index = i, island = s[5], tier = s[5],
+		rarity = ladderRarity(s[5], frac, i == #STYLES), needBelt = beltNeed(i, #STYLES, 2, s[5]),
 		c1 = STYLE_COLS[(i - 1) % #STYLE_COLS + 1][1], c2 = STYLE_COLS[(i - 1) % #STYLE_COLS + 1][2], fx = STYLE_FX[(i - 1) % #STYLE_FX + 1],
 		chi = chi, mult = chi, price = i == 1 and 0 or sig2(chi * 60 * 1.35 ^ i),
 	}
@@ -232,6 +279,24 @@ Config.auras = {
 	{ id = "angelic", name = "Angelic Grace", element = "wind", price = 150, cur = "souls", tier = 5, bonus = 2, path = "light" },
 	{ id = "demon", name = "Demon King's Fury", element = "fire", price = 150, cur = "souls", tier = 5, bonus = 2, path = "dark" },
 	{ id = "dragonsoul", name = "Dragon Soul", element = "lightning", price = 8e12, cur = "chi", tier = 5, bonus = 3 },
+	-- earned, never bought: rank = reach that rank, mastery = total Kung Fu mastery levels across all styles
+	{ id = "resolve", name = "Veteran's Resolve", element = "earth", tier = 2, bonus = 0.3, rank = 5 },
+	{ id = "thousand", name = "Thousand Fists", element = "wind", tier = 3, bonus = 0.8, mastery = 10 },
+	{ id = "grandmaster", name = "Grandmaster's Flame", element = "fire", tier = 4, bonus = 1.6, rank = 15 },
+	{ id = "sage", name = "Sage of All Styles", element = "water", tier = 5, bonus = 2.5, mastery = 40 },
+	{ id = "legend", name = "Legend's Radiance", element = "spirit", tier = 5, bonus = 4, rank = 25 },
+}
+
+-- ===== skins: full outfits (built in client/Skins.luau). Looks only, no stats. product = sold for Robux.
+Config.skins = {
+	{ id = "shadow_ninja", name = "Shadow Ninja", rarity = 3, price = 600, desc = "Black gi and hood with a red scarf that streams behind you." },
+	{ id = "crimson_ronin", name = "Crimson Ronin", rarity = 3, price = 900, desc = "Red lacquer armour under a wide straw hat." },
+	{ id = "frost_monk", name = "Frost Monk", rarity = 4, price = 2000, desc = "White and ice-blue robes with crystal shoulders and falling frost." },
+	{ id = "storm_samurai", name = "Storm Samurai", rarity = 4, price = 3000, desc = "Indigo armour, gold crest and crackling sparks." },
+	{ id = "jade_dragon", name = "Jade Dragon Master", rarity = 5, price = 6000, desc = "Jade robes, gold scales and dragon horns." },
+	{ id = "celestial_sage", name = "Celestial Sage", rarity = 5, price = 9000, desc = "White and gold robes, a floating halo and drifting stars." },
+	{ id = "oni_warlord", name = "Oni Warlord", rarity = 6, product = "skin_oni_warlord", desc = "Dark red armour, a horned oni mask and rising embers." },
+	{ id = "void_emperor", name = "Void Emperor", rarity = 7, product = "skin_void_emperor", desc = "Black and violet armour, a floating crown and void lightning." },
 }
 
 -- ===== pets: small helpers. boost adds to your pet multiplier (Might and Chi). shape drives the model.
@@ -255,6 +320,13 @@ Config.pets = {
 	{ id = "starfox", name = "Nine-Tail Starfox", rarity = 5, boost = 20, shape = "fox9", c1 = C(210, 190, 255), c2 = C(255, 120, 220) },
 	{ id = "angel_dove", name = "Angel Dove", rarity = 5, boost = 35, shape = "bird", c1 = C(255, 255, 255), c2 = C(255, 226, 130) },
 	{ id = "demon_dragon", name = "Demon Dragon King", rarity = 5, boost = 50, shape = "dragon", c1 = C(40, 20, 40), c2 = C(255, 50, 70) },
+	-- Mythic: first seen in the Thunder Egg (very rare), easier to find in the Shadow Egg
+	{ id = "storm_qilin", name = "Storm Emperor Qilin", rarity = 6, boost = 90, shape = "kirin", c1 = C(90, 80, 200), c2 = C(255, 250, 130) },
+	{ id = "void_tiger", name = "Void Emperor Tiger", rarity = 6, boost = 150, shape = "fox", c1 = C(40, 20, 80), c2 = C(255, 70, 110) },
+	{ id = "eclipse_phoenix", name = "Eclipse Phoenix", rarity = 6, boost = 220, shape = "bird", c1 = C(30, 20, 50), c2 = C(255, 150, 60) },
+	-- Ultra Mythic: Shadow Egg only, tiny odds
+	{ id = "dragon_god", name = "Dragon God of Legends", rarity = 7, boost = 600, shape = "dragon", c1 = C(255, 215, 90), c2 = C(80, 255, 235) },
+	{ id = "chi_spirit", name = "Eternal Chi Spirit", rarity = 7, boost = 1000, shape = "wisp", c1 = C(80, 255, 235), c2 = C(255, 255, 255) },
 	-- Celestial Egg only
 	{ id = "star_bunny", name = "Stardust Bun", rarity = 3, boost = 2, shape = "bunny", c1 = C(190, 170, 255), c2 = C(255, 240, 160) },
 	{ id = "comet_fox", name = "Comet Fox", rarity = 4, boost = 4, shape = "fox", c1 = C(90, 150, 255), c2 = C(255, 255, 255) },
@@ -275,7 +347,7 @@ function Config.petXpNeed(level: number): number
 	return math.floor(25 * level ^ 1.6)
 end
 function Config.cloneCost(def, evo: number): number
-	return math.floor(({ 20, 60, 200, 700, 2500 })[def.rarity] * 3 ^ evo)
+	return math.floor(({ 20, 60, 200, 700, 2500, 9000, 40000 })[def.rarity] * 3 ^ evo)
 end
 
 -- ===== eggs: bought with Chi at each island's hatchery. Odds are shown in the shop.
@@ -283,10 +355,10 @@ Config.eggs = {
 	{ id = "meadow", name = "Meadow Egg", price = 2000, currency = "chi", island = 1, color = C(255, 214, 140), pool = { mochi = 45, leaf_sprout = 30, kitsu = 18, tanuki = 6, bamboo = 1 } },
 	{ id = "forge", name = "Volcano Egg", price = 250000, currency = "chi", island = 2, color = C(255, 130, 70), pool = { kitsu = 35, lava_pup = 35, tanuki = 18, kirin = 10, phoenix = 2 } },
 	{ id = "frost", name = "Ice Egg", price = 3e7, currency = "chi", island = 3, color = C(150, 220, 255), pool = { hoot = 40, frost_penguin = 30, bamboo = 18, wisp = 10, diamond_turtle = 2 } },
-	{ id = "storm", name = "Thunder Egg", price = 4e9, currency = "chi", island = 4, color = C(210, 170, 255), pool = { wisp = 38, storm_cat = 32, dragonling = 20, starfox = 8, angel_dove = 2 } },
-	-- premium egg bought with Gems on the home island; never handed out as a "best egg" reward
-	{ id = "celestial", name = "Celestial Egg", price = 750, currency = "gems", island = 1, premium = true, color = C(150, 120, 255), pool = { star_bunny = 50, comet_fox = 28, nebula_owl = 15, celestial_dragon = 6, galaxy_kirin = 1 } },
-	{ id = "shadow", name = "Shadow Egg", price = 5e11, currency = "chi", island = 5, color = C(120, 70, 190), pool = { shadow_wolf = 40, dragonling = 28, demon_imp = 20, demon_dragon = 8, angel_dove = 4 } },
+	{ id = "storm", name = "Thunder Egg", price = 4e9, currency = "chi", island = 4, color = C(210, 170, 255), pool = { wisp = 38, storm_cat = 32, dragonling = 20, starfox = 8, angel_dove = 1.6, storm_qilin = 0.4 } },
+	-- premium egg on the home island, priced in Chi between the Ice and Thunder eggs; never handed out as a "best egg" reward
+	{ id = "celestial", name = "Celestial Egg", price = 5e8, currency = "chi", island = 1, premium = true, color = C(150, 120, 255), pool = { star_bunny = 40, comet_fox = 24, wisp = 14, nebula_owl = 13, celestial_dragon = 5, starfox = 3, galaxy_kirin = 1 } },
+	{ id = "shadow", name = "Shadow Egg", price = 5e11, currency = "chi", island = 5, color = C(120, 70, 190), pool = { shadow_wolf = 34, dragonling = 24, demon_imp = 20, demon_dragon = 12, angel_dove = 6, void_tiger = 2.5, eclipse_phoenix = 1.2, dragon_god = 0.25, chi_spirit = 0.05 } },
 }
 Config.eggById = {}
 for _, e in Config.eggs do
@@ -303,6 +375,16 @@ Config.chests = {
 	{ id = "light", name = "Chest of Light", island = 4, every = 21600, karma = 60, path = "light", col = C(255, 250, 200) },
 	{ id = "dark", name = "Chest of Shadows", island = 4, every = 21600, karma = 60, path = "dark", col = C(120, 40, 80) },
 	{ id = "sanctum", name = "Sanctum Hoard", island = 5, every = 10800, coins = 2000, chi = 2000, gems = 60, souls = 5, col = C(255, 90, 200) },
+	-- one daily chest on every upper island, worth more the higher you climb
+	{ id = "daily2", name = "Volcano Daily Chest", island = 2, every = 86400, coins = 2500, chi = 1500, gems = 40, col = C(255, 170, 60) },
+	{ id = "daily3", name = "Ice Temple Daily Chest", island = 3, every = 86400, coins = 3500, chi = 3500, gems = 60, col = C(170, 235, 255) },
+	{ id = "daily4", name = "Thunder Daily Chest", island = 4, every = 86400, coins = 5000, chi = 5000, gems = 90, souls = 3, col = C(255, 240, 120) },
+	{ id = "daily5", name = "Shadow Daily Chest", island = 5, every = 86400, coins = 7000, chi = 7000, gems = 130, souls = 8, col = C(170, 90, 255) },
+	-- daily chests on the rest island halfway up each sky climb (sky = the climb that starts on that island)
+	{ id = "sky1", name = "Sky Chest", island = 1, sky = 1, every = 86400, coins = 1500, chi = 1500, gems = 30, col = C(255, 255, 255) },
+	{ id = "sky2", name = "Sky Chest", island = 2, sky = 2, every = 86400, coins = 3000, chi = 3000, gems = 50, col = C(255, 255, 255) },
+	{ id = "sky3", name = "Sky Chest", island = 3, sky = 3, every = 86400, coins = 5000, chi = 5000, gems = 80, souls = 3, col = C(255, 255, 255) },
+	{ id = "sky4", name = "Sky Chest", island = 4, sky = 4, every = 86400, coins = 8000, chi = 8000, gems = 120, souls = 6, col = C(255, 255, 255) },
 }
 Config.chestById = {}
 for _, c in Config.chests do
@@ -353,25 +435,28 @@ Config.trades = {
 
 -- ===== store (Robux). Ids stay 0 until the game is published and the products are created.
 Config.passes = {
-	{ id = "x2coins", name = "x2 Coins", desc = "Double Coins when selling, forever.", robux = 299, passId = 0 },
-	{ id = "x2chi", name = "x2 Chi", desc = "Double Chi from Kung Fu, forever.", robux = 299, passId = 0 },
-	{ id = "autoswing", name = "Auto Clicker", desc = "Hold to strike, or switch on AUTO and train hands-free. Never runs out.", robux = 249, passId = 0 },
-	{ id = "infbelt", name = "Infinite Belt", desc = "Your belt never fills up. Sell whenever you like.", robux = 799, passId = 0 },
-	{ id = "petslots", name = "+2 Pet Slots", desc = "Equip two more pets.", robux = 399, passId = 0 },
-	{ id = "petslots2", name = "+3 More Pet Slots", desc = "Equip three more pets on top of everything else.", robux = 699, passId = 0 },
-	{ id = "clones", name = "x3 Pet Clones", desc = "Every clone makes three pets.", robux = 1499, passId = 0 },
-	{ id = "islands", name = "Permanent Islands", desc = "Keep your islands when you rank up.", robux = 499, passId = 0 },
+	{ id = "x2coins", name = "x2 Coins", desc = "Double Coins when selling, forever.", robux = 299, passId = 2120410394 },
+	{ id = "x2chi", name = "x2 Chi", desc = "Double Chi from Kung Fu, forever.", robux = 299, passId = 2122114460 },
+	{ id = "autoswing", name = "Auto Clicker", desc = "Hold to strike, or switch on AUTO and train hands-free. Never runs out.", robux = 249, passId = 2121892532 },
+	{ id = "infbelt", name = "Infinite Belt", desc = "Your belt never fills up. Sell whenever you like.", robux = 799, passId = 2122186382 },
+	{ id = "petslots", name = "+2 Pet Slots", desc = "Equip two more pets.", robux = 399, passId = 2120740341 },
+	{ id = "petslots2", name = "+3 More Pet Slots", desc = "Equip three more pets on top of everything else.", robux = 699, passId = 2120962470 },
+	{ id = "clones", name = "x3 Pet Clones", desc = "Every clone makes three pets.", robux = 1499, passId = 2120440518 },
+	{ id = "islands", name = "Permanent Islands", desc = "Keep your islands when you rank up.", robux = 499, passId = 2121856711 },
+	{ id = "vip", name = "VIP", desc = "x1.2 everything, +1 pet slot and +1 daily wheel spin, forever. Same perks as Roblox Premium.", robux = 349, passId = 2122012384 },
 }
 Config.products = {
-	{ id = "gems_s", name = "400 Gems", robux = 49, productId = 0, gems = 400 },
-	{ id = "gems_l", name = "2,500 Gems", robux = 249, productId = 0, gems = 2500 },
-	{ id = "chi_pack", name = "Chi Pack", robux = 99, productId = 0, chiScale = 20000 },
-	{ id = "coin_pack", name = "Coin Pack", robux = 99, productId = 0, coinScale = 20000 },
-	{ id = "pet_pack", name = "Launch Pet Pack", robux = 399, productId = 0, pets = { "kirin", "wisp", "starfox" }, limited = true, desc = "Three exclusive launch pets." },
-	{ id = "starter_pack", name = "Starter Pack", robux = 149, productId = 0, gems = 600, chiScale = 5000, coinScale = 5000, auto = 1800, pets = { "kitsu" }, desc = "600 Gems, a pile of Coins and Chi, 30 min Auto-Train and a Kitsu Kit." },
-	{ id = "gems_xl", name = "10,000 Gems", robux = 799, productId = 0, gems = 10000, desc = "The best value Gems." },
-	{ id = "legend_pack", name = "Legend Pack", robux = 999, productId = 0, gems = 6000, chiScale = 60000, coinScale = 60000, auto = 7200, pets = { "phoenix", "dragonling" }, desc = "6,000 Gems, huge Coins and Chi, 2 hours Auto-Train, a Dawn Phoenix and a Cloud Dragonling." },
-	{ id = "streak_restore", name = "Restore Daily Streak", robux = 39, productId = 0, restore = true, hidden = true },
+	{ id = "gems_s", name = "400 Gems", robux = 49, productId = 3744352514, gems = 400 },
+	{ id = "gems_l", name = "2,500 Gems", robux = 249, productId = 3744352794, gems = 2500 },
+	{ id = "chi_pack", name = "Chi Pack", robux = 99, productId = 3744352799, chiScale = 20000 },
+	{ id = "coin_pack", name = "Coin Pack", robux = 99, productId = 3744352803, coinScale = 20000 },
+	{ id = "pet_pack", name = "Launch Pet Pack", robux = 399, productId = 3744352805, pets = { "kirin", "wisp", "starfox" }, limited = true, desc = "Three exclusive launch pets." },
+	{ id = "starter_pack", name = "Starter Pack", robux = 149, productId = 3744352807, gems = 600, chiScale = 5000, coinScale = 5000, auto = 1800, pets = { "kitsu" }, desc = "600 Gems, a pile of Coins and Chi, 30 min Auto-Train and a Kitsu Kit." },
+	{ id = "gems_xl", name = "10,000 Gems", robux = 799, productId = 3744352817, gems = 10000, desc = "The best value Gems." },
+	{ id = "legend_pack", name = "Legend Pack", robux = 999, productId = 3744352822, gems = 6000, chiScale = 60000, coinScale = 60000, auto = 7200, pets = { "phoenix", "dragonling" }, desc = "6,000 Gems, huge Coins and Chi, 2 hours Auto-Train, a Dawn Phoenix and a Cloud Dragonling." },
+	{ id = "streak_restore", name = "Restore Daily Streak", robux = 39, productId = 3744352828, restore = true, hidden = true },
+	{ id = "skin_oni_warlord", name = "Oni Warlord Skin", robux = 299, productId = 3744352830, skin = "oni_warlord", hidden = true },
+	{ id = "skin_void_emperor", name = "Void Emperor Skin", robux = 499, productId = 3744352836, skin = "void_emperor", hidden = true },
 }
 -- ===== daily rewards: a seven day calendar, free every day. Miss a day and it starts again from day 1,
 -- unless the streak is restored (Robux). Day 7 loops back to day 1.
@@ -413,8 +498,8 @@ Config.boards = {
 -- ===== events
 Config.ORB_EVERY = 240 -- orb shower
 Config.BOSS_EVERY = 300
-Config.RUN_SPEED = 20 -- a little quicker than the Roblox default of 16
-Config.AIR_JUMP = { speed = 50, float = 0.35 } -- air jumps rise 9.8 studs like before, but hang: 35% of gravity is cancelled until you land
+Config.RUN_SPEED = 23 -- quicker than the Roblox default of 16
+Config.AIR_JUMP = { speed = 58, float = 0.35 } -- air jumps rise 13.2 studs and hang: 35% of gravity is cancelled until you land
 Config.AMBIENT_ORBS = 11 -- Chi and Coin orbs lying around each island
 Config.HILL_ISLAND = 3 -- King of the Hill zone: stand on it for passive Chi
 Config.PETXP_ISLAND = 4 -- pet training ground: x4 pet XP

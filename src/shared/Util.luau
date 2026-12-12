@@ -186,6 +186,23 @@ function Util.styleLevel(data, styleId: string): number
 	return lvl
 end
 
+function Util.masteryTotal(data): number
+	local n = 0
+	for id in data.styleXp do
+		n += Util.styleLevel(data, id)
+	end
+	return n
+end
+-- an earned aura's requirement: nil when it is a bought aura, else met?, text
+function Util.auraEarned(data, def)
+	if def.rank then
+		return data.rank >= def.rank, "Reach rank " .. def.rank .. " (" .. Config.ranks[def.rank].name .. ")"
+	elseif def.mastery then
+		return Util.masteryTotal(data) >= def.mastery, "Earn " .. def.mastery .. " Kung Fu mastery levels (you have " .. Util.masteryTotal(data) .. ")"
+	end
+	return nil
+end
+
 function Util.chiGain(data, ringMult, combo, flow): number
 	local st = Util.byId(Config.styles, data.style)
 	local m = (st and st.chi or 1) * Util.G(data) * Util.strikeMult(data, ringMult, combo, flow)

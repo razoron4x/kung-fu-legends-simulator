@@ -91,13 +91,20 @@ end
 -- Shop sashes that match one of the drawn belt badges (the rest keep the drawn sash)
 local BELT_ART = { white = "style_white_belt", yellow = "style_yellow_belt", red = "style_red_belt", black = "style_black_belt" }
 function Icons.belt(id: string): string?
-	return BELT_ART[id] and ArtIds[BELT_ART[id]] or nil
+	return ArtIds["belt_" .. id] or (BELT_ART[id] and ArtIds[BELT_ART[id]]) or nil
+end
+
+-- slot background plate for a rarity index: 1 Common .. 5 Legendary, 6 Mythic, 7 Ultra Mythic
+local RARITY_BG = { "common", "uncommon", "rare", "epic", "legendary", "mythic", "ultra_mythic" }
+function Icons.rarityBg(rarity: number): string?
+	local name = RARITY_BG[math.clamp(math.floor(rarity or 1), 1, #RARITY_BG)]
+	return ArtIds["rarity_bg_" .. name]
 end
 
 -- chest art by rarity (common .. legendary). The daily chest grows with your streak; the rest are fixed per chest.
-local CHEST_TIER = { daily = 1, group = 2, forge = 2, frost = 3, storm = 4, light = 4, dark = 4, sanctum = 5 }
+local CHEST_TIER = { daily = 1, group = 2, forge = 2, frost = 3, storm = 4, light = 4, dark = 4, sanctum = 5, daily2 = 2, daily3 = 3, daily4 = 4, daily5 = 5, sky1 = 2, sky2 = 3, sky3 = 4, sky4 = 5 }
 -- chests with their own picture instead of a rarity one
-local CHEST_ART = { frost = "chest_monk_chi" } -- Monk's Chi Chest
+local CHEST_ART = { frost = "chest_monk_chi", sky1 = "chest_sky", sky2 = "chest_sky", sky3 = "chest_sky", sky4 = "chest_sky" } -- Monk's Chi Chest
 local TIER_KEY = { "chest_common", "chest_uncommon", "chest_rare", "chest_epic", "chest_legendary" }
 function Icons.chest(id: string, streak: number?): string?
 	local tier = CHEST_TIER[id] or 1
