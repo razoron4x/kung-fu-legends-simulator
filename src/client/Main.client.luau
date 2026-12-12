@@ -22,6 +22,24 @@ local playerGui = player:WaitForChild("PlayerGui")
 local C = Color3.fromRGB
 
 local ctx = { player = player, R = R, auto = false, clipMode = false }
+-- double-tap of any key (or a double-tap on a touch screen) skips whatever cutscene is playing
+ctx.skipped = Instance.new("BindableEvent")
+do
+	local lastTap = 0
+	UserInputService.InputBegan:Connect(function(input)
+		local t = input.UserInputType
+		if t == Enum.UserInputType.Keyboard or t == Enum.UserInputType.Touch or t == Enum.UserInputType.Gamepad1 then
+			local now = os.clock()
+			if now - lastTap < 0.35 then
+				lastTap = 0
+				ctx.cineSkip = true
+				ctx.skipped:Fire()
+			else
+				lastTap = now
+			end
+		end
+	end)
+end
 -- same shape as the server's save data; replaced by the first Sync
 ctx.state = {
 	might = 0, coins = 0, chi = 0, gems = 0, souls = 0, karma = 0, path = "", rank = 1, island = 1, found = { ["1"] = true },
@@ -217,6 +235,30 @@ end)
 
 -- ===== Sky Jump: extra jumps in the air (level from the "jumps" attribute)
 local jumpsUsed, lastJump = 0, 0
+-- after an air jump part of gravity is cancelled until you land, so double jumps hang like low gravity
+local floatForce
+local function setFloat(on: boolean)
+	local root = hrp()
+	if not root then
+		return
+	end
+	if not floatForce or floatForce.Parent ~= root then
+		local att = Instance.new("Attachment")
+		att.Name = "FloatAtt"
+		att.Parent = root
+		floatForce = Instance.new("VectorForce")
+		floatForce.Name = "Float"
+		floatForce.Attachment0 = att
+		floatForce.RelativeTo = Enum.ActuatorRelativeTo.World
+		floatForce.ApplyAtCenterOfMass = true
+		floatForce.Enabled = false
+		floatForce.Parent = root
+	end
+	if on then
+		floatForce.Force = Vector3.new(0, root.AssemblyMass * workspace.Gravity * Config.AIR_JUMP.float, 0)
+	end
+	floatForce.Enabled = on
+end
 local function hookChar(char)
 	local hum = char:WaitForChild("Humanoid", 10)
 	if not hum then
@@ -225,6 +267,7 @@ local function hookChar(char)
 	hum.StateChanged:Connect(function(_, new)
 		if new == Enum.HumanoidStateType.Landed or new == Enum.HumanoidStateType.Running then
 			jumpsUsed = 0
+			setFloat(false)
 		end
 	end)
 end
@@ -232,6 +275,7 @@ player.CharacterAdded:Connect(hookChar)
 if player.Character then
 	task.spawn(hookChar, player.Character)
 end
+local airJump
 UserInputService.JumpRequest:Connect(function()
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -247,16 +291,33 @@ UserInputService.JumpRequest:Connect(function()
 		freshJump = false
 		return
 	end
-	if (freshJump or touch) and os.clock() - lastJump > 0.25 and jumpsUsed < (player:GetAttribute("jumps") or 1) - 1 then
+	if (freshJump or touch) and airJump(root) then
 		freshJump = false
+	end
+end)
+if RunService:IsStudio() then
+	-- test hook: lets an automated walker use the very same air jump
+	player:GetAttributeChangedSignal("TestAirJump"):Connect(function()
+		local root = hrp()
+		if root then
+			airJump(root)
+		end
+	end)
+end
+airJump = function(root)
+	if os.clock() - lastJump > 0.25 and jumpsUsed < (player:GetAttribute("jumps") or 1) - 1 then
 		jumpsUsed += 1
 		lastJump = os.clock()
 		local v = root.AssemblyLinearVelocity
-		root.AssemblyLinearVelocity = Vector3.new(v.X, 62, v.Z)
+		root.AssemblyLinearVelocity = Vector3.new(v.X, Config.AIR_JUMP.speed, v.Z)
+		setFloat(true)
+		task.spawn(Vfx.play, player.Character, Anims.airflip)
 		Vfx.ring(CFrame.new(root.Position - Vector3.new(0, 3, 0)), C(255, 255, 255), 2, 9, 0.35, 0.2)
 		Vfx.burst(root.Position - Vector3.new(0, 3, 0), C(200, 240, 255), C(255, 255, 255), 8, 10, 0.9)
+		return true
 	end
-end)
+	return false
+end
 
 -- ===== one-way platforms: clouds and gate islands only turn solid once your feet are above them, so you can
 -- jump up through one from underneath instead of hitting your head. Each client decides this for its own
@@ -469,11 +530,33 @@ Pets.start()
 
 -- ===== camera helpers for /demo
 local camera = workspace.CurrentCamera
+local skipHint
 local function cinematic(fn)
 	if ctx.demoBusy then
 		return
 	end
 	ctx.demoBusy = true
+	ctx.cineSkip = false
+	if not skipHint then
+		local gui = Instance.new("ScreenGui")
+		gui.Name = "SkipHint"
+		gui.ResetOnSpawn = false
+		gui.DisplayOrder = 50
+		gui.Parent = player:WaitForChild("PlayerGui")
+		skipHint = Instance.new("TextLabel")
+		skipHint.BackgroundTransparency = 1
+		skipHint.AnchorPoint = Vector2.new(0.5, 1)
+		skipHint.Position = UDim2.new(0.5, 0, 1, -18)
+		skipHint.Size = UDim2.fromOffset(360, 24)
+		skipHint.Font = Enum.Font.GothamBold
+		skipHint.TextSize = 16
+		skipHint.TextColor3 = Color3.new(1, 1, 1)
+		skipHint.TextStrokeTransparency = 0.4
+		skipHint.TextTransparency = 0.2
+		skipHint.Text = "Double-tap any key to skip"
+		skipHint.Parent = gui
+	end
+	skipHint.Visible = true
 	camera.CameraType = Enum.CameraType.Scriptable
 	local ok, err = pcall(fn)
 	if not ok then
@@ -481,6 +564,10 @@ local function cinematic(fn)
 	end
 	camera.CameraType = Enum.CameraType.Custom
 	ctx.demoBusy = false
+	skipHint.Visible = false
+	if ctx.cineSkip then
+		ctx.setClipMode(false)
+	end
 end
 
 -- orbit the player for `secs`, easing radius / height / angle
@@ -489,7 +576,7 @@ local function orbit(secs, r0, r1, h0, h1, a0, a1, focus, token)
 	while true do
 		local u = (os.clock() - t0) / secs
 		local root = hrp()
-		if u >= 1 or not root or (token and token ~= ctx.camToken) then
+		if u >= 1 or not root or ctx.cineSkip or (token and token ~= ctx.camToken) then
 			break
 		end
 		local s = u * u * (3 - 2 * u)
@@ -507,7 +594,7 @@ local function autoStrikeFor(secs, m1, m2)
 	task.spawn(function()
 		local t0 = os.clock()
 		local flip = false
-		while os.clock() - t0 < secs do
+		while os.clock() - t0 < secs and not ctx.cineSkip do
 			if m2 then
 				flip = not flip
 			end
@@ -525,7 +612,7 @@ local function flyover(secs, r0, r1, h0, h1)
 	end
 	local c = root.Position
 	local t0 = os.clock()
-	while os.clock() - t0 < secs do
+	while os.clock() - t0 < secs and not ctx.cineSkip do
 		local u = (os.clock() - t0) / secs
 		local ang = 0.5 + u * 1.6
 		local r = r0 + (r1 - r0) * u

@@ -1199,7 +1199,9 @@ local function skyPaths(world)
 			-- studs above what one jump fewer can reach and 3.2 below the full reach. A test character with one
 			-- jump too few got within 3.3 studs at best in the old 5-stud layout; a platform catches you from 1 below.
 			local gate = 8.8 + 9.7 * (nxt.jumps - 2) + 6.5
-			local steps = 16
+			-- 13 wide clouds that weave side to side: tuned for run speed 20 and the floaty air jump (edge to edge
+			-- gaps of 3 to 9 studs, 4 to 5 studs up per cloud)
+			local steps = 13
 			local normal = (rise - gate * 2) / (steps - 2)
 			-- entrance gate on the rim
 			local gcf = CFrame.lookAt(def.pos + dir * (RA - 16), def.pos + dir * RA)
@@ -1208,9 +1210,9 @@ local function skyPaths(world)
 			local y = def.pos.Y
 			local kinds = { "normal", "normal", "moving", "normal", "vanish", "normal", "ash", "normal" }
 			for s = 1, steps do
-				local isGate = s == 6 or s == 12
+				local isGate = s == 5 or s == 10
 				y += isGate and gate or normal
-				local wob = math.sin(s * 0.9) * 9
+				local wob = math.sin(s) * 13
 				local pos = start + dir * (run * s / (steps + 1)) + side * wob + Vector3.new(0, y - def.pos.Y - 0.8, 0)
 				if isGate then
 					-- a small rest island with a marker; one-way like the clouds, so jumping up from underneath works
@@ -1224,8 +1226,8 @@ local function skyPaths(world)
 				else
 					-- the first clouds of the first climb, and the cloud under each gate, never move or sink: a rising
 					-- cloud would add height to the jump
-					local steady = (i == 1 and s < 4) or s == 5 or s == 11
-					cloud(m, pos, 11, steady and "normal" or kinds[(s + i) % #kinds + 1])
+					local steady = (i == 1 and s < 4) or s == 4 or s == 9
+					cloud(m, pos, 13, steady and "normal" or kinds[(s + i) % #kinds + 1])
 				end
 			end
 		end
