@@ -4,3 +4,6 @@ Kinds: sword, style, pet, egg, aura, element, currency, rank, ui_btn, frame, but
 Ids match `Config` where they exist (bokken, crane, mochi, meadow, lotus, fire...). Themed extras (bamboo, grass, lava, glacier, electro, shadow, diamond, quantum, demon, sorcerer, angelic, supermaster) are listed in docs/ART_ITEMS.md.
 Raw Gemini sheets: `assets/art/raw/`. Re-slice: `python3 tools/slice_ninja.py assets/art/raw assets/art/icons`.
 Pending: eggs_auras_2 sheet (tempest, shadow, diamond, demon, angelic eggs + shadow, diamond, quantum, electro auras) once Gemini's image limit resets.
+
+## Later batches (2026-12-12)
+Belts (belt_*), blades, styles, Mythic/Ultra Mythic pets, skins, passes, products, earned auras, realm emblems and the island-unlock banner. `thumbs512/` holds the 512px navy pass and product thumbnails for the Roblox pass pages. Uploaded ids live in `assets/ids.json` and `src/shared/ArtIds.luau`.
