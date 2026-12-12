@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Util = require(ReplicatedStorage.Shared.Util)
+local Aura = require(script.Parent.Aura)
 
 local Gear = {}
 local C = Color3.fromRGB
@@ -70,7 +71,7 @@ function Gear.buildSword(def)
 	pommel.CFrame = handle.CFrame * CFrame.new(0, -0.85, 0)
 	weld(handle, pommel)
 	-- guard (tsuba): round for katana, wider cross for heavier tiers
-	local guard = part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.18, 1.2 + def.tier * 0.18, 1.2 + def.tier * 0.18), Color = C(255, 214, 120), Material = Enum.Material.Metal }, m)
+	local guard = part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.14, 0.7 + def.tier * 0.05, 0.7 + def.tier * 0.05), Color = C(255, 214, 120), Material = Enum.Material.Metal }, m)
 	guard.CFrame = handle.CFrame * CFrame.new(0, 0.82, 0) * CFrame.Angles(0, 0, math.pi / 2)
 	weld(handle, guard)
 	-- blade built from tapered, slightly curved segments with a glowing edge strip
@@ -92,6 +93,20 @@ function Gear.buildSword(def)
 		first = first or s
 		last = s
 	end
+	if def.goofy and first then
+		-- two googly eyes and a grin on the fat end of the log
+		for _, side in { 1, -1 } do
+			local eye = part({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.34, Color = C(255, 255, 255), Material = Enum.Material.SmoothPlastic }, m)
+			eye.CFrame = last.CFrame * CFrame.new(side * 0.2, -0.3, -0.1)
+			weld(handle, eye)
+			local pupil = part({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.16, Color = C(20, 20, 30), Material = Enum.Material.SmoothPlastic }, m)
+			pupil.CFrame = eye.CFrame * CFrame.new(side * -0.03, 0.04, -0.12)
+			weld(handle, pupil)
+		end
+		local grin = part({ Size = Vector3.new(0.4, 0.08, 0.06), Color = C(60, 30, 20), Material = Enum.Material.SmoothPlastic }, m)
+		grin.CFrame = last.CFrame * CFrame.new(0, -0.62, -0.08)
+		weld(handle, grin)
+	end
 	-- tip
 	local tip = part({ Size = Vector3.new(def.w * 0.4, 0.5, 0.1), Color = def.glow, Material = Enum.Material.Neon }, m)
 	tip.CFrame = cf * CFrame.new(0, 0.2, 0)
@@ -99,7 +114,7 @@ function Gear.buildSword(def)
 	-- trail anchors + element particles
 	local a0 = Instance.new("Attachment")
 	a0.Name = "TrailBase"
-	a0.CFrame = CFrame.new(0, 1.1, 0)
+	a0.CFrame = CFrame.new(0, 1.1 + def.len * 0.45, 0) -- the trail follows the outer half of the blade
 	a0.Parent = handle
 	local a1 = Instance.new("Attachment")
 	a1.Name = "TrailTip"
@@ -108,11 +123,11 @@ function Gear.buildSword(def)
 	local trail = Instance.new("Trail")
 	trail.Name = "SlashTrail"
 	trail.Attachment0, trail.Attachment1 = a0, a1
-	trail.Lifetime = 0.28
+	trail.Lifetime = 0.2
 	trail.MinLength = 0.05
 	trail.LightEmission = 1
 	trail.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, el.c2), ColorSequenceKeypoint.new(0.4, el.c1), ColorSequenceKeypoint.new(1, el.c1:Lerp(C(0, 0, 0), 0.4)) })
-	trail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(1, 1) })
+	trail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(1, 1) })
 	trail.WidthScale = NumberSequence.new(1, 0.2)
 	trail.FaceCamera = true
 	trail.Enabled = false
@@ -157,12 +172,52 @@ function Gear.applySword(char: Model, id: string?)
 	local m = Gear.buildSword(def)
 	local grip = h:FindFirstChild("RightGripAttachment")
 	local w = Instance.new("Weld")
+	w.Name = "GripWeld"
 	w.Part0 = h
 	w.Part1 = m.PrimaryPart
 	-- grip is at the fist; rotate so the blade extends forward from the hand (the arm points along -Y of the hand)
-	w.C0 = (grip and grip.CFrame or CFrame.new(0, -0.5, 0)) * CFrame.Angles(math.rad(-90), 0, 0) * CFrame.new(0, 0.2, 0)
+	-- the grip attachment already points "up" out of the front of the fist, so the blade (+Y of the handle)
+	-- extends forward from the hand; a small tilt lifts the tip
+	w.C0 = (grip and grip.CFrame or CFrame.new(0, -1, 0) * CFrame.Angles(math.rad(-90), 0, 0)) * CFrame.Angles(math.rad(18), 0, 0) * CFrame.new(0, 0.25, 0)
+	w:SetAttribute("HandC0", w.C0)
 	w.Parent = m.PrimaryPart
 	m.Parent = char
+	if char:GetAttribute("Sheathed") then
+		char:SetAttribute("Sheathed", nil)
+		Gear.sheath(char, true)
+	end
+end
+
+-- Kung Fu is fought bare-handed: the blade moves to the back while fists are in use and returns to the hand
+-- on the next blade swing
+local lastBlade = setmetatable({}, { __mode = "k" })
+function Gear.sheath(char: Model, on: boolean, now: boolean?)
+	-- a blade swing draws the sword at once; it only goes back after a moment of fists alone, so a combo
+	-- that mixes both does not flick it in and out
+	if not on then
+		lastBlade[char] = os.clock()
+	elseif not now and os.clock() - (lastBlade[char] or 0) < 0.6 then
+		return
+	end
+	if (char:GetAttribute("Sheathed") == true) == on then
+		return
+	end
+	local m = char:FindFirstChild("BladeGear")
+	local w = m and m.PrimaryPart and m.PrimaryPart:FindFirstChild("GripWeld")
+	local back = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
+	local h = hand(char)
+	if not w or not back or not h then
+		return
+	end
+	char:SetAttribute("Sheathed", on or nil)
+	if on then
+		w.Part0 = back
+		-- slung across the back: grip over the right shoulder, tip past the left hip
+		w.C0 = CFrame.new(1.5, 1.1, 0.62) * CFrame.Angles(0, 0, math.rad(120))
+	else
+		w.Part0 = h
+		w.C0 = w:GetAttribute("HandC0")
+	end
 end
 
 function Gear.swingTrail(char: Model, on: boolean)
@@ -173,9 +228,7 @@ function Gear.swingTrail(char: Model, on: boolean)
 	end
 end
 
--- ============================================================ aura
-local live: { [Model]: any } = {}
-
+-- ============================================================ aura (the pieces are built in Aura.luau)
 local function limb(char, ...)
 	for _, n in { ... } do
 		local p = char:FindFirstChild(n)
@@ -185,209 +238,39 @@ local function limb(char, ...)
 	end
 end
 
-local function clearAura(char)
-	local a = live[char]
-	if a then
-		a.folder:Destroy()
-		for _, o in a.extra do
-			o:Destroy()
-		end
-		live[char] = nil
-	end
-end
-
-local ORBITER_SHAPE = {
-	fire = function(c1, c2)
-		return Enum.PartType.Ball, Vector3.one * 0.6, Enum.Material.Neon, c2
-	end,
-	water = function(c1, c2)
-		return Enum.PartType.Ball, Vector3.one * 0.7, Enum.Material.Glass, c1
-	end,
-	wind = function(c1, c2)
-		return Enum.PartType.Block, Vector3.new(0.12, 0.12, 1.8), Enum.Material.Neon, c2
-	end,
-	earth = function(c1, c2)
-		return Enum.PartType.Block, Vector3.new(0.8, 0.8, 0.8), Enum.Material.Slate, c2
-	end,
-	lightning = function(c1, c2)
-		return Enum.PartType.Block, Vector3.new(0.14, 1.2, 0.14), Enum.Material.Neon, c2
-	end,
-	spirit = function(c1, c2)
-		return Enum.PartType.Block, Vector3.new(0.5, 0.5, 0.5), Enum.Material.Neon, c1
-	end,
-}
-
+local clearAura = Aura.clear
 function Gear.applyAura(char: Model, id: string?)
-	clearAura(char)
-	local def = id and Util.byId(Config.auras, id)
-	if not def then
-		return
-	end
-	local hrp = char:FindFirstChild("HumanoidRootPart")
-	local torso = limb(char, "UpperTorso", "Torso")
-	local lower = limb(char, "LowerTorso", "Torso")
-	if not hrp or not torso then
-		return
-	end
-	local el = Config.elements[def.element]
-	local t = def.tier
-	local c1, c2 = el.c1, el.c2
-	local folder = Instance.new("Folder")
-	folder.Name = "AuraGear"
-	folder.Parent = char
-	local a = { folder = folder, extra = {}, orbiters = {}, t = t, def = def }
-	live[char] = a
-
-	-- body glow on the main limbs
-	for _, n in { "UpperTorso", "LowerTorso", "Head", "RightUpperArm", "LeftUpperArm", "RightUpperLeg", "LeftUpperLeg", "Torso" } do
-		local p = char:FindFirstChild(n)
-		if p then
-			local big = n == "UpperTorso" or n == "Torso" or n == "LowerTorso"
-			local e = emitter(p, {
-				Color = ColorSequence.new(c2, c1), Rate = big and (5 + t * 3) or (2 + t), Lifetime = NumberRange.new(0.8, 1.5), Speed = NumberRange.new(0.3, 1.6),
-				Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.9 + t * 0.15), NumberSequenceKeypoint.new(1, 0) }),
-				Shape = Enum.ParticleEmitterShape.Box, ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume, Acceleration = Vector3.new(0, 2, 0),
-			})
-			e.Name = "AuraGlow"
-			table.insert(a.extra, e)
-		end
-	end	-- rising wisps / smoke (element flavoured)
-	local wisp = emitter(lower, {
-		Texture = def.element == "fire" and FIRE or SMOKE, Color = ColorSequence.new(c1, c2), Rate = 4 + t * 2.5, Lifetime = NumberRange.new(1.0, 1.7),
-		Speed = NumberRange.new(0.5, 2), EmissionDirection = Enum.NormalId.Top, Acceleration = Vector3.new(0, 7, 0), ZOffset = -1,
-		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2 + t * 0.4), NumberSequenceKeypoint.new(1, 0.2) }),
-		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.75), NumberSequenceKeypoint.new(0.5, 0.7), NumberSequenceKeypoint.new(1, 1) }),
-		SpreadAngle = Vector2.new(25, 25), Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-40, 40),
-	})
-	wisp.Name = "AuraWisp"
-	table.insert(a.extra, wisp)
-
-	-- light
-	if t >= 2 then
-		local l = Instance.new("PointLight")
-		l.Name = "AuraLight"
-		l.Color, l.Range, l.Brightness, l.Shadows = c1, 10 + t * 3, 1 + t * 0.3, false
-		l.Parent = torso
-		table.insert(a.extra, l)
-	end
-
-	-- hand/foot trails for motion
-	if t >= 3 then
-		for _, n in { "RightHand", "LeftHand", "RightFoot", "LeftFoot" } do
-			local p = char:FindFirstChild(n)
-			if p then
-				local at0, at1 = Instance.new("Attachment"), Instance.new("Attachment")
-				at0.Position, at1.Position = Vector3.new(0, 0.3, 0), Vector3.new(0, -0.3, 0)
-				at0.Parent, at1.Parent = p, p
-				local tr = Instance.new("Trail")
-				tr.Attachment0, tr.Attachment1 = at0, at1
-				tr.Lifetime = 0.5
-				tr.LightEmission = 1
-				tr.Color = ColorSequence.new(c2, c1)
-				tr.Transparency = NumberSequence.new(0.2, 1)
-				tr.WidthScale = NumberSequence.new(1.6, 0)
-				tr.Parent = p
-				table.insert(a.extra, tr)
-				table.insert(a.extra, at0)
-				table.insert(a.extra, at1)
-			end
-		end
-	end
-
-	-- orbiters circling the body (client-animated each frame)
-	local count = ({ 0, 3, 4, 6, 8 })[t]
-	local shape, size, mat, col = ORBITER_SHAPE[def.element](c1, c2)
-	for i = 1, count do
-		local o = part({ Anchored = true, Shape = shape, Size = size, Material = mat, Color = col, Transparency = 0.05 }, folder)
-		if def.element == "wind" then
-			o.Shape = Enum.PartType.Block
-		end
-		local at0, at1 = Instance.new("Attachment"), Instance.new("Attachment")
-		at0.Position, at1.Position = Vector3.new(0.2, 0, 0), Vector3.new(-0.2, 0, 0)
-		at0.Parent, at1.Parent = o, o
-		local tr = Instance.new("Trail")
-		tr.Attachment0, tr.Attachment1 = at0, at1
-		tr.Lifetime = 0.45
-		tr.LightEmission = 1
-		tr.Color = ColorSequence.new(c2, c1)
-		tr.Transparency = NumberSequence.new(0.1, 1)
-		tr.WidthScale = NumberSequence.new(1, 0)
-		tr.Parent = o
-		table.insert(a.orbiters, { part = o, phase = i / count * math.pi * 2, rise = i % 2 == 0 and 1 or -1, radius = 3.2 + (i % 3) * 0.5 })
-	end
-
-	-- ground sigil + halo (anchored, positioned per frame, parented to workspace folder)
-	local sigil = Instance.new("Model")
-	sigil.Name = "Sigil"
-	local ring = part({ Anchored = true, Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.12, 8 + t, 8 + t), Color = c1, Material = Enum.Material.Neon, Transparency = 0.35 }, sigil)
-	local ring2 = part({ Anchored = true, Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.14, 6.6 + t * 0.8, 6.6 + t * 0.8), Color = C(10, 6, 20), Material = Enum.Material.SmoothPlastic, Transparency = 0.45 }, sigil)
-	local spokes = {}
-	for i = 1, 4 + t do
-		spokes[i] = part({ Anchored = true, Size = Vector3.new(0.3, 0.15, 6 + t * 0.7), Color = c2, Material = Enum.Material.Neon, Transparency = 0.25 }, sigil)
-	end
-	sigil.Parent = fx
-	table.insert(a.extra, sigil)
-	a.sigil = { model = sigil, ring = ring, ring2 = ring2, spokes = spokes }
-	if t >= 3 then
-		local halo = part({ Anchored = true, Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.14, 4.2, 4.2), Color = c2, Material = Enum.Material.Neon, Transparency = 0.2 }, folder)
-		a.halo = halo
-	end
-	if t >= 4 then
-		local h = Instance.new("Highlight")
-		h.Name = "AuraRim"
-		h.FillColor, h.OutlineColor = c1, c2
-		h.FillTransparency, h.OutlineTransparency = 0.82, 0.25
-		h.DepthMode = Enum.HighlightDepthMode.Occluded
-		h.Parent = char
-		table.insert(a.extra, h)
-	end
+	Aura.apply(char, id)
 end
 
-local clock = 0
-RunService.Heartbeat:Connect(function(dt)
-	clock += dt
-	local cam = workspace.CurrentCamera
-	for char, a in live do
-		local hrp = char:FindFirstChild("HumanoidRootPart")
-		if not hrp or not char.Parent then
-			clearAura(char)
-			continue
-		end
-		local near = cam and (cam.CFrame.Position - hrp.Position).Magnitude < 160
-		local want = near and char or nil
-		if a.folder.Parent ~= want then
-			a.folder.Parent = want
-		end
-		if not near then
-			continue
-		end
-		local base = hrp.CFrame
-		for _, o in a.orbiters do
-			local ang = clock * (1.6 + a.t * 0.2) * o.rise + o.phase
-			local y = math.sin(clock * 1.3 + o.phase) * 1.4 + 0.2
-			local pos = base.Position + Vector3.new(math.cos(ang) * o.radius, y, math.sin(ang) * o.radius)
-			o.part.CFrame = CFrame.lookAt(pos, pos + Vector3.new(-math.sin(ang), 0.2, math.cos(ang)) * o.rise)
-		end
-		local s = a.sigil
-		if s then
-			local g = base.Position - Vector3.new(0, 2.95, 0)
-			local spin = clock * 0.9
-			local flat = CFrame.new(g) * CFrame.Angles(0, spin, math.pi / 2)
-			s.ring.CFrame = flat
-			s.ring2.CFrame = CFrame.new(g + Vector3.new(0, 0.02, 0)) * CFrame.Angles(0, -spin * 0.5, math.pi / 2)
-			local n = #s.spokes
-			for i, sp in s.spokes do
-				sp.CFrame = CFrame.new(g + Vector3.new(0, 0.06, 0)) * CFrame.Angles(0, spin * 1.4 + i / n * math.pi, 0)
-			end
-			local pulse = 0.3 + math.sin(clock * 3) * 0.08
-			s.ring.Transparency = pulse
-		end
-		if a.halo then
-			a.halo.CFrame = base * CFrame.new(0, 1.2, 1.1) * CFrame.Angles(0, math.rad(90), clock * 1.5)
-			a.halo.CFrame = a.halo.CFrame * CFrame.Angles(0, 0, 0)
-		end
+-- ============================================================ belt sash
+function Gear.applyBelt(char: Model, id: string?)
+	local old = char:FindFirstChild("BeltGear")
+	if old then
+		old:Destroy()
 	end
-end)
+	local def = id and Util.byId(Config.belts, id)
+	local torso = limb(char, "LowerTorso", "Torso")
+	if not def or not torso then
+		return
+	end
+	local m = Instance.new("Model")
+	m.Name = "BeltGear"
+	local r15 = torso.Name == "LowerTorso"
+	local y = r15 and 0.15 or -0.75
+	local w, d = torso.Size.X + 0.16, torso.Size.Z + 0.16
+	local dark = def.col:Lerp(Color3.new(0, 0, 0), 0.25)
+	local glow = def.index > 15
+	local band = part({ Size = Vector3.new(w, 0.34, d), Color = def.col, Material = glow and Enum.Material.Neon or Enum.Material.Fabric }, m)
+	weld(torso, band, CFrame.new(0, y, 0))
+	local knot = part({ Size = Vector3.new(0.42, 0.46, 0.2), Color = dark, Material = Enum.Material.Fabric }, m)
+	weld(torso, knot, CFrame.new(0.25, y, -d / 2 - 0.05))
+	for i, rot in { 0.25, -0.2 } do
+		local tail = part({ Size = Vector3.new(0.2, 0.9 + def.island * 0.08, 0.08), Color = i == 1 and def.col or dark, Material = Enum.Material.Fabric }, m)
+		weld(torso, tail, CFrame.new(0.25 + (i - 1.5) * 0.3, y - 0.5, -d / 2 - 0.07) * CFrame.Angles(0, 0, rot))
+	end
+	m.Parent = char
+end
 
 -- ============================================================ per-player hookup
 local function hook(player: Player)
@@ -395,9 +278,16 @@ local function hook(player: Player)
 		local c = player.Character
 		if c and c.Parent then
 			Gear.applySword(c, player:GetAttribute("sword"))
-			Gear.applyAura(c, player:GetAttribute("aura"))
+			Gear.applyAura(c, not player:GetAttribute("auraHide") and player:GetAttribute("aura") or nil)
+			Gear.applyBelt(c, player:GetAttribute("belt"))
 		end
 	end
+	player:GetAttributeChangedSignal("belt"):Connect(function()
+		local c = player.Character
+		if c then
+			Gear.applyBelt(c, player:GetAttribute("belt"))
+		end
+	end)
 	player.CharacterAdded:Connect(function(c)
 		c:WaitForChild("HumanoidRootPart", 10)
 		task.wait(0.6)
@@ -409,12 +299,14 @@ local function hook(player: Player)
 			Gear.applySword(c, player:GetAttribute("sword"))
 		end
 	end)
-	player:GetAttributeChangedSignal("aura"):Connect(function()
+	local function auraChanged()
 		local c = player.Character
 		if c then
-			Gear.applyAura(c, player:GetAttribute("aura"))
+			Gear.applyAura(c, not player:GetAttribute("auraHide") and player:GetAttribute("aura") or nil)
 		end
-	end)
+	end
+	player:GetAttributeChangedSignal("aura"):Connect(auraChanged)
+	player:GetAttributeChangedSignal("auraHide"):Connect(auraChanged)
 	if player.Character then
 		task.spawn(function()
 			task.wait(0.6)

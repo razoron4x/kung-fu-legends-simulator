@@ -11,42 +11,26 @@ local World = require(script.Parent.World)
 local Game = require(script.Parent.Game)
 local Data = require(script.Parent.Data)
 require(script.Parent.Trade)
+require(script.Parent.Social)
 local Events = require(script.Parent.Events)
+local Boards = require(script.Parent.Boards)
 
 World.build()
 Events.start()
-
--- portals: touching a gate sends you to that island if your rank allows
-local last: { [Player]: number } = {}
-for _, gate in workspace.World:GetDescendants() do
-	if gate:IsA("BasePart") and gate.Name == "Gate" then
-		gate.CanTouch = true
-		gate.Touched:Connect(function(hit)
-			local p = Players:GetPlayerFromCharacter(hit.Parent)
-			if not p or (last[p] and os.clock() - last[p] < 3) then
-				return
-			end
-			last[p] = os.clock()
-			local ok, msg = Game.teleport(p, gate:GetAttribute("To"))
-			if not ok then
-				Game.notify(p, msg, "bad")
-			end
-		end)
-	end
-end
+Boards.start()
 
 Players.PlayerAdded:Connect(function(p)
 	Game.join(p)
 end)
 Players.PlayerRemoving:Connect(function(p)
-	last[p] = nil
 	Game.leave(p)
 end)
 for _, p in Players:GetPlayers() do
 	task.spawn(Game.join, p)
 end
 
--- ===== /demo commands (creator or Studio only). Each one sets the stage and tells the client to film it.
+-- ===== /demo commands (creator or Studio only). Each one sets the stage for one feature and tells the
+-- client to film it.
 local function isAdmin(p: Player)
 	return RunService:IsStudio() or p.UserId == game.CreatorId
 end
@@ -66,6 +50,12 @@ local function pickFrom(list, arg, fallback)
 	return list[fallback or #list]
 end
 
+local function findAll(d)
+	for id in Config.islands do
+		d.found[tostring(id)] = true
+	end
+end
+
 local demos = {}
 function demos.sword(p, d, arg)
 	local s = pickFrom(Config.swords, arg)
@@ -73,13 +63,28 @@ function demos.sword(p, d, arg)
 	d.sword = s.id
 	return { s.id }
 end
+function demos.belt(p, d, arg)
+	local s = pickFrom(Config.belts, arg)
+	d.belts[s.id] = true
+	d.belt = s.id
+	return { s.id }
+end
+function demos.star(p, d, arg)
+	d.star = math.clamp(tonumber(arg) or #Config.stars, 1, #Config.stars)
+	return { d.star }
+end
 function demos.fist(p, d, arg)
 	local s = pickFrom(Config.styles, arg)
 	d.styles[s.id] = true
 	d.style = s.id
 	return { s.id }
 end
+demos.style = demos.fist
 function demos.aura(p, d, arg)
+	if arg == "none" then
+		d.aura = nil
+		return { "none" }
+	end
 	local s = pickFrom(Config.auras, arg)
 	d.auras[s.id] = true
 	d.aura = s.id
@@ -93,18 +98,50 @@ function demos.pet(p, d, arg)
 end
 function demos.pets(p, d)
 	d.equipped = {}
-	for _, pet in Config.pets do
-		table.insert(d.equipped, Game.addPet(d, pet.id))
+	for i = #Config.pets, 1, -1 do
+		table.insert(d.equipped, Game.addPet(d, Config.pets[i].id, (i % 4)))
 		if #d.equipped >= Util.petSlots(d) then
 			break
 		end
 	end
 	return {}
 end
+function demos.evolve(p, d, arg)
+	local pet = pickFrom(Config.pets, arg, 3)
+	local uid
+	for _ = 1, Config.EVOLVE_COUNT do
+		uid = Game.addPet(d, pet.id)
+	end
+	Game.actions.evolve(p, d, uid)
+	return { pet.id }
+end
+function demos.clone(p, d)
+	d.gems += 5000
+	if #d.pets == 0 then
+		Game.addPet(d, "kitsu")
+	end
+	Game.actions.clone(p, d, d.pets[#d.pets].uid)
+	return {}
+end
 function demos.island(p, d, arg)
 	local n = math.clamp(tonumber(arg) or 1, 1, #Config.islands)
 	d.rank = math.max(d.rank, Config.islands[n].rank)
+	findAll(d)
 	Game.teleport(p, n, true)
+	return { n }
+end
+function demos.climb(p, d, arg)
+	local n = math.clamp(tonumber(arg) or 1, 1, #Config.islands - 1)
+	local a, b = Config.islands[n], Config.islands[n + 1]
+	d.rank = math.max(d.rank, b.rank)
+	d.skills.jump = math.max(d.skills.jump, b.jumps)
+	findAll(d)
+	Game.teleport(p, n, true)
+	local dir = (Vector3.new(b.pos.X - a.pos.X, 0, b.pos.Z - a.pos.Z)).Unit
+	local c = p.Character
+	if c then
+		c:PivotTo(CFrame.lookAt(a.pos + dir * (a.r - 26) + Vector3.new(0, 5, 0), a.pos + dir * 200 + Vector3.new(0, 5, 0)))
+	end
 	return { n }
 end
 function demos.rank(p, d)
@@ -113,34 +150,117 @@ function demos.rank(p, d)
 	R.Fx:FireAllClients("rankup", p, Config.ranks[nr].name, nr)
 	return { nr }
 end
+function demos.element(p, d, arg)
+	local id = Config.elements[arg or ""] and arg or nil
+	if not id then
+		for _, e in Config.elementOrder do
+			if not d.elements[e] then
+				id = e
+				break
+			end
+		end
+	end
+	if id then
+		d.elements[id] = true
+		R.Fx:FireAllClients("element", p, id)
+	end
+	return { id }
+end
 function demos.hatch(p, d, arg)
 	local egg = Config.eggById[arg or "meadow"] or Config.eggs[1]
 	Game.hatch(p, d, egg)
 	return {}
 end
 function demos.boss(p, d, arg)
-	local n = tonumber(arg) or 1
+	if arg == "high" or arg == "low" then
+		Events.spawnBoss(arg)
+		Game.actions.arena_tp(p, d, arg == "high" and 2 or 0)
+		return { 1 }
+	end
+	local n = math.clamp(tonumber(arg) or d.island, 1, #Config.islands)
+	findAll(d)
 	d.rank = math.max(d.rank, Config.islands[n].rank)
 	Game.teleport(p, n, true)
 	Events.spawnBoss(n)
 	return { n }
 end
 function demos.orbs(p, d, arg)
-	local n = tonumber(arg) or 1
-	Game.teleport(p, n, true)
+	local n = math.clamp(tonumber(arg) or d.island, 1, #Config.islands)
 	Events.orbs(n)
 	return { n }
 end
+function demos.sell(p, d)
+	d.might = Util.cap(d)
+	Game.sell(p, d)
+	return {}
+end
+function demos.chest(p, d, arg)
+	local chest = Config.chestById[arg or "daily"] or Config.chests[1]
+	d.chests[chest.id] = 0
+	d.island = chest.island
+	if chest.path then
+		d.path = chest.path
+	end
+	local _, msg = Game.actions.chest(p, d, chest.id)
+	Game.notify(p, tostring(msg), "good")
+	return { chest.id }
+end
+function demos.wheel(p, d)
+	d.extraSpins += 3
+	return {}
+end
+function demos.karma(p, d, arg)
+	d.path = arg == "dark" and "dark" or "light"
+	d.karma += 500
+	d.souls += 200
+	return { d.path }
+end
+function demos.duel(p, d)
+	Game.actions.duel_npc(p, d)
+	return {}
+end
+function demos.skills(p, d)
+	d.skills.jump, d.skills.speed = Config.skills.jump.max, Config.skills.speed.max
+	Game.applyHumanoid(p)
+	return {}
+end
+function demos.pass(p, d, arg)
+	if arg then
+		d.testFlags[arg] = not d.testFlags[arg]
+		Game.refreshFlags(p, d)
+	end
+	return { arg }
+end
+function demos.auto(p, d)
+	d.auto += 900
+	return {}
+end
 function demos.max(p, d)
-	d.coins, d.chi, d.mastery = 1e12, 1e12, math.max(d.mastery, 1e7)
+	d.coins, d.chi, d.gems, d.souls = 1e15, 1e15, 100000, 5000
+	d.skills.jump = Config.skills.jump.max
+	findAll(d)
+	return {}
+end
+function demos.reset(p, d)
+	local fresh = Data.reset(p)
+	Game.refreshFlags(p, fresh)
+	Game.teleport(p, 1, true)
+	return {}
+end
+function demos.away(p, d, arg)
+	Game.offline(p, d, (tonumber(arg) or 90) * 60)
 	return {}
 end
 function demos.combo(p, d) return {} end
 function demos.trade(p, d) return {} end
+function demos.boards(p, d) return {} end
 function demos.ui(p, d, arg) return { arg } end
 function demos.clip(p, d) return {} end
 function demos.intro(p, d) return {} end
+-- /demo cam dist,height,angle,secs : hold the camera on the player (for looking at gear and effects)
+function demos.cam(p, d, arg) return { arg } end
 
+local LIST = "/demo sword|belt|star|fist|aura|pet|pets|evolve|clone|island|climb|rank|element|hatch|boss|orbs|sell|chest|wheel|karma|duel|skills|pass|auto|boards|trade|combo|ui|clip|cam|away|intro|max|reset [arg]"
 local function handle(p: Player, msg: string)
 	local args = string.split(msg, " ")
 	if string.lower(args[1] or "") ~= "/demo" then
@@ -153,7 +273,7 @@ local function handle(p: Player, msg: string)
 	local fn = demos[what]
 	local d = Data.get(p)
 	if not fn or not d then
-		Game.notify(p, "/demo sword|fist|aura|pet|pets|island|rank|hatch|boss|orbs|combo|trade|ui|clip|intro|max [arg]", "info")
+		Game.notify(p, LIST, "info")
 		return
 	end
 	local out = fn(p, d, args[3])

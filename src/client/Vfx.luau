@@ -57,7 +57,11 @@ end
 
 -- ===== camera shake (local player only), a decaying offset applied each render step
 local shakeAmt, shakeT = 0, 0
+Vfx.shakeOn = true
 function Vfx.shake(amount: number, secs: number?)
+	if not Vfx.shakeOn then
+		return
+	end
 	shakeAmt = math.max(shakeAmt, amount)
 	shakeT = math.max(shakeT, secs or 0.25)
 end
@@ -123,6 +127,85 @@ function Vfx.arc(cf: CFrame, a: Vector3, b: Vector3, bend: number, c1: Color3, c
 	Debris:AddItem(p, secs + 0.1)
 end
 
+local function fxPart(props)
+	local p = Instance.new("Part")
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+	p.Material = Enum.Material.Neon
+	for k, v in props do
+		p[k] = v
+	end
+	p.Parent = fx
+	return p
+end
+
+-- A crescent slash: an arc of tapered neon segments (coloured outside, white-hot core) that sweeps forward
+-- and fades. The arc lies in cf's flat plane and is centred on cf's forward direction.
+function Vfx.crescent(cf: CFrame, radius: number, sweep: number, thick: number, c1: Color3, c2: Color3, secs: number, travel: number?)
+	local N = 9
+	local go = travel or 2.2
+	local segLen = radius * sweep / N * 1.1
+	for i = 1, N do
+		local k = (i - 0.5) / N
+		local w = thick * (0.12 + 0.88 * math.sin(k * math.pi))
+		local at = cf * CFrame.Angles(0, (0.5 - k) * sweep, 0)
+		local outer = fxPart({ Size = Vector3.new(segLen, 0.14, w), Color = c1, Transparency = 0.1, CFrame = at * CFrame.new(0, 0, -(radius - w / 2)) })
+		tween(outer, secs, { CFrame = at * CFrame.new(0, 0, -(radius + go - w * 0.2)), Size = Vector3.new(segLen * 1.25, 0.1, w * 0.4), Transparency = 1 }, Enum.EasingStyle.Quad)
+		Debris:AddItem(outer, secs + 0.05)
+		if i > 1 and i < N then
+			local core = fxPart({ Size = Vector3.new(segLen, 0.2, w * 0.38), Color = c2, CFrame = at * CFrame.new(0, 0, -(radius - w * 0.22)) })
+			tween(core, secs * 0.8, { CFrame = at * CFrame.new(0, 0, -(radius + go + 0.2)), Size = Vector3.new(segLen * 1.25, 0.12, w * 0.1), Transparency = 1 }, Enum.EasingStyle.Quad)
+			Debris:AddItem(core, secs)
+		end
+	end
+end
+
+-- A hit: a white flash, two shock rings facing the attacker and streaks flying outward from the point of impact
+function Vfx.impact(at: CFrame, c1: Color3, c2: Color3, scale: number)
+	local flash = fxPart({ Shape = Enum.PartType.Ball, Size = Vector3.one * 1.1 * scale, Color = c2, Transparency = 0.15, CFrame = at })
+	tween(flash, 0.2, { Size = Vector3.one * 3.4 * scale, Transparency = 1 }, Enum.EasingStyle.Quad)
+	Debris:AddItem(flash, 0.25)
+	local facing = at * CFrame.Angles(math.pi / 2, 0, 0)
+	Vfx.ring(facing, c1, 1, 7.5 * scale, 0.32, 0.16)
+	Vfx.ring(facing * CFrame.new(0, 0.6, 0), c2, 0.5, 4.5 * scale, 0.24, 0.12)
+	local n = 7
+	local spin = rng:NextNumber(0, math.pi * 2)
+	for i = 1, n do
+		local dir = at * CFrame.Angles(0, 0, spin + i / n * math.pi * 2) * CFrame.Angles(0, math.pi / 2, 0) * CFrame.Angles(rng:NextNumber(-0.35, 0.35), rng:NextNumber(-0.2, 0.5), 0)
+		local len = rng:NextNumber(1.2, 2.2) * scale
+		local streak = fxPart({ Size = Vector3.new(0.14, 0.14, len), Color = i % 2 == 0 and c1 or c2, CFrame = dir * CFrame.new(0, 0, -(0.8 + len / 2)) })
+		tween(streak, 0.26, { CFrame = dir * CFrame.new(0, 0, -(3.2 * scale + len)), Size = Vector3.new(0.05, 0.05, len * 0.5), Transparency = 1 }, Enum.EasingStyle.Quad)
+		Debris:AddItem(streak, 0.3)
+	end
+end
+
+-- A pillar of light that shoots up from a point and thins away
+function Vfx.pillar(pos: Vector3, c1: Color3, c2: Color3, height: number, width: number)
+	for i, c in { c1, c2 } do
+		local w = width * (i == 1 and 1 or 0.45)
+		local p = fxPart({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(1, w, w), Color = c, Transparency = i == 1 and 0.45 or 0.05, CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, math.pi / 2) })
+		tween(p, 0.14, { Size = Vector3.new(height, w, w), CFrame = CFrame.new(pos + Vector3.new(0, height / 2, 0)) * CFrame.Angles(0, 0, math.pi / 2) }, Enum.EasingStyle.Quad)
+		task.delay(0.14, function()
+			tween(p, 0.3, { Size = Vector3.new(height * 1.15, 0.05, 0.05), Transparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		end)
+		Debris:AddItem(p, 0.5)
+	end
+end
+
+-- Shards of light that burst out of the ground in a ring
+function Vfx.spikes(pos: Vector3, c1: Color3, c2: Color3, n: number, radius: number)
+	local spin = rng:NextNumber(0, math.pi * 2)
+	for i = 1, n do
+		local h = rng:NextNumber(2.2, 4.2)
+		local base = CFrame.new(pos) * CFrame.Angles(0, spin + i / n * math.pi * 2, 0) * CFrame.new(0, 0, -radius) * CFrame.Angles(-0.45, 0, 0)
+		local p = fxPart({ Size = Vector3.new(0.5, 0.2, 0.5), Color = i % 2 == 0 and c1 or c2, CFrame = base })
+		tween(p, 0.12, { Size = Vector3.new(0.5, h, 0.5), CFrame = base * CFrame.new(0, h / 2, 0) }, Enum.EasingStyle.Back)
+		task.delay(0.3, function()
+			tween(p, 0.25, { Size = Vector3.new(0.05, h, 0.05), Transparency = 1 })
+		end)
+		Debris:AddItem(p, 0.6)
+	end
+end
+
 function Vfx.floatText(adorn: Instance, text: string, color: Color3, size: number?)
 	local bb = Instance.new("BillboardGui")
 	bb.Size = UDim2.fromOffset(200, 50)
@@ -170,10 +253,21 @@ local function play(char: Model, clip, speed: number?)
 end
 Vfx.play = play
 
+local dummies, dummiesAt = {}, -100
 local function dummyShake(pos: Vector3)
 	local best, bd = nil, 22
-	for _, d in workspace.World:GetDescendants() do
-		if d.Name == "Dummy" and d:IsA("Model") then
+	-- the list of training dummies is rebuilt every few seconds, not on every strike
+	if os.clock() - dummiesAt > 5 then
+		dummiesAt = os.clock()
+		dummies = {}
+		for _, d in workspace.World:GetDescendants() do
+			if d.Name == "Dummy" and d:IsA("Model") then
+				table.insert(dummies, d)
+			end
+		end
+	end
+	for _, d in dummies do
+		if d.Parent then
 			local home = d:GetAttribute("Home")
 			if home and (home - pos).Magnitude < bd then
 				best, bd = d, (home - pos).Magnitude
@@ -197,11 +291,69 @@ local function dummyShake(pos: Vector3)
 end
 
 -- ===== the main strike effect (all clients draw it for any player in range)
-local BLADE_ARCS = {
-	slashR = { Vector3.new(2.6, 4.2, -4), Vector3.new(-3.2, -1.2, -4.5), 2.4 },
-	slashL = { Vector3.new(-3.4, 1.0, -4), Vector3.new(3.6, 1.6, -4.5), -2.2 },
-	overhead = { Vector3.new(0, 6.2, -3), Vector3.new(0, -1.2, -6), 1.2 },
-}
+-- how the slash plane is rolled for each swing (0 = flat, 90 degrees = straight down)
+local BLADE_ROLL = { slashR = math.rad(-38), slashL = math.rad(28), overhead = math.rad(88) }
+
+-- every Kung Fu style has its own colours, a glow on the fists and its own strike effect
+local function styleGlow(char: Model, st)
+	local want = st and st.id or ""
+	if char:GetAttribute("glowStyle") == want then
+		return
+	end
+	char:SetAttribute("glowStyle", want)
+	for _, n in { "RightHand", "LeftHand" } do
+		local h = char:FindFirstChild(n)
+		if h then
+			local old = h:FindFirstChild("StyleGlow")
+			if old then
+				old:Destroy()
+			end
+			if st then
+				local a = Instance.new("Attachment")
+				a.Name = "StyleGlow"
+				a.Parent = h
+				local e = Instance.new("ParticleEmitter")
+				e.Texture = st.index % 2 == 0 and "rbxasset://textures/particles/sparkles_main.dds" or "rbxasset://textures/particles/fire_main.dds"
+				e.Color = ColorSequence.new(st.c1, st.c2)
+				e.LightEmission = 0.8
+				e.Rate = 10 + st.tier * 3
+				e.Lifetime = NumberRange.new(0.3, 0.6)
+				e.Speed = NumberRange.new(0.5, 2)
+				e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7 + st.tier * 0.08), NumberSequenceKeypoint.new(1, 0) })
+				e.SpreadAngle = Vector2.new(180, 180)
+				e.Parent = a
+				local l = Instance.new("PointLight")
+				l.Color, l.Range, l.Brightness, l.Shadows = st.c1, 6, 0.8, false
+				l.Parent = a
+			end
+		end
+	end
+end
+local function styleFx(st, at: CFrame, hrp: BasePart, heavy: boolean)
+	local k, c1, c2 = st.fx, st.c1, st.c2
+	local s = heavy and 1.5 or 1
+	local feet = hrp.Position - Vector3.new(0, 2.8, 0)
+	if k == "ring" then
+		Vfx.ring(CFrame.new(at.Position), c1, 1, 9 * s, 0.3, 0.25)
+	elseif k == "crescent" then
+		Vfx.crescent(hrp.CFrame * CFrame.new(0, 0.6, -1.5), 3.5 * s, math.rad(120), 1.4, c1, c2, 0.35, 14)
+	elseif k == "burst" then
+		Vfx.burst(at.Position, c1, c2, math.floor(16 * s), 26, 1)
+	elseif k == "pillar" then
+		Vfx.pillar(Vector3.new(at.Position.X, feet.Y, at.Position.Z), c1, c2, 12 * s, 1.4)
+	elseif k == "spikes" then
+		Vfx.spikes(Vector3.new(at.Position.X, feet.Y, at.Position.Z), c1, c2, 5, 2.2 * s)
+	elseif k == "twin" then
+		Vfx.ring(CFrame.new(feet), c1, 2, 12 * s, 0.35, 0.2)
+		Vfx.ring(CFrame.new(feet + Vector3.new(0, 0.1, 0)), c2, 1, 7 * s, 0.3, 0.2)
+	else
+		for i = 1, 3 do
+			task.delay(i * 0.05, function()
+				Vfx.ring(CFrame.new(feet + Vector3.new(0, i * 1.6, 0)), i % 2 == 0 and c1 or c2, 2, 6 * s, 0.3, 0.15)
+			end)
+		end
+	end
+end
 
 function Vfx.strike(player: Player, kind: string, anim: string, moveName: string, combo: number, flow: boolean)
 	local char = player.Character
@@ -219,20 +371,34 @@ function Vfx.strike(player: Player, kind: string, anim: string, moveName: string
 	local st = styleId and Util.byId(Config.styles, styleId)
 	local def = kind == "blade" and sw or st
 	local el = Config.elements[(def and def.element) or "spirit"]
+	if kind ~= "blade" and st and st.c1 then
+		el = { c1 = st.c1, c2 = st.c2 }
+	end
+	styleGlow(char, kind ~= "blade" and st or nil)
 	local cf = hrp.CFrame
 	local front = cf * CFrame.new(0, 0, -5.5)
 	local heavy = combo > 0 and combo % 10 == 0
 
+	Gear.sheath(char, kind ~= "blade")
 	if kind == "blade" then
 		Gear.swingTrail(char, true)
 		task.delay(0.35, function()
 			Gear.swingTrail(char, false)
 		end)
-		local a = BLADE_ARCS[anim]
-		if a then
+		local roll = BLADE_ROLL[anim]
+		if roll then
+			local tier = sw and sw.tier or 1
 			task.delay(0.1, function()
 				if hrp.Parent then
-					Vfx.arc(hrp.CFrame, a[1], a[2], a[3], el.c1, el.c2, 3.2 + (sw and sw.tier or 1) * 0.5, 0.28)
+					local plane = hrp.CFrame * CFrame.new(0, 0.6, 0.5) * CFrame.Angles(0, 0, roll)
+					Vfx.crescent(plane, 4.6 + tier * 0.3, math.rad(150), 1.3 + tier * 0.22, el.c1, C(255, 255, 255):Lerp(el.c2, 0.35), 0.24)
+					-- sparks where the edge lands
+					Vfx.impact(hrp.CFrame * CFrame.new(0, 0.9, -4.6), el.c1, C(255, 255, 255), 0.5 + tier * 0.04)
+					if heavy then
+						Vfx.crescent(plane * CFrame.Angles(0, 0, math.rad(70)), 5.4 + tier * 0.3, math.rad(165), 1.6 + tier * 0.22, el.c2, C(255, 255, 255), 0.3)
+						-- a blade wave that flies on ahead
+						Vfx.crescent(hrp.CFrame * CFrame.new(0, 0.6, -2), 4, math.rad(110), 2.2 + tier * 0.2, el.c1, C(255, 255, 255), 0.5, 20)
+					end
 				end
 			end)
 		end
@@ -241,8 +407,15 @@ function Vfx.strike(player: Player, kind: string, anim: string, moveName: string
 		-- fist/kick: element shockwave at the point of impact
 		local at = cf * CFrame.new(0, anim == "kick" and 0.5 or 0.8, -4.2)
 		task.delay(0.1, function()
-			Vfx.ring(CFrame.new(at.Position) * CFrame.Angles(math.pi / 2, 0, 0) * (cf - cf.Position), el.c1, 1, 8 + (st and st.tier or 1) * 1.5, 0.35, 0.15)
-			Vfx.arc(hrp.CFrame, Vector3.new(-2.5, 0.5, -3.5), Vector3.new(2.5, 0.8, -4.5), 1.6, el.c1, el.c2, 2.0 + (st and st.tier or 1) * 0.3, 0.2)
+			Vfx.impact(at, el.c1, C(255, 255, 255):Lerp(el.c2, 0.4), (heavy and 1.5 or 1) * (0.85 + (st and st.tier or 1) * 0.12))
+			if st and st.fx and hrp.Parent then
+				styleFx(st, at, hrp, heavy)
+			end
+			if heavy then
+				local ground = (at * CFrame.new(0, 0, -1.2)).Position - Vector3.new(0, 3.4, 0)
+				Vfx.pillar(ground, el.c1, C(255, 255, 255), 22, 2.2)
+				Vfx.spikes(ground, el.c1, el.c2, 9, 3.4)
+			end
 		end)
 		Vfx.sound("rbxasset://sounds/swordlunge.wav", 0.28, 1.15 + rng:NextNumber() * 0.3, hrp)
 		if anim == "slam" then
@@ -267,7 +440,7 @@ function Vfx.strike(player: Player, kind: string, anim: string, moveName: string
 		end
 	end
 	task.delay(0.16, function()
-		Vfx.burst(front.Position + Vector3.new(0, 1.5, 0), el.c1, el.c2, heavy and 36 or 12, heavy and 34 or 22, heavy and 1.8 or 1.1)
+		Vfx.burst(front.Position + Vector3.new(0, 1.5, 0), el.c1, el.c2, heavy and 30 or 7, heavy and 34 or 20, heavy and 1.5 or 0.8)
 		dummyShake(front.Position)
 	end)
 	if heavy then
@@ -300,13 +473,13 @@ function Vfx.gain(kind: string, amount: number, mult: number?)
 end
 
 -- ===== big moments
-function Vfx.rankUp(player: Player, rankName: string, rankIndex: number)
+function Vfx.rankUp(player: Player, rankName: string, rankIndex: number, element)
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
 	if not hrp then
 		return
 	end
-	local el = Config.elements[Config.islands[math.clamp(math.floor((rankIndex + 1) / 2), 1, 7)].element]
+	local el = element or Config.elements[Config.islands[math.clamp(math.floor((rankIndex + 1) / 2), 1, #Config.islands)].element]
 	play(char, Anims.triumph)
 	for i = 1, 4 do
 		task.delay(i * 0.12, function()
@@ -341,6 +514,74 @@ function Vfx.bossSlam(pos: Vector3, el)
 		end)
 	end
 	Vfx.shake(1.3, 0.4)
+end
+
+-- throwing star: a spinning star flies out ahead of the player and bursts
+function Vfx.star(player: Player, index: number)
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	local def = Config.stars[index]
+	if not hrp or not def then
+		return
+	end
+	if Anims.jab then
+		play(char, Anims.jab, 1.2)
+	end
+	local star = Instance.new("Part")
+	star.Anchored, star.CanCollide, star.CanQuery, star.CanTouch, star.CastShadow = true, false, false, false, false
+	star.Size = Vector3.new(2.2, 0.3, 2.2)
+	star.Color = def.col
+	star.Material = Enum.Material.Neon
+	local second = star:Clone()
+	local from = hrp.CFrame * CFrame.new(0.8, 0.6, -2)
+	local dir = hrp.CFrame.LookVector
+	star.Parent, second.Parent = fx, fx
+	local t0 = os.clock()
+	local conn
+	conn = RunService.RenderStepped:Connect(function()
+		local u = (os.clock() - t0) / 0.45
+		local pos = from.Position + dir * (u * 42)
+		star.CFrame = CFrame.new(pos) * CFrame.Angles(0, u * 28, 0)
+		second.CFrame = star.CFrame * CFrame.Angles(0, math.pi / 4, 0)
+		if u >= 1 then
+			conn:Disconnect()
+			star:Destroy()
+			second:Destroy()
+			Vfx.burst(pos, def.col, C(255, 255, 255), 16, 24, 1.2)
+			Vfx.ring(CFrame.new(pos) * CFrame.Angles(math.pi / 2, 0, 0), def.col, 1, 9, 0.3, 0.15)
+			dummyShake(pos)
+		end
+	end)
+	Vfx.sound("rbxasset://sounds/swordlunge.wav", 0.3, 1.6, hrp)
+end
+
+-- selling: a fountain of coins around the player
+function Vfx.sell(player: Player)
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not hrp then
+		return
+	end
+	Vfx.burst(hrp.Position + Vector3.new(0, 1, 0), C(255, 214, 60), C(255, 250, 200), 40, 30, 1.5)
+	Vfx.ring(CFrame.new(hrp.Position - Vector3.new(0, 2.8, 0)), C(255, 214, 60), 2, 22, 0.5, 0.3)
+	for i = 1, 10 do
+		local coin = Instance.new("Part")
+		coin.Anchored, coin.CanCollide, coin.CanQuery, coin.CanTouch, coin.CastShadow = true, false, false, false, false
+		coin.Shape = Enum.PartType.Cylinder
+		coin.Size = Vector3.new(0.25, 1.3, 1.3)
+		coin.Color = C(255, 205, 50)
+		coin.Material = Enum.Material.Neon
+		local a = i / 10 * math.pi * 2
+		local start = hrp.Position + Vector3.new(math.cos(a) * 2, 0, math.sin(a) * 2)
+		coin.CFrame = CFrame.new(start) * CFrame.Angles(0, a, 0)
+		coin.Parent = fx
+		tween(coin, 0.5, { CFrame = CFrame.new(start + Vector3.new(math.cos(a) * 3, 7, math.sin(a) * 3)) * CFrame.Angles(0, a + 6, 0), Transparency = 0.2 }, Enum.EasingStyle.Quad)
+		task.delay(0.5, function()
+			tween(coin, 0.3, { CFrame = CFrame.new(hrp.Position + Vector3.new(0, 2, 0)), Size = Vector3.new(0.1, 0.3, 0.3) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		end)
+		Debris:AddItem(coin, 0.85)
+	end
+	Vfx.sound("rbxasset://sounds/electronicpingshort.wav", 0.4, 1.4, hrp)
 end
 
 -- hatch / reveal sparkle

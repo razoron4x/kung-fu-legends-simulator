@@ -1,762 +1,1634 @@
--- All the windows: blades, kung fu styles, auras, pets (+eggs, fusion), islands, rank/rebirth, rewards, settings,
--- trading, and the hatch reveal. Each window has refresh() rebuilding its list from ctx.state (the last Sync).
+-- Every window in the game, built from the Ui kit: tabbed shop (grid + detail pane), Kung Fu styles, auras,
+-- pets and eggs, travel, Altar of Elements, fortune wheel, rewards and codes, karma, the Old Master, store,
+-- leaderboards, duels, trading, settings, plus the hatch reveal and yes/no prompts.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Util = require(ReplicatedStorage.Shared.Util)
 local Ui = require(script.Parent.Ui)
 local Gear = require(script.Parent.Gear)
 local Pets = require(script.Parent.Pets)
-local Vfx = require(script.Parent.Vfx)
+local Icons = require(ReplicatedStorage.Shared.Icons)
+local ArtIds = require(ReplicatedStorage.Shared.ArtIds)
 
 local Panels = {}
 local C = Color3.fromRGB
 local new = Ui.new
+local LEFT, TOP = Enum.TextXAlignment.Left, Enum.TextYAlignment.Top
 
-local ELEM_COLOR = function(e)
-	return Config.elements[e].c1
+-- ===== little pieces of art for cells and rows
+local Art = {}
+function Art.sword(def, spin)
+	return function(parent)
+		Ui.preview(parent, Gear.buildSword(def), { Spin = spin or 0, Tilt = 0.15, Zoom = 0.62 })
+	end
+end
+function Art.pet(def, spin, evo)
+	return function(parent)
+		local col = evo and evo > 0 and Config.EVOS[evo].col
+		if col then
+			local glow = new("Frame", { Size = UDim2.fromScale(0.9, 0.9), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = col, BackgroundTransparency = 0.35 }, parent)
+			Ui.corner(glow, UDim.new(0.5, 0))
+		end
+		-- painted 2D icon when the art set has one; the 3D model is the fallback (and still follows the player)
+		local img = ArtIds["pet_" .. def.id]
+		if img then
+			new("ImageLabel", { Size = UDim2.fromScale(0.94, 0.94), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Image = img, ScaleType = Enum.ScaleType.Fit, ZIndex = 2 }, parent)
+			return
+		end
+		local model = Pets.build(def)
+		Pets.pose(model)
+		Ui.preview(parent, model, { Spin = spin or 0, Tilt = 0.25, Zoom = 1.05 })
+	end
+end
+function Art.belt(def)
+	return function(parent)
+		local function piece(x, y, w, h, col, rot)
+			local f = new("Frame", { Position = UDim2.fromScale(x, y), Size = UDim2.fromScale(w, h), BackgroundColor3 = col, Rotation = rot or 0 }, parent)
+			Ui.corner(f, UDim.new(0.3, 0))
+			Ui.stroke(f, 2.5, Ui.INK)
+		end
+		local dark = def.col:Lerp(C(0, 0, 0), 0.25)
+		piece(0.36, 0.5, 0.1, 0.4, dark, 18)
+		piece(0.54, 0.5, 0.1, 0.4, dark, -18)
+		piece(0.06, 0.34, 0.88, 0.24, def.col)
+		piece(0.41, 0.28, 0.18, 0.36, dark)
+	end
+end
+function Art.orb(c1, c2, icon)
+	return function(parent)
+		local a = new("Frame", { Size = UDim2.fromScale(0.86, 0.86), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Ui.WHITE }, parent)
+		Ui.corner(a, UDim.new(0.5, 0))
+		Ui.stroke(a, 3, Ui.INK)
+		new("UIGradient", { Rotation = 60, Color = ColorSequence.new(c2, c1) }, a)
+		new("UIAspectRatioConstraint", {}, a)
+		if icon then
+			local s = new("Frame", { Size = UDim2.fromScale(0.56, 0.56), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1 }, a)
+			local ic = Ui.icon(s, icon, 10)
+			ic.Size = UDim2.fromScale(1, 1)
+		else
+			local b = new("Frame", { Size = UDim2.fromScale(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = c2 }, a)
+			Ui.corner(b, UDim.new(0.5, 0))
+			Ui.stroke(b, 2.5, Ui.INK)
+		end
+	end
+end
+function Art.egg(egg)
+	return function(parent)
+		local e = new("Frame", { Size = UDim2.fromScale(0.62, 0.84), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = egg.color }, parent)
+		Ui.corner(e, UDim.new(0.5, 0))
+		Ui.stroke(e, 3, Ui.INK)
+		for _, s in { { 0.2, 0.25 }, { 0.55, 0.45 }, { 0.3, 0.65 } } do
+			local d = new("Frame", { Size = UDim2.fromScale(0.24, 0.16), Position = UDim2.fromScale(s[1], s[2]), BackgroundColor3 = egg.color:Lerp(Ui.WHITE, 0.6) }, e)
+			Ui.corner(d, UDim.new(0.5, 0))
+		end
+	end
+end
+function Art.icon(kind)
+	return function(parent)
+		local ic = Ui.icon(parent, kind, 10)
+		ic.Size = UDim2.fromScale(0.8, 0.8)
+		ic.Position = UDim2.fromScale(0.1, 0.1)
+	end
+end
+-- the uploaded picture for an item when there is one, otherwise the drawn fallback
+function Art.image(group, id, fallback, scale)
+	local image = Icons.item(group, id)
+	if not image then
+		return fallback
+	end
+	return function(parent)
+		local s = scale or 0.94
+		new("ImageLabel", { Size = UDim2.fromScale(s, s), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Image = image, ScaleType = Enum.ScaleType.Fit }, parent)
+	end
+end
+-- a plain picture from an image id, or the fallback when there is none
+function Art.pic(image, fallback, scale)
+	if not image then
+		return fallback
+	end
+	return function(parent)
+		local s = scale or 0.94
+		new("ImageLabel", { Size = UDim2.fromScale(s, s), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Image = image, ScaleType = Enum.ScaleType.Fit }, parent)
+	end
+end
+-- chest picture by rarity; falls back to the drawn orb
+function Art.chestArt(chest, streak)
+	local image = Icons.chest(chest.id, streak)
+	if not image then
+		return Art.orb(chest.col, chest.col:Lerp(C(0, 0, 0), 0.3), "chest")
+	end
+	return function(parent)
+		new("ImageLabel", { Size = UDim2.fromScale(0.96, 0.96), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Image = image, ScaleType = Enum.ScaleType.Fit }, parent)
+	end
+end
+function Art.text(text, color)
+	return function(parent)
+		Ui.text(parent, { Size = UDim2.fromScale(1, 1), Text = text, TextScaled = true, TextColor3 = color or Ui.GOLD, Outline = 3 })
+	end
 end
 
--- ===== icon models for viewports
-local function swordModel(def)
-	return Gear.buildSword(def)
-end
-
-local function fistModel(def)
-	local el = Config.elements[def.element]
-	local m = Instance.new("Model")
-	local function p(shape, size, cf, color, mat, tr)
-		local x = Instance.new("Part")
-		x.Anchored = true
-		x.Shape = shape
-		x.Size = size
-		x.CFrame = cf
-		x.Color = color
-		x.Material = mat or Enum.Material.SmoothPlastic
-		x.Transparency = tr or 0
-		x.TopSurface, x.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
-		x.Parent = m
-		return x
-	end
-	local skin = C(240, 190, 150)
-	p(Enum.PartType.Block, Vector3.new(2.2, 1.7, 1.8), CFrame.new(0, 0, 0), skin)
-	for i = -1.5, 1.5 do
-		p(Enum.PartType.Ball, Vector3.new(0.8, 0.8, 0.8), CFrame.new(i * 0.55, 0.15, -1.0), skin)
-	end
-	p(Enum.PartType.Ball, Vector3.new(0.85, 0.85, 0.85), CFrame.new(1.25, -0.4, -0.7), skin)
-	p(Enum.PartType.Block, Vector3.new(2.3, 0.7, 1.9), CFrame.new(0, -1.2, 0.1), C(30, 24, 44))
-	p(Enum.PartType.Ball, Vector3.new(4.4, 4.4, 4.4), CFrame.new(0, 0, 0.8), el.c1, Enum.Material.Neon, 0.65)
-	local ring = p(Enum.PartType.Cylinder, Vector3.new(0.18, 5, 5), CFrame.new(0, 0, 1.2) * CFrame.Angles(0, math.rad(90), 0), el.c2, Enum.Material.Neon, 0.3)
-	m.PrimaryPart = ring
-	return m
-end
-
-local function auraModel(def)
-	local el = Config.elements[def.element]
-	local m = Instance.new("Model")
-	local function p(shape, size, cf, color, mat, tr)
-		local x = Instance.new("Part")
-		x.Anchored = true
-		x.Shape = shape
-		x.Size = size
-		x.CFrame = cf
-		x.Color = color
-		x.Material = mat or Enum.Material.Neon
-		x.Transparency = tr or 0
-		x.Parent = m
-		return x
-	end
-	p(Enum.PartType.Ball, Vector3.one * 2.2, CFrame.new(), el.c2)
-	p(Enum.PartType.Ball, Vector3.one * 3.2, CFrame.new(), el.c1, nil, 0.6)
-	p(Enum.PartType.Cylinder, Vector3.new(0.14, 4.6, 4.6), CFrame.Angles(0, 0, math.rad(90)) * CFrame.Angles(math.rad(90), 0, 0), el.c1, nil, 0.25)
-	p(Enum.PartType.Cylinder, Vector3.new(0.14, 3.8, 3.8), CFrame.Angles(math.rad(60), 0, 0) * CFrame.Angles(0, 0, math.rad(90)), el.c2, nil, 0.3)
-	for i = 1, def.tier + 1 do
-		local a = i / (def.tier + 1) * math.pi * 2
-		p(Enum.PartType.Ball, Vector3.one * 0.6, CFrame.new(math.cos(a) * 2.8, math.sin(a * 2) * 0.8, math.sin(a) * 2.8), el.c2)
-	end
-	m.PrimaryPart = m:FindFirstChildWhichIsA("Part")
-	return m
-end
-
-local function eggModel(egg)
-	local m = Instance.new("Model")
-	local e = Instance.new("Part")
-	e.Anchored = true
-	e.Shape = Enum.PartType.Ball
-	e.Size = Vector3.new(3.4, 4.4, 3.4)
-	e.Color = egg.color
-	e.Material = Enum.Material.SmoothPlastic
-	e.Parent = m
-	for i = 1, 6 do
-		local s = Instance.new("Part")
-		s.Anchored = true
-		s.Shape = Enum.PartType.Ball
-		s.Size = Vector3.one * 0.7
-		local a = i / 6 * math.pi * 2
-		s.CFrame = CFrame.new(math.cos(a) * 1.55, math.sin(i * 1.7) * 1.2, math.sin(a) * 1.55)
-		s.Color = egg.color:Lerp(C(255, 255, 255), 0.6)
-		s.Material = Enum.Material.Neon
-		s.Parent = m
-	end
-	m.PrimaryPart = e
-	return m
-end
-
-function Panels.build(gui, ctx)
+function Panels.build(app, ctx)
 	local P = {}
-	local st = function()
+	local player = ctx.player
+	local windows = {}
+	local function S()
 		return ctx.state
 	end
-	local function attr(name)
-		return ctx.player:GetAttribute(name) or 0
+	local function toast(text, kind)
+		ctx.hud.toast(text, kind)
 	end
-
-	-- ============================================================ generic grid card
-	local function tag(parent, text, color, x)
-		local t = Ui.pill(parent, { Size = UDim2.fromOffset(78, 20), Position = UDim2.new(0, x or 8, 0, 8) })
-		Ui.fill(t, color, false)
-		Ui.text(t, { Size = UDim2.fromScale(1, 1), Text = text, TextSize = 11, Outline = 1.2 })
-		return t
-	end
-
-	local function card(parent, opts)
-		local f = Ui.card(parent, { Size = UDim2.fromOffset(196, 262), BackgroundColor3 = Ui.PANEL2 }, Ui.PANEL2)
-		local ec = opts.rarity and Config.rarity[opts.rarity].color or ELEM_COLOR(opts.element or "spirit")
-		local stroke = f:FindFirstChildOfClass("UIStroke")
-		stroke.Color = opts.owned and ec or Ui.INK
-		stroke.Thickness = opts.equipped and 4 or 2.5
-		local top = new("Frame", { Size = UDim2.new(1, -12, 0, 118), Position = UDim2.fromOffset(6, 6), BackgroundColor3 = Ui.WHITE }, f)
-		Ui.corner(top, 10)
-		Ui.fill(top, ec:Lerp(C(30, 20, 50), 0.62), false)
-		if opts.model then
-			local holder = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ClipsDescendants = true }, top)
-			Ui.preview(holder, opts.model, { Spin = opts.spin, Tilt = opts.tilt })
-		end
-		if opts.tag then
-			tag(f, opts.tag, opts.tagColor or "violet", 10)
-		end
-		Ui.text(f, { Size = UDim2.new(1, -12, 0, 24), Position = UDim2.fromOffset(6, 128), Text = opts.name, TextSize = 17, TextScaled = false, TextWrapped = true })
-		for i, line in opts.lines or {} do
-			Ui.text(f, { Size = UDim2.new(1, -12, 0, 17), Position = UDim2.fromOffset(6, 152 + (i - 1) * 17), Text = line, TextSize = 13, Font = Ui.BODY, TextColor3 = C(220, 212, 250), Outline = 1.2 })
-		end
-		if opts.btn then
-			Ui.button(f, { Text = opts.btn, Color = opts.btnColor or "gold", Size = UDim2.new(1, -20, 0, 40), Position = UDim2.new(0, 10, 1, -50), TextSize = 16, Click = opts.click })
-		end
-		if opts.equipped then
-			local e = Ui.pill(f, { Size = UDim2.fromOffset(78, 22), Position = UDim2.new(1, -86, 0, 8) })
-			Ui.fill(e, "jade", true)
-			Ui.text(e, { Size = UDim2.fromScale(1, 1), Text = "EQUIPPED", TextSize = 11, Outline = 1.2 })
-		end
-		return f
-	end
-
-	local function grid(win)
-		local sc = Ui.scroll(win.body, { Size = UDim2.new(1, 0, 1, 0), Position = UDim2.new() })
-		new("UIGridLayout", { CellSize = UDim2.fromOffset(196, 262), CellPadding = UDim2.fromOffset(12, 12), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Center }, sc)
-		new("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 12) }, sc)
-		return sc
-	end
-
-	local function clearGrid(sc)
-		for _, c in sc:GetChildren() do
-			if not c:IsA("UIGridLayout") and not c:IsA("UIPadding") and not c:IsA("UIListLayout") then
-				c:Destroy()
-			end
-		end
-	end
-
 	local function act(action, arg)
 		local ok, msg = ctx.call(action, arg)
-		if msg and msg ~= "" then
-			ctx.hud.toast(msg, ok and "good" or "bad")
+		if type(msg) == "string" and msg ~= "" then
+			toast(msg, ok and "good" or "bad")
 		end
-		return ok
+		return ok, msg
 	end
-
-	local function bigWindow(title, color)
-		local w = Ui.window(gui, title, UDim2.fromOffset(700, 560), color)
+	local function found(island)
+		return S().found[tostring(island)] == true
+	end
+	local function window(name, title, size, color)
+		local w = Ui.window(app, title, size, color)
+		w.onOpen = function()
+			if w.refresh then
+				w.refresh()
+			end
+		end
+		P[name] = w
+		table.insert(windows, w)
 		return w
 	end
 
-	-- ============================================================ blades / styles / auras
-	local function shopPanel(title, color, list, ownKey, equipKey, buyAction, equipAction, currency, builder, linesFn, tagColorFn)
-		local win = bigWindow(title, color)
-		local sc = grid(win)
-		local function refresh()
-			clearGrid(sc)
-			local s = st()
-			for i, def in list do
-				local owned = s[ownKey][def.id]
-				local equipped = s[equipKey] == def.id
-				local btn, bc, click
-				if equipped then
-					btn, bc = "EQUIPPED", "slate"
-				elseif owned then
-					btn, bc, click = "EQUIP", "jade", function() act(equipAction, def.id) end
-				else
-					btn, bc, click = Util.fmt(def.price) .. (currency == "coins" and " Coins" or " Chi"), (attr(currency) >= def.price) and "gold" or "red", function() act(buyAction, def.id) end
-				end
-				local c = card(sc, {
-					name = def.name, element = def.element, owned = owned, equipped = equipped, model = builder(def),
-					lines = linesFn(def), btn = btn, btnColor = bc, click = click, tag = Config.elements[def.element].name, tagColor = tagColorFn(def),
-					spin = 0.7,
-				})
-				c.LayoutOrder = i
-			end
-		end
-		win.refresh = refresh
-		win.onOpen = refresh
-		return win
-	end
-
-	P.blades = shopPanel("BLADES  -  swing for Coins", "red", Config.swords, "swords", "sword", "buy_sword", "equip_sword", "coins", swordModel, function(def)
-		return { "Coins x" .. Util.fmt(def.mult), Config.rarity[def.tier].name .. " blade" }
-	end, function(def)
-		return "red"
-	end)
-	P.styles = shopPanel("KUNG FU STYLES  -  train for Chi", "azure", Config.styles, "styles", "style", "buy_style", "equip_style", "chi", fistModel, function(def)
-		local m = {}
-		for _, mv in def.moves do
-			table.insert(m, mv[1])
-		end
-		return { "Chi x" .. Util.fmt(def.mult), table.concat(m, " / ") }
-	end, function()
-		return "azure"
-	end)
-	P.auras = shopPanel("AURAS  -  bonus + element harmony", "violet", Config.auras, "auras", "aura", "buy_aura", "equip_aura", "chi", auraModel, function(def)
-		return { ("+%d%% all gains"):format(def.bonus * 100), "Tier " .. def.tier }
-	end, function()
-		return "violet"
-	end)
-	do
-		local win = P.auras
-		local oldRefresh = win.refresh
-		local off = Ui.button(win.header, { Text = "AURA OFF", Color = "slate", Size = UDim2.fromOffset(120, 40), Position = UDim2.new(1, -190, 0, 8), TextSize = 15, ZIndex = 22, Click = function()
-			act("equip_aura", "none")
-			oldRefresh()
-		end })
-	end
-
-	-- ============================================================ pets
-	do
-		local win = bigWindow("PETS  -  helpers that boost Chi", "jade")
-		P.pets = win
-		local tabs = { "Pets", "Eggs", "Fuse" }
-		local current = "Pets"
-		local tabBar = new("Frame", { Size = UDim2.new(1, 0, 0, 40), BackgroundTransparency = 1 }, win.body)
-		local tabButtons = {}
-		for i, name in tabs do
-			tabButtons[name] = Ui.button(tabBar, { Text = name:upper(), Color = "slate", Size = UDim2.fromOffset(120, 36), Position = UDim2.fromOffset((i - 1) * 128, 0), TextSize = 16, Click = function()
-				current = name
-				win.refresh()
-			end })
-		end
-		local info = Ui.text(tabBar, { Size = UDim2.fromOffset(300, 36), Position = UDim2.new(1, -300, 0, 0), Text = "", TextSize = 16, Font = Ui.BODY, TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = Ui.GOLD })
-		local sc = Ui.scroll(win.body, { Size = UDim2.new(1, 0, 1, -48), Position = UDim2.fromOffset(0, 48) })
-		new("UIGridLayout", { CellSize = UDim2.fromOffset(196, 262), CellPadding = UDim2.fromOffset(12, 12), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Center }, sc)
-		new("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 12) }, sc)
-
-		local function oddsLine(egg)
-			local total, parts = 0, {}
-			for _, w in egg.pool do
-				total += w
-			end
-			local keys = {}
-			for id in egg.pool do
-				table.insert(keys, id)
-			end
-			table.sort(keys, function(a, b)
-				return egg.pool[a] > egg.pool[b]
-			end)
-			for _, id in keys do
-				table.insert(parts, ("%s %.0f%%"):format(Config.petById[id].name:match("^(%S+)"), egg.pool[id] / total * 100))
-			end
-			return parts
-		end
-
-		function win.refresh()
-			clearGrid(sc)
-			for name, b in tabButtons do
-				b.setColor(name == current and "jade" or "slate")
-			end
-			local s = st()
-			local slots = Util.petSlots(s)
-			info.Text = ("Equipped %d / %d    Boost +%d%% Chi"):format(#s.equipped, slots, Util.petBoost(s) * 100)
-			if current == "Pets" then
-				if #s.pets == 0 then
-					Ui.text(sc, { Size = UDim2.new(1, 0, 0, 40), Text = "No pets yet - open the Eggs tab!", TextSize = 20 })
-				end
-				-- group display: sort by rarity desc
-				local sorted = table.clone(s.pets)
-				table.sort(sorted, function(a, b)
-					local ra, rb = Config.petById[a.id].rarity, Config.petById[b.id].rarity
-					return ra == rb and a.uid < b.uid or ra > rb
-				end)
-				for i, p in sorted do
-					local def = Config.petById[p.id]
-					local eq = table.find(s.equipped, p.uid) ~= nil
-					local c = card(sc, {
-						name = def.name, rarity = def.rarity, owned = true, equipped = eq, model = (Pets.build(def)), spin = 0.9, tilt = 0.1,
-						lines = { ("Chi +%d%%"):format(def.boost * 100), Config.rarity[def.rarity].name }, tag = Config.rarity[def.rarity].name,
-						tagColor = Ui.shade(Config.rarity[def.rarity].color), btn = eq and "PUT AWAY" or "EQUIP", btnColor = eq and "slate" or "jade",
-						click = function()
-							act("equip_pet", p.uid)
-							win.refresh()
-						end,
-					})
-					c.LayoutOrder = i
-				end
-			elseif current == "Eggs" then
-				local free = os.time() - (s.lastFreeEgg or 0) >= 3600
-				local fc = card(sc, {
-					name = "Free Meadow Egg", element = "spirit", owned = true, model = eggModel(Config.eggs[1]), lines = { free and "Ready to hatch!" or "Ready every hour", "Always free" },
-					btn = free and "HATCH FREE" or "WAIT", btnColor = free and "jade" or "slate", tag = "FREE", tagColor = "jade",
-					click = function()
-						if free then
-							act("freeegg")
-						end
-					end,
-				})
-				fc.LayoutOrder = 0
-				for i, egg in Config.eggs do
-					local locked = (s.rank or 1) < Config.islands[egg.island].rank
-					local odds = oddsLine(egg)
-					local cur = egg.currency
-					local c = card(sc, {
-						name = egg.name, element = "spirit", owned = not locked, model = eggModel(egg),
-						lines = { odds[1] or "", odds[2] or "", odds[3] or "", odds[4] or "" }, tag = locked and "LOCKED" or "x1", tagColor = locked and "red" or "azure",
-						btn = locked and ("Rank: " .. Config.ranks[Config.islands[egg.island].rank].name) or (Util.fmt(egg.price) .. (cur == "coins" and " Coins" or " Chi")),
-						btnColor = locked and "slate" or (attr(cur) >= egg.price and "gold" or "red"),
-						click = function()
-							if not locked then
-								act("hatch", egg.id)
-							end
-						end,
-					})
-					c.LayoutOrder = i
-				end
-			else
-				Ui.text(sc, { Size = UDim2.new(1, 0, 0, 36), Text = ("Fuse %d of the same pet (not equipped) into a random pet of the next rarity"):format(Config.FUSE_COUNT), TextSize = 16, Font = Ui.BODY, TextWrapped = true })
-				local counts = {}
-				for _, p in s.pets do
-					if not table.find(s.equipped, p.uid) then
-						counts[p.id] = (counts[p.id] or 0) + 1
-					end
-				end
-				local i = 0
-				for _, def in Config.pets do
-					local n = counts[def.id] or 0
-					if n > 0 and def.rarity < 5 then
-						i += 1
-						local ready = n >= Config.FUSE_COUNT
-						local c = card(sc, {
-							name = def.name, rarity = def.rarity, owned = true, model = (Pets.build(def)), spin = 0.6, tilt = 0.1,
-							lines = { ("Owned (spare): %d"):format(n), "-> " .. Config.rarity[def.rarity + 1].name }, tag = Config.rarity[def.rarity].name, tagColor = Ui.shade(Config.rarity[def.rarity].color),
-							btn = ready and "FUSE x3" or ("Need " .. Config.FUSE_COUNT), btnColor = ready and "violet" or "slate",
-							click = function()
-								if ready then
-									act("fuse", def.id)
-								end
-							end,
-						})
-						c.LayoutOrder = i
-					end
-				end
-			end
-		end
-		win.onOpen = win.refresh
-	end
-
-	-- ============================================================ islands
-	do
-		local win = Ui.window(gui, "SKY ISLANDS", UDim2.fromOffset(640, 560), "azure")
-		P.islands = win
-		local sc = Ui.scroll(win.body, { Size = UDim2.new(1, 0, 1, 0) })
-		new("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }, sc)
-		function win.refresh()
+	-- ===== scrolling list of row cards
+	local function rows(parent, props)
+		local sc = Ui.scroll(parent, props)
+		new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, sc)
+		new("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 14), PaddingBottom = UDim.new(0, 4) }, sc)
+		local self = {}
+		function self.set(list)
 			for _, c in sc:GetChildren() do
 				if c:IsA("Frame") then
 					c:Destroy()
 				end
 			end
-			local rank = st().rank or 1
-			for i, def in Config.islands do
-				local open = rank >= def.rank
-				local f = Ui.card(sc, { Size = UDim2.new(1, -12, 0, 92), LayoutOrder = i }, Ui.PANEL2)
-				local sw = new("Frame", { Size = UDim2.fromOffset(78, 78), Position = UDim2.fromOffset(7, 7), BackgroundColor3 = Ui.WHITE }, f)
-				Ui.corner(sw, 12)
-				Ui.fill(sw, def.accent, true)
-				Ui.text(sw, { Size = UDim2.fromScale(1, 1), Text = tostring(i), TextSize = 40 })
-				Ui.text(f, { Size = UDim2.new(1, -330, 0, 28), Position = UDim2.fromOffset(96, 10), Text = def.name, TextSize = 22, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = def.accent })
-				Ui.text(f, { Size = UDim2.new(1, -330, 0, 20), Position = UDim2.fromOffset(96, 40), Text = def.blurb, TextSize = 14, Font = Ui.BODY, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = C(220, 212, 250), Outline = 1 })
-				Ui.text(f, { Size = UDim2.new(1, -330, 0, 20), Position = UDim2.fromOffset(96, 62), Text = ("Ring x%d   |   needs %s"):format(def.mult, Config.ranks[def.rank].name), TextSize = 14, Font = Ui.BODY, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = open and C(130, 255, 190) or C(255, 130, 130), Outline = 1 })
-				Ui.button(f, { Text = open and "TRAVEL" or "LOCKED", Color = open and "jade" or "slate", Size = UDim2.fromOffset(140, 50), Position = UDim2.new(1, -152, 0.5, -25), TextSize = 20, Click = function()
-					if open then
-						win.close()
-						act("travel", def.id)
-					else
-						ctx.hud.toast("Reach " .. Config.ranks[def.rank].name .. " to unlock " .. def.name, "bad")
-					end
-				end })
+			for i, r in list do
+				local h = r.height or 74
+				local card = Ui.card(sc, { Size = UDim2.new(1, 0, 0, h), LayoutOrder = i }, r.color or C(96, 150, 232))
+				local x = 12
+				if r.art then
+					local box = new("Frame", { Position = UDim2.fromOffset(8, 8), Size = UDim2.fromOffset(h - 16, h - 16), BackgroundTransparency = 1 }, card)
+					r.art(box)
+					x = h + 4
+				end
+				-- a short row cannot stack the price above the button, so the price sits beside it
+				local beside = r.button and r.price and h < 80
+				local right = beside and 292 or (r.button or r.price) and 172 or 12
+				Ui.text(card, { Position = UDim2.fromOffset(x, 6), Size = UDim2.new(1, -x - right, 0, 26), Text = r.title, TextSize = 21, TextXAlignment = LEFT, TextColor3 = r.titleColor or Ui.WHITE, TextTruncate = Enum.TextTruncate.AtEnd })
+				if r.sub then
+					Ui.text(card, { Position = UDim2.fromOffset(x, 33), Size = UDim2.new(1, -x - right, 0, h - 38), Text = r.sub, TextSize = 15, TextWrapped = true, TextXAlignment = LEFT, TextYAlignment = TOP, TextColor3 = r.subColor or C(255, 244, 190), Outline = 2 })
+				end
+				if r.price then
+					local pr = new("Frame", { Position = beside and UDim2.new(1, -282, 0, h / 2 - 12) or UDim2.new(1, -162, 0, r.button and 6 or (h / 2 - 12)), Size = UDim2.fromOffset(beside and 112 or 152, 24), BackgroundTransparency = 1 }, card)
+					Ui.icon(pr, r.price[2], 22)
+					Ui.text(pr, { Position = UDim2.fromOffset(28, 0), Size = UDim2.new(1, -28, 1, 0), Text = type(r.price[1]) == "number" and Util.fmt(r.price[1]) or r.price[1], TextSize = 18, TextXAlignment = LEFT })
+				end
+				if r.button then
+					Ui.button(card, { Text = r.button[1], Color = r.button[2], Size = UDim2.fromOffset(152, 36), Position = beside and UDim2.new(1, -162, 0.5, -18) or UDim2.new(1, -162, 1, -44), TextSize = 17, TextScaled = true, Click = r.button[3] })
+				end
 			end
 		end
-		win.onOpen = win.refresh
+		return self
 	end
 
-	-- ============================================================ rank + rebirth
-	do
-		local win = Ui.window(gui, "RANK & REBIRTH", UDim2.fromOffset(560, 520), "violet")
-		P.rank = win
-		local body = win.body
-		local rankT = Ui.text(body, { Size = UDim2.new(1, 0, 0, 36), Text = "", TextSize = 30, TextColor3 = Ui.GOLD })
-		local reqT = Ui.text(body, { Size = UDim2.new(1, 0, 0, 60), Position = UDim2.fromOffset(0, 44), Text = "", TextSize = 17, Font = Ui.BODY, TextWrapped = true })
-		local rankBtn = Ui.button(body, { Text = "RANK UP", Color = "jade", Size = UDim2.fromOffset(240, 54), Position = UDim2.new(0.5, -120, 0, 112), TextSize = 24 })
-		local div = new("Frame", { Size = UDim2.new(1, 0, 0, 2), Position = UDim2.fromOffset(0, 184), BackgroundColor3 = Ui.GOLD, BackgroundTransparency = 0.6 }, body)
-		local rbT = Ui.text(body, { Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOffset(0, 196), Text = "REBIRTH", TextSize = 26, TextColor3 = C(255, 130, 130) })
-		local rbInfo = Ui.text(body, { Size = UDim2.new(1, 0, 0, 100), Position = UDim2.fromOffset(0, 230), Text = "", TextSize = 16, Font = Ui.BODY, TextWrapped = true })
-		local rbBtn = Ui.button(body, { Text = "REBIRTH", Color = "red", Size = UDim2.fromOffset(240, 54), Position = UDim2.new(0.5, -120, 0, 344), TextSize = 24 })
-		function win.refresh()
-			local s = st()
-			local rank = s.rank or 1
-			rankT.Text = Config.ranks[rank].name
-			local nxt = Config.ranks[rank + 1]
-			if nxt then
-				reqT.Text = ("Next: %s\nMastery %s / %s    Chi %s / %s"):format(nxt.name, Util.fmt(attr("mastery")), Util.fmt(nxt.need), Util.fmt(attr("chi")), Util.fmt(nxt.chi))
-				local ready = attr("mastery") >= nxt.need and attr("chi") >= nxt.chi
-				rankBtn.setColor(ready and "jade" or "slate")
-				rankBtn.Activated:Connect(function() end)
-			else
-				reqT.Text = "You reached the final rank. Rebirth to climb again, stronger."
-			end
-			local r = s.rebirths or 0
-			rbInfo.Text = ("Rebirths: %d   (x%.1f permanent)\nNext: x%.1f gains, +1 pet slot every 2 rebirths.\nResets Coins, Chi, Mastery, Rank, Blades and Styles. You KEEP pets, auras and codes.\nRequires rank: %s"):format(r, Util.rebirthMult(s), 1 + (r + 1) * 0.5, Config.ranks[Config.REBIRTH_RANK].name)
-			rbBtn.setColor(rank >= Config.REBIRTH_RANK and "red" or "slate")
-		end
-		rankBtn.Activated:Connect(function()
-			act("rankup")
-			win.refresh()
-		end)
-		rbBtn.Activated:Connect(function()
-			if (st().rank or 1) >= Config.REBIRTH_RANK then
-				if act("rebirth") then
-					win.close()
-				end
-			else
-				ctx.hud.toast("Reach " .. Config.ranks[Config.REBIRTH_RANK].name .. " first", "bad")
-			end
-		end)
-		win.onOpen = win.refresh
-		ctx.onSync(function()
-			if win.root.Visible then
-				win.refresh()
-			end
-		end)
-	end
+	-- ===== catalog: grid of cells on the left, detail pane on the right
+	-- spec: list() -> entries; key(e); art(e) -> fn(parent); cell(e) -> { tag, state }; detail(e, D)
+	local function catalog(parent, spec)
+		local frame = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, parent)
+		local grid = Ui.scroll(frame, { Size = UDim2.new(0.6, -6, 1, 0) })
+		new("UIGridLayout", { CellSize = UDim2.fromOffset(spec.cellW or 112, spec.cellH or 122), CellPadding = UDim2.fromOffset(9, 9), SortOrder = Enum.SortOrder.LayoutOrder }, grid)
+		new("UIPadding", { PaddingTop = UDim.new(0, 5), PaddingLeft = UDim.new(0, 5), PaddingBottom = UDim.new(0, 5) }, grid)
+		local pane = Ui.card(frame, { Position = UDim2.new(0.6, 6, 0, 0), Size = UDim2.new(0.4, -6, 1, 0) }, C(70, 120, 214))
+		local holder
+		local cells, sig, selected = {}, nil, nil
+		local self = { frame = frame }
 
-	-- ============================================================ rewards (daily, free egg, codes)
-	do
-		local win = Ui.window(gui, "REWARDS", UDim2.fromOffset(520, 440), "gold")
-		P.rewards = win
-		local b = win.body
-		local streakT = Ui.text(b, { Size = UDim2.new(1, 0, 0, 30), Text = "", TextSize = 20, TextColor3 = Ui.GOLD })
-		local daily = Ui.button(b, { Text = "CLAIM DAILY REWARD", Color = "jade", Size = UDim2.fromOffset(320, 54), Position = UDim2.new(0.5, -160, 0, 40), TextSize = 20, Click = function() act("daily") end })
-		local egg = Ui.button(b, { Text = "FREE EGG", Color = "violet", Size = UDim2.fromOffset(320, 54), Position = UDim2.new(0.5, -160, 0, 104), TextSize = 20, Click = function()
-			act("freeegg")
-			win.close()
-		end })
-		Ui.text(b, { Size = UDim2.new(1, 0, 0, 24), Position = UDim2.fromOffset(0, 184), Text = "PROMO CODE", TextSize = 20 })
-		local box = new("TextBox", { Size = UDim2.fromOffset(320, 46), Position = UDim2.new(0.5, -160, 0, 214), BackgroundColor3 = C(14, 8, 26), TextColor3 = Ui.WHITE, PlaceholderText = "Enter code", PlaceholderColor3 = C(150, 140, 190), Font = Ui.TITLE, TextSize = 22, ClearTextOnFocus = false, Text = "" }, b)
-		Ui.corner(box, 10)
-		Ui.stroke(box, 2, Ui.GOLD)
-		Ui.button(b, { Text = "REDEEM", Color = "gold", Size = UDim2.fromOffset(200, 48), Position = UDim2.new(0.5, -100, 0, 272), TextSize = 20, Click = function()
-			act("code", box.Text)
-			box.Text = ""
-		end })
-		Ui.text(b, { Size = UDim2.new(1, 0, 0, 40), Position = UDim2.fromOffset(0, 332), Text = "New codes drop with every video. Follow for more!", TextSize = 14, Font = Ui.BODY, TextWrapped = true, TextColor3 = C(220, 212, 250) })
-		function win.refresh()
-			local s = st()
-			streakT.Text = ("Daily streak: %d day(s)"):format(s.streak or 0)
-			local free = os.time() - (s.lastFreeEgg or 0) >= 3600
-			egg.setText(free and "FREE EGG READY" or ("Free egg in %d min"):format(math.ceil((3600 - (os.time() - s.lastFreeEgg)) / 60)))
-			egg.setColor(free and "violet" or "slate")
-			local day = os.time() // 86400
-			local can = day ~= (s.lastDaily or 0) // 86400
-			daily.setColor(can and "jade" or "slate")
-			daily.setText(can and "CLAIM DAILY REWARD" or "Come back tomorrow")
-		end
-		win.onOpen = win.refresh
-	end
-
-	-- ============================================================ settings
-	do
-		local win = Ui.window(gui, "SETTINGS", UDim2.fromOffset(440, 440), "slate")
-		P.settings = win
-		local y = 0
-		local function toggle(label, get, set)
-			local row = new("Frame", { Size = UDim2.new(1, 0, 0, 52), Position = UDim2.fromOffset(0, y), BackgroundTransparency = 1 }, win.body)
-			y += 60
-			Ui.text(row, { Size = UDim2.new(1, -150, 1, 0), Text = label, TextSize = 20, TextXAlignment = Enum.TextXAlignment.Left })
-			local b
-			b = Ui.button(row, { Text = get() and "ON" or "OFF", Color = get() and "jade" or "slate", Size = UDim2.fromOffset(120, 44), Position = UDim2.new(1, -120, 0.5, -22), TextSize = 20, Click = function()
-				set(not get())
-				b.setText(get() and "ON" or "OFF")
-				b.setColor(get() and "jade" or "slate")
-			end })
-		end
-		toggle("Sound effects", function() return Vfx.soundOn end, function(v) Vfx.soundOn = v end)
-		toggle("Auto-train (free from Disciple)", function() return ctx.auto end, function(v) ctx.toggleAuto() end)
-		toggle("Camera shake", function() return ctx.shakeOn end, function(v) ctx.shakeOn = v end)
-		toggle("Clip mode (hides the UI)", function() return ctx.clipMode end, function(v) ctx.setClipMode(v) end)
-		Ui.text(win.body, { Size = UDim2.new(1, 0, 0, 60), Position = UDim2.fromOffset(0, y + 4), Text = "Hold the mouse (or the STRIKE button) to train. Q swaps Blade / Kung Fu. Alternate both for Dual Flow x1.5!", TextSize = 14, Font = Ui.BODY, TextWrapped = true, TextColor3 = C(220, 212, 250) })
-	end
-
-	-- ============================================================ trade
-	do
-		local win = Ui.window(gui, "TRADING", UDim2.fromOffset(820, 600), "jade")
-		P.trade = win
-		local body = win.body
-		local pick = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, body)
-		local session = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false }, body)
-		local plist = Ui.scroll(pick, { Size = UDim2.new(1, 0, 1, 0) })
-		new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, plist)
-		function win.refreshPick()
-			for _, c in plist:GetChildren() do
-				if c:IsA("Frame") then
-					c:Destroy()
+		local function drawPane()
+			if holder then
+				holder:Destroy()
+			end
+			holder = new("Frame", { Size = UDim2.new(1, -20, 1, -16), Position = UDim2.fromOffset(10, 8), BackgroundTransparency = 1 }, pane)
+			new("UIListLayout", { Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Center }, holder)
+			local entry
+			for _, e in spec.list() do
+				if tostring(spec.key(e)) == selected then
+					entry = e
 				end
 			end
-			local n = 0
-			for _, p in Players:GetPlayers() do
-				if p ~= ctx.player then
-					n += 1
-					local f = Ui.card(plist, { Size = UDim2.new(1, -12, 0, 64), LayoutOrder = n }, Ui.PANEL2)
-					Ui.text(f, { Size = UDim2.new(1, -200, 1, 0), Position = UDim2.fromOffset(16, 0), Text = p.DisplayName, TextSize = 22, TextXAlignment = Enum.TextXAlignment.Left })
-					Ui.button(f, { Text = "TRADE", Color = "jade", Size = UDim2.fromOffset(130, 44), Position = UDim2.new(1, -144, 0.5, -22), TextSize = 20, Click = function()
-						act("trade_request", p.UserId)
-					end })
-				end
-			end
-			if n == 0 then
-				Ui.text(plist, { Size = UDim2.new(1, 0, 0, 60), Text = "No other players here yet. Invite a friend!", TextSize = 20 })
-			end
-		end
-
-		-- session UI
-		local titleT = Ui.text(session, { Size = UDim2.new(1, 0, 0, 28), Text = "", TextSize = 22 })
-		local function side(x, w, title)
-			local f = Ui.card(session, { Size = UDim2.new(0, w, 0, 210), Position = UDim2.fromOffset(x, 34) }, Ui.PANEL2)
-			Ui.text(f, { Size = UDim2.new(1, 0, 0, 22), Position = UDim2.fromOffset(0, 4), Text = title, TextSize = 16, TextColor3 = Ui.GOLD })
-			local sc = Ui.scroll(f, { Size = UDim2.new(1, -12, 1, -64), Position = UDim2.fromOffset(6, 28) })
-			new("UIGridLayout", { CellSize = UDim2.fromOffset(110, 40), CellPadding = UDim2.fromOffset(6, 6), SortOrder = Enum.SortOrder.LayoutOrder }, sc)
-			local coinT = Ui.text(f, { Size = UDim2.new(1, 0, 0, 26), Position = UDim2.new(0, 0, 1, -30), Text = "", TextSize = 16, TextColor3 = C(255, 214, 80) })
-			local lockT = Ui.text(f, { Size = UDim2.fromOffset(100, 20), Position = UDim2.new(1, -106, 0, 6), Text = "", TextSize = 13, TextColor3 = C(130, 255, 190) })
-			return { frame = f, scroll = sc, coin = coinT, lock = lockT }
-		end
-		local mine = side(0, 400, "YOUR OFFER")
-		local theirs = side(412, 372, "THEIR OFFER")
-		local fairBack = new("Frame", { Size = UDim2.new(1, 0, 0, 14), Position = UDim2.fromOffset(0, 252), BackgroundColor3 = C(14, 8, 26) }, session)
-		Ui.corner(fairBack, UDim.new(0.5, 0))
-		local fairFill = new("Frame", { Size = UDim2.fromScale(0.5, 1), BackgroundColor3 = Ui.WHITE }, fairBack)
-		Ui.corner(fairFill, UDim.new(0.5, 0))
-		Ui.fill(fairFill, "jade", false)
-		local fairT = Ui.text(session, { Size = UDim2.new(1, 0, 0, 20), Position = UDim2.fromOffset(0, 268), Text = "", TextSize = 14, Font = Ui.BODY })
-		local coinBox = new("TextBox", { Size = UDim2.fromOffset(180, 38), Position = UDim2.fromOffset(0, 298), BackgroundColor3 = C(14, 8, 26), TextColor3 = Ui.WHITE, PlaceholderText = "Coins to add", PlaceholderColor3 = C(150, 140, 190), Font = Ui.TITLE, TextSize = 16, Text = "", ClearTextOnFocus = false }, session)
-		Ui.corner(coinBox, 8)
-		Ui.stroke(coinBox, 2, Ui.GOLD)
-		coinBox.FocusLost:Connect(function()
-			act("trade_coins", tonumber(coinBox.Text) or 0)
-		end)
-		local lockBtn = Ui.button(session, { Text = "LOCK OFFER", Color = "gold", Size = UDim2.fromOffset(170, 44), Position = UDim2.fromOffset(196, 294), TextSize = 18, Click = function() act("trade_lock") end })
-		local confBtn = Ui.button(session, { Text = "CONFIRM", Color = "jade", Size = UDim2.fromOffset(170, 44), Position = UDim2.fromOffset(378, 294), TextSize = 18, Click = function() act("trade_confirm") end })
-		Ui.button(session, { Text = "CANCEL", Color = "red", Size = UDim2.fromOffset(130, 44), Position = UDim2.fromOffset(560, 294), TextSize = 18, Click = function() act("trade_cancel") end })
-		-- inventory picker
-		local inv = Ui.scroll(session, { Size = UDim2.new(1, 0, 0, 166), Position = UDim2.fromOffset(0, 346) })
-		new("UIGridLayout", { CellSize = UDim2.fromOffset(150, 40), CellPadding = UDim2.fromOffset(6, 6), SortOrder = Enum.SortOrder.LayoutOrder }, inv)
-
-		local function chip(parent, text, color, click, order)
-			local b = Ui.button(parent, { Text = text, Color = color, Size = UDim2.fromOffset(110, 40), TextSize = 12, Click = click, LayoutOrder = order or 0 })
-			b.Label.TextScaled = true
-			return b
-		end
-		local function itemName(it)
-			if it.kind == "pet" then
-				local d = Config.petById[it.petId]
-				return d and d.name or "Pet"
-			end
-			local list = it.kind == "sword" and Config.swords or it.kind == "style" and Config.styles or Config.auras
-			local d = Util.byId(list, it.id)
-			return d and d.name or it.id
-		end
-
-		function win.showSession(v)
-			pick.Visible, session.Visible = false, true
-			titleT.Text = "Trading with " .. v.partner
-			for _, s in { mine, theirs } do
-				for _, c in s.scroll:GetChildren() do
-					if c:IsA("GuiObject") then
-						c:Destroy()
-					end
-				end
-			end
-			for i, it in v.mine.items do
-				chip(mine.scroll, itemName(it), "violet", function() act("trade_remove", it.kind .. ":" .. tostring(it.id)) end, i)
-			end
-			for i, it in v.theirs.items do
-				chip(theirs.scroll, itemName(it), "azure", function() end, i)
-			end
-			mine.coin.Text = "Coins: " .. Util.fmt(v.mine.coins)
-			theirs.coin.Text = "Coins: " .. Util.fmt(v.theirs.coins)
-			mine.lock.Text = v.mine.confirmed and "CONFIRMED" or v.mine.locked and "LOCKED" or ""
-			theirs.lock.Text = v.theirs.confirmed and "CONFIRMED" or v.theirs.locked and "LOCKED" or ""
-			lockBtn.setText(v.mine.locked and "UNLOCK" or "LOCK OFFER")
-			confBtn.setColor((v.mine.locked and v.theirs.locked) and "jade" or "slate")
-			-- fairness meter: what you give vs what you get
-			local give, get = math.max(1, v.mine.value), v.theirs.value
-			local ratio = (get + 1) / (give + get + 2)
-			fairFill.Size = UDim2.fromScale(math.clamp(ratio, 0.04, 1), 1)
-			local verdict = (get == 0 and give == 0) and "Add items to start" or (math.abs(ratio - 0.5) < 0.12 and "Fair trade") or (ratio > 0.5 and "In your favour" or "Heavily in their favour")
-			fairT.Text = "Fairness: " .. verdict
-			fairFill.Fill.Color = ColorSequence.new(math.abs(ratio - 0.5) < 0.12 and C(90, 230, 150) or ratio > 0.5 and C(100, 190, 255) or C(255, 120, 100))
-			-- inventory
-			for _, c in inv:GetChildren() do
-				if c:IsA("GuiObject") then
-					c:Destroy()
-				end
-			end
-			local s = st()
-			local n = 0
-			for _, p in s.pets do
-				if not table.find(s.equipped, p.uid) then
-					n += 1
-					local d = Config.petById[p.id]
-					chip(inv, "+ " .. d.name, Ui.shade(Config.rarity[d.rarity].color), function() act("trade_add", "pet:" .. p.uid) end, n)
-				end
-			end
-			for _, kind in { { "sword", Config.swords, s.swords }, { "style", Config.styles, s.styles }, { "aura", Config.auras, s.auras } } do
-				for _, d in kind[2] do
-					if kind[3][d.id] and d.price > 0 then
-						n += 1
-						chip(inv, "+ " .. d.name, "slate", function() act("trade_add", kind[1] .. ":" .. d.id) end, n)
-					end
-				end
-			end
-		end
-
-		win.onOpen = function()
-			if not session.Visible then
-				win.refreshPick()
-			end
-		end
-
-		-- incoming request card
-		local reqCard = Ui.card(gui, { Size = UDim2.fromOffset(340, 120), Position = UDim2.new(0.5, 0, 0, 130), AnchorPoint = Vector2.new(0.5, 0), Visible = false, ZIndex = 40 }, Ui.PANEL)
-		local reqT = Ui.text(reqCard, { Size = UDim2.new(1, 0, 0, 50), Position = UDim2.fromOffset(0, 8), Text = "", TextSize = 20, TextWrapped = true, ZIndex = 41 })
-		local fromId
-		Ui.button(reqCard, { Text = "ACCEPT", Color = "jade", Size = UDim2.fromOffset(140, 44), Position = UDim2.fromOffset(18, 64), TextSize = 18, ZIndex = 41, Click = function()
-			reqCard.Visible = false
-			act("trade_accept", fromId)
-		end })
-		Ui.button(reqCard, { Text = "DECLINE", Color = "red", Size = UDim2.fromOffset(140, 44), Position = UDim2.fromOffset(182, 64), TextSize = 18, ZIndex = 41, Click = function()
-			reqCard.Visible = false
-			act("trade_decline")
-		end })
-
-		ctx.R.TradeSync.OnClientEvent:Connect(function(v)
-			if v.type == "request" then
-				fromId = v.fromId
-				reqT.Text = v.from .. " wants to trade!"
-				reqCard.Visible = true
-				task.delay(30, function()
-					reqCard.Visible = false
-				end)
-			elseif v.type == "session" then
-				win.root.Visible = true
-				win.showSession(v)
-			elseif v.type == "closed" then
-				session.Visible = false
-				pick.Visible = true
-				ctx.hud.toast(v.text or "Trade closed", "info")
-				win.refreshPick()
-			end
-		end)
-		function win.demoSession(v)
-			win.root.Visible = true
-			win.showSession(v)
-		end
-	end
-
-	-- ============================================================ hatch reveal
-	do
-		local overlay = new("Frame", { Name = "Hatch", Size = UDim2.fromScale(1, 1), BackgroundColor3 = C(8, 4, 18), BackgroundTransparency = 0.25, Visible = false, ZIndex = 60 }, gui)
-		local stage = new("Frame", { Size = UDim2.fromOffset(360, 360), Position = UDim2.fromScale(0.5, 0.42), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, ZIndex = 61 }, overlay)
-		local nameT = Ui.text(overlay, { Size = UDim2.fromOffset(600, 50), Position = UDim2.fromScale(0.5, 0.68), AnchorPoint = Vector2.new(0.5, 0), Text = "", TextSize = 44, ZIndex = 62 })
-		local subT = Ui.text(overlay, { Size = UDim2.fromOffset(600, 30), Position = UDim2.fromScale(0.5, 0.75), AnchorPoint = Vector2.new(0.5, 0), Text = "", TextSize = 22, Font = Ui.BODY, ZIndex = 62 })
-		local cont = Ui.button(overlay, { Text = "NICE!", Color = "jade", Size = UDim2.fromOffset(200, 54), Position = UDim2.fromScale(0.5, 0.84), AnchorPoint = Vector2.new(0.5, 0), TextSize = 24, ZIndex = 62 })
-		cont.Visible = false
-		local busy = false
-		local flash = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Ui.WHITE, BackgroundTransparency = 1, ZIndex = 70 }, overlay)
-		cont.Activated:Connect(function()
-			overlay.Visible = false
-			busy = false
-			if P.pets.root.Visible then
-				P.pets.refresh()
-			end
-		end)
-		function P.hatch(petId, uid, eggId)
-			local def = Config.petById[petId]
-			if not def then
+			if not entry then
+				Ui.text(holder, { Size = UDim2.new(1, 0, 0, 60), Text = spec.empty or "Pick an item", TextSize = 20, TextWrapped = true })
 				return
 			end
-			if busy then
-				-- queue next reveal
-				task.wait(3)
+			local order = 0
+			local D = {}
+			local function nxt()
+				order += 1
+				return order
 			end
-			busy = true
-			overlay.Visible = true
-			cont.Visible = false
-			nameT.Text, subT.Text = "", ""
-			for _, c in stage:GetChildren() do
-				c:Destroy()
+			function D.title(text, color)
+				Ui.text(holder, { Size = UDim2.new(1, 0, 0, 30), Text = text, TextScaled = true, TextColor3 = color or Ui.WHITE, LayoutOrder = nxt(), Outline = 3 })
 			end
-			local egg = Config.eggById[eggId] or { color = C(220, 160, 255) }
-			local em = eggModel(egg)
-			local vp = Ui.preview(stage, em, { Spin = 0, Tilt = 0.1 })
-			local entry
-			-- shake the egg faster, then burst
-			local t0 = os.clock()
-			local cam = vp.CurrentCamera
-			local base = cam.CFrame
-			local conn
-			conn = RunService.RenderStepped:Connect(function()
-				local t = os.clock() - t0
-				if t > 1.7 or not vp.Parent then
-					conn:Disconnect()
-					return
+			function D.sub(text, color)
+				Ui.text(holder, { Size = UDim2.new(1, 0, 0, 20), Text = text, TextSize = 16, TextColor3 = color or Ui.GOLD, LayoutOrder = nxt(), Outline = 2 })
+			end
+			function D.art(fn, h)
+				local box = Ui.card(holder, { Size = UDim2.new(1, -30, 0, h or 130), LayoutOrder = nxt() }, C(40, 60, 130))
+				fn(box)
+			end
+			function D.line(k, v, color)
+				local row = new("Frame", { Size = UDim2.new(1, 0, 0, 22), BackgroundTransparency = 1, LayoutOrder = nxt() }, holder)
+				Ui.text(row, { Size = UDim2.fromScale(0.5, 1), Text = k, TextSize = 16, TextXAlignment = LEFT, TextColor3 = C(214, 230, 255), Outline = 2 })
+				Ui.text(row, { Position = UDim2.fromScale(0.36, 0), Size = UDim2.fromScale(0.64, 1), Text = v, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = color or Ui.WHITE, Outline = 2 })
+			end
+			function D.note(text, color)
+				Ui.text(holder, { Size = UDim2.new(1, 0, 0, 36), Text = text, TextSize = 14, TextWrapped = true, TextColor3 = color or C(255, 244, 190), LayoutOrder = nxt(), Outline = 2 })
+			end
+			function D.price(amount, cur)
+				local row = new("Frame", { Size = UDim2.fromOffset(190, 30), BackgroundColor3 = Ui.INK, LayoutOrder = nxt() }, holder)
+				Ui.corner(row, 15)
+				Ui.icon(row, cur, 28, { Position = UDim2.fromOffset(2, 1) })
+				local afford = (S()[cur] or 0) >= amount
+				Ui.text(row, { Position = UDim2.fromOffset(34, 0), Size = UDim2.new(1, -42, 1, 0), Text = Util.fmt(amount), TextSize = 20, TextColor3 = afford and C(150, 255, 150) or C(255, 150, 150), Outline = false })
+			end
+			function D.button(text, color, fn, small)
+				return Ui.button(holder, { Text = text, Color = color, Size = UDim2.new(1, -30, 0, small and 32 or 44), TextSize = small and 16 or 22, LayoutOrder = nxt(), Click = fn })
+			end
+			spec.detail(entry, D)
+		end
+
+		local function select(key)
+			selected = key
+			for k, c in cells do
+				c.stroke.Color = k == key and Ui.GOLD or Ui.INK
+				c.stroke.Thickness = k == key and 5 or 3
+			end
+			drawPane()
+		end
+		self.select = select
+
+		function self.refresh()
+			local list = spec.list()
+			local keys = {}
+			for i, e in list do
+				keys[i] = tostring(spec.key(e))
+			end
+			local newSig = table.concat(keys, ",")
+			if newSig ~= sig then
+				sig = newSig
+				for _, c in cells do
+					c.button:Destroy()
 				end
-				local k = t / 1.7
-				stage.Rotation = math.sin(t * (10 + k * 40)) * (4 + k * 14)
-				stage.Size = UDim2.fromOffset(360 + k * 30, 360 + k * 30)
-			end)
-			Vfx.sound("rbxasset://sounds/impact_water.mp3", 0.3, 1.2)
-			task.wait(1.7)
-			stage.Rotation = 0
-			Ui.tween(flash, 0.12, { BackgroundTransparency = 0 })
-			task.wait(0.14)
-			vp:Destroy()
-			local model = Pets.build(def)
-			Ui.preview(stage, model, { Spin = 1.2, Tilt = 0.1 })
-			stage.Size = UDim2.fromOffset(380, 380)
-			local col = Config.rarity[def.rarity].color
-			Ui.tween(flash, 0.5, { BackgroundTransparency = 1 })
-			nameT.Text = def.name
-			nameT.TextColor3 = col
-			subT.Text = ("%s   |   Chi +%d%%"):format(Config.rarity[def.rarity].name, def.boost * 100)
-			cont.Visible = true
-			Vfx.sound("rbxasset://sounds/unsheath.wav", 0.5, 0.8)
+				cells = {}
+				for i, e in list do
+					local key = keys[i]
+					local b = new("TextButton", { Text = "", AutoButtonColor = false, BackgroundColor3 = C(214, 232, 255), LayoutOrder = i }, grid)
+					Ui.corner(b, 14)
+					local stroke = Ui.stroke(b, 3, Ui.INK)
+					local box = new("Frame", { Size = UDim2.new(1, -8, 1, -30), Position = UDim2.fromOffset(4, 2), BackgroundTransparency = 1 }, b)
+					spec.art(e)(box)
+					local tagBack = new("Frame", { Size = UDim2.new(1, 0, 0, 26), Position = UDim2.new(0, 0, 1, -26), BackgroundColor3 = Ui.INK }, b)
+					Ui.corner(tagBack, 12)
+					local tag = Ui.text(tagBack, { Size = UDim2.new(1, -6, 1, 0), Position = UDim2.fromOffset(3, 0), Text = "", TextScaled = true, Outline = false })
+					new("UITextSizeConstraint", { MaxTextSize = 16 }, tag)
+					local check = Ui.icon(b, "check", 26, { Position = UDim2.new(1, -24, 0, -4), Visible = false })
+					local shade = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Ui.INK, BackgroundTransparency = 0.45, Visible = false }, b)
+					Ui.corner(shade, 14)
+					Ui.icon(shade, "lock", 40, { Position = UDim2.fromScale(0.5, 0.42), AnchorPoint = Vector2.new(0.5, 0.5) })
+					b.Activated:Connect(function()
+						select(key)
+					end)
+					cells[key] = { button = b, stroke = stroke, tag = tag, check = check, shade = shade, back = tagBack }
+				end
+				if not selected or not cells[selected] then
+					selected = spec.default and spec.default(list) or keys[1]
+				end
+			end
+			for i, e in list do
+				local c = cells[keys[i]]
+				local st = spec.cell(e)
+				c.tag.Text = st.tag or ""
+				c.tag.TextColor3 = st.tagColor or Ui.WHITE
+				c.check.Visible = st.state == "owned" or st.state == "equipped"
+				c.shade.Visible = st.state == "locked"
+				c.button.BackgroundColor3 = st.state == "equipped" and C(170, 255, 150) or (st.back or C(214, 232, 255))
+				c.back.BackgroundColor3 = st.state == "equipped" and C(40, 146, 34) or Ui.INK
+			end
+			select(selected)
+		end
+		return self
+	end
+
+	-- ===================================================================== SHOP (blades, belts, skills, ranks)
+	local shop = window("shop", "SHOP", UDim2.fromOffset(900, 560), "blue")
+	local shopTab = "blades"
+	local shopPages = {}
+	for _, id in { "blades", "belts", "skills", "ranks" } do
+		shopPages[id] = new("Frame", { Position = UDim2.fromOffset(0, 52), Size = UDim2.new(1, 0, 1, -52), BackgroundTransparency = 1, Visible = false }, shop.body)
+	end
+	local function gearCatalog(page, kind)
+		local list = kind == "sword" and Config.swords or Config.belts
+		local ownKey = kind == "sword" and "swords" or "belts"
+		return catalog(page, {
+			list = function()
+				return list
+			end,
+			key = function(e)
+				return e.id
+			end,
+			art = function(e)
+				return kind == "sword" and Art.image("sword", e.id, Art.sword(e)) or Art.pic(Icons.belt(e.id), Art.belt(e))
+			end,
+			default = function()
+				-- first thing you do not own yet
+				for _, e in list do
+					if not S()[ownKey][e.id] then
+						return e.id
+					end
+				end
+				return list[#list].id
+			end,
+			cell = function(e)
+				local d = S()
+				if d[kind] == e.id then
+					return { tag = "EQUIPPED", state = "equipped" }
+				elseif d[ownKey][e.id] then
+					return { tag = "OWNED", state = "owned" }
+				elseif not found(e.island) then
+					return { tag = Config.islands[e.island].name, state = "locked" }
+				end
+				local price = kind == "sword" and Util.swordPrice(d, e) or e.price
+				return { tag = Util.fmt(price), tagColor = d.coins >= price and C(150, 255, 150) or Ui.GOLD }
+			end,
+			detail = function(e, D)
+				local d = S()
+				D.title(e.name)
+				D.sub(Config.islands[e.island].name .. (kind == "sword" and ("   " .. Config.elements[e.element].name) or ""), kind == "sword" and Config.elements[e.element].c1 or Ui.GOLD)
+				D.art(kind == "sword" and Art.sword(e, 0.9) or Art.belt(e), 150)
+				if kind == "sword" then
+					D.line("Might per swing", "+" .. Util.fmt(e.might * Util.G(d)))
+					D.line("Base power", "x" .. Util.fmt(e.might))
+				else
+					D.line("Holds", Util.fmt(e.cap * Util.G(d)) .. " Might")
+					D.line("Base size", Util.fmt(e.cap))
+				end
+				local price = kind == "sword" and Util.swordPrice(d, e) or e.price
+				if d[kind] == e.id then
+					D.button("EQUIPPED", "grey", function() end)
+				elseif d[ownKey][e.id] then
+					D.button("EQUIP", "blue", function()
+						act("equip_" .. kind, e.id)
+					end)
+				elseif not found(e.island) then
+					D.note("Climb to " .. Config.islands[e.island].name .. " to unlock this.")
+					D.button("LOCKED", "grey", function() end)
+				else
+					D.price(price, "coins")
+					D.button("BUY", "green", function()
+						act("buy_" .. kind, e.id)
+					end)
+				end
+			end,
+		})
+	end
+	local bladeCat = gearCatalog(shopPages.blades, "sword")
+	local beltCat = gearCatalog(shopPages.belts, "belt")
+	local skillRows = rows(shopPages.skills, { Size = UDim2.fromScale(1, 1) })
+	local rankRows = rows(shopPages.ranks, { Size = UDim2.fromScale(1, 1) })
+	local function drawSkills()
+		local d = S()
+		local list = {}
+		for _, name in { "jump", "speed" } do
+			local def = Config.skills[name]
+			local lvl = d.skills[name]
+			local maxed = lvl >= def.max
+			table.insert(list, {
+				art = Art.orb(name == "jump" and C(120, 220, 255) or C(150, 255, 200), Ui.WHITE, name == "jump" and "cloud" or "star"), height = 86,
+				title = ("%s   %s"):format(def.name, def.label(lvl)), sub = def.desc .. (maxed and "" or ("\nNext: " .. def.label(lvl + 1))),
+				price = not maxed and { def.price(lvl + 1), "coins" } or nil,
+				button = { maxed and "MAXED" or "UPGRADE", maxed and "grey" or "green", function()
+					if not maxed then
+						act("buy_skill", name)
+					end
+				end },
+			})
+		end
+		local cur = Config.stars[d.star]
+		local nextStar = Config.stars[d.star + 1]
+		table.insert(list, {
+			art = Art.orb((nextStar or cur).col, C(60, 70, 110), "star"), height = 86,
+			title = "Throwing Stars   " .. (cur and cur.name or "none yet"),
+			sub = "Press E to throw a star: a ranged strike that also fills your belt." .. (nextStar and ("\nNext: " .. nextStar.name .. (found(nextStar.island) and "" or ("  (reach " .. Config.islands[nextStar.island].name .. ")"))) or ""),
+			price = nextStar and { nextStar.price, "coins" } or nil,
+			button = { nextStar and "BUY" or "BEST", nextStar and "green" or "grey", function()
+				if nextStar then
+					act("buy_star")
+				end
+			end },
+		})
+		skillRows.set(list)
+	end
+	local function drawRanks()
+		local d = S()
+		local list = {}
+		local nextDef = Config.ranks[d.rank + 1]
+		table.insert(list, {
+			art = Art.text(tostring(d.rank), Ui.GOLD), height = 96, color = C(255, 170, 60),
+			title = "You are a " .. Config.ranks[d.rank].name .. "   (everything x" .. tostring(Config.ranks[d.rank].mult) .. ")",
+			sub = nextDef and ("Rank up to " .. nextDef.name .. " for x" .. tostring(nextDef.mult) .. " everything.\nResets Might, Coins, blades and belts" .. ((Util.has(d, "islands") or not Config.RELOCK_ISLANDS) and "." or " and sends you back to the first island.") .. " Chi, styles, pets and auras stay.") or "You reached the top rank!",
+			price = nextDef and { Util.rankPrice(d, d.rank + 1), "coins" } or nil,
+			button = nextDef and { "RANK UP", d.coins >= Util.rankPrice(d, d.rank + 1) and "green" or "grey", function()
+				act("rankup")
+			end } or nil,
+		})
+		for i = d.rank + 2, math.min(#Config.ranks, d.rank + 6) do
+			local r = Config.ranks[i]
+			table.insert(list, { art = Art.text(tostring(i), C(214, 230, 255)), height = 56, title = r.name, sub = "x" .. tostring(r.mult) .. " everything", price = { Util.rankPrice(d, i), "coins" } })
+		end
+		rankRows.set(list)
+	end
+	local shopSelect
+	local buyAll = Ui.button(shop.body, { Text = "BUY ALL", Color = "green", Size = UDim2.fromOffset(130, 42), Position = UDim2.new(1, -134, 0, 0), TextSize = 19, Click = function()
+		act("buy_all", shopTab == "belts" and "belts" or "swords")
+	end })
+	function shop.refresh()
+		if shopTab == "blades" then
+			bladeCat.refresh()
+		elseif shopTab == "belts" then
+			beltCat.refresh()
+		elseif shopTab == "skills" then
+			drawSkills()
+		else
+			drawRanks()
 		end
 	end
+	shopSelect = Ui.tabs(shop.body, { { "blades", "BLADES" }, { "belts", "BELTS" }, { "skills", "SKILLS", 130 }, { "ranks", "RANKS" } }, function(id)
+		shopTab = id
+		for pid, page in shopPages do
+			page.Visible = pid == id
+		end
+		buyAll.Visible = id == "blades" or id == "belts"
+		shop.refresh()
+	end)
+	shop.tab = shopSelect
+	shopSelect("blades")
+
+	-- ===================================================================== KUNG FU STYLES
+	local styles = window("styles", "KUNG FU DOJO", UDim2.fromOffset(900, 540), "teal")
+	local styleCat = catalog(styles.body, {
+		list = function()
+			return Config.styles
+		end,
+		key = function(e)
+			return e.id
+		end,
+		art = function(e)
+			local el = Config.elements[e.element]
+			return Art.image("style", e.id, Art.orb(el.c1, el.c2, "fist"))
+		end,
+		default = function()
+			return S().style
+		end,
+		cell = function(e)
+			local d = S()
+			if d.style == e.id then
+				return { tag = "EQUIPPED", state = "equipped" }
+			elseif d.styles[e.id] then
+				return { tag = "LEARNED", state = "owned" }
+			elseif not found(e.island) then
+				return { tag = Config.islands[e.island].name, state = "locked" }
+			end
+			return { tag = Util.fmt(e.price), tagColor = d.chi >= e.price and C(150, 255, 150) or C(150, 240, 255) }
+		end,
+		detail = function(e, D)
+			local d = S()
+			local el = Config.elements[e.element]
+			D.title(e.name)
+			D.sub(Config.islands[e.island].name .. "   " .. el.name, el.c1)
+			D.art(Art.image("style", e.id, Art.orb(el.c1, el.c2, "fist")), 96)
+			D.line("Chi per strike", "+" .. Util.fmt(e.chi * Util.G(d)))
+			D.line("Attacks", #e.moves .. " that rotate")
+			D.line("Finisher", e.moves[#e.moves][1])
+			local lvl = Util.styleLevel(d, e.id)
+			if d.styles[e.id] then
+				local need = lvl < Config.STYLE_MASTERY_MAX and Config.masteryNeed(lvl + 1) or nil
+				D.line("Mastery " .. lvl .. " (+" .. lvl * 10 .. "% Chi)", need and ((d.styleXp[e.id] or 0) .. " / " .. need .. " strikes") or "MAX", Ui.GOLD)
+			end
+			if d.style == e.id then
+				D.button("EQUIPPED", "grey", function() end)
+			elseif d.styles[e.id] then
+				D.button("EQUIP", "blue", function()
+					act("equip_style", e.id)
+				end)
+			elseif not found(e.island) then
+				D.note("Climb to " .. Config.islands[e.island].name .. " to learn this style.")
+				D.button("LOCKED", "grey", function() end)
+			else
+				D.price(e.price, "chi")
+				D.button("LEARN", "green", function()
+					act("buy_style", e.id)
+				end)
+			end
+		end,
+	})
+	styles.refresh = styleCat.refresh
+
+	-- ===================================================================== AURAS
+	local auras = window("auras", "AURA SHRINE", UDim2.fromOffset(900, 540), "purple")
+	local auraCat = catalog(auras.body, {
+		list = function()
+			return Config.auras
+		end,
+		key = function(e)
+			return e.id
+		end,
+		art = function(e)
+			local el = Config.elements[e.element]
+			return Art.image("aura", e.id, Art.orb(el.c1, el.c2, "aura"))
+		end,
+		default = function()
+			return S().aura or Config.auras[1].id
+		end,
+		cell = function(e)
+			local d = S()
+			if d.aura == e.id then
+				return { tag = "ON", state = "equipped" }
+			elseif d.auras[e.id] then
+				return { tag = "OWNED", state = "owned" }
+			elseif e.path and d.path ~= e.path then
+				return { tag = e.path == "light" and "Light path" or "Shadow path", state = "locked" }
+			end
+			return { tag = Util.fmt(e.price) .. " " .. (e.cur == "chi" and "Chi" or e.cur == "gems" and "Gems" or "Souls"), tagColor = d[e.cur] >= e.price and C(150, 255, 150) or Ui.WHITE }
+		end,
+		detail = function(e, D)
+			local d = S()
+			local el = Config.elements[e.element]
+			D.title(e.name)
+			D.sub(el.name .. " aura   tier " .. e.tier, el.c1)
+			D.art(Art.image("aura", e.id, Art.orb(el.c1, el.c2, "aura")), 120)
+			D.line("Bonus", "+" .. e.bonus * 100 .. "% everything", C(150, 255, 150))
+			D.note("Match your blade, style and aura elements for Elemental Harmony: +20% each.")
+			if d.aura == e.id then
+				D.button("TAKE OFF", "orange", function()
+					act("equip_aura", "none")
+				end)
+			elseif d.auras[e.id] then
+				D.button("PUT ON", "blue", function()
+					act("equip_aura", e.id)
+				end)
+			elseif e.path and d.path ~= e.path then
+				D.note("Only for the " .. Config.karma[e.path].name .. ". Visit the Karma Shrine on " .. Config.islands[2].name .. ".")
+				D.button("LOCKED", "grey", function() end)
+			else
+				D.price(e.price, e.cur)
+				D.button("BUY", "green", function()
+					act("buy_aura", e.id)
+				end)
+			end
+		end,
+	})
+	auras.refresh = auraCat.refresh
+
+	-- ===================================================================== PETS (my pets, eggs)
+	local pets = window("pets", "PETS", UDim2.fromOffset(900, 560), "green")
+	local petTab = "mine"
+	local petPages = {
+		mine = new("Frame", { Position = UDim2.fromOffset(0, 52), Size = UDim2.new(1, 0, 1, -52), BackgroundTransparency = 1 }, pets.body),
+		eggs = new("Frame", { Position = UDim2.fromOffset(0, 52), Size = UDim2.new(1, 0, 1, -52), BackgroundTransparency = 1, Visible = false }, pets.body),
+	}
+	local petInfo = Ui.text(pets.body, { Position = UDim2.fromOffset(270, 0), Size = UDim2.new(1, -430, 0, 42), Text = "", TextSize = 17, TextXAlignment = LEFT })
+	Ui.button(pets.body, { Text = "EQUIP BEST", Color = "blue", Size = UDim2.fromOffset(150, 42), Position = UDim2.new(1, -154, 0, 0), TextSize = 18, Click = function()
+		act("equip_best")
+	end })
+	local function sortedPets()
+		local list = table.clone(S().pets)
+		local eq = {}
+		for _, uid in S().equipped do
+			eq[uid] = true
+		end
+		table.sort(list, function(a, b)
+			if (eq[a.uid] or false) ~= (eq[b.uid] or false) then
+				return eq[a.uid] == true
+			end
+			local pa, pb = Util.petPower(a), Util.petPower(b)
+			if pa ~= pb then
+				return pa > pb
+			end
+			return a.uid < b.uid
+		end)
+		return list
+	end
+	local releaseArmed
+	local petCat = catalog(petPages.mine, {
+		empty = "No pets yet. Hatch an egg with Chi!",
+		list = sortedPets,
+		key = function(p)
+			return p.uid .. "/" .. p.id .. "/" .. (p.evo or 0)
+		end,
+		art = function(p)
+			return Art.pet(Config.petById[p.id], 0, p.evo)
+		end,
+		cell = function(p)
+			local def = Config.petById[p.id]
+			local equipped = table.find(S().equipped, p.uid) ~= nil
+			return { tag = "Lv " .. p.lvl .. "  +" .. Util.fmt(Util.petPower(p) * 100) .. "%", state = equipped and "equipped" or "none", tagColor = Config.rarity[def.rarity].color, back = Config.rarity[def.rarity].color:Lerp(Ui.WHITE, 0.55) }
+		end,
+		detail = function(p, D)
+			local d = S()
+			local def = Config.petById[p.id]
+			local rar = Config.rarity[def.rarity]
+			local evo = p.evo or 0
+			D.title(Util.petName(p), evo > 0 and Config.EVOS[evo].col or Ui.WHITE)
+			D.sub(rar.name, rar.color)
+			D.art(Art.pet(def, 0.9, evo), 126)
+			D.line("Power", "+" .. Util.fmt(Util.petPower(p) * 100) .. "% Might and Chi", C(150, 255, 150))
+			D.line("Level " .. p.lvl, p.lvl >= Config.PET_MAX_LEVEL and "MAX" or (math.floor(p.xp) .. " / " .. Config.petXpNeed(p.lvl) .. " XP"))
+			local equipped = table.find(d.equipped, p.uid) ~= nil
+			D.button(equipped and "PUT AWAY" or "EQUIP", equipped and "orange" or "blue", function()
+				act("equip_pet", p.uid)
+			end, true)
+			if evo < #Config.EVOS then
+				local have = 0
+				for _, o in d.pets do
+					if o.id == p.id and (o.evo or 0) == evo then
+						have += 1
+					end
+				end
+				D.button(("EVOLVE to %s  (%d/%d)"):format(Config.EVOS[evo + 1].name, math.min(have, Config.EVOLVE_COUNT), Config.EVOLVE_COUNT), have >= Config.EVOLVE_COUNT and "pink" or "grey", function()
+					act("evolve", p.uid)
+				end, true)
+			end
+			D.button(("CLONE  %s Gems%s"):format(Util.fmt(Util.clonePrice(d, p)), Util.has(d, "clones") and " (x3)" or ""), d.gems >= Util.clonePrice(d, p) and "purple" or "grey", function()
+				act("clone", p.uid)
+			end, true)
+			D.button(releaseArmed == p.uid and "SURE? CLICK AGAIN" or "RELEASE", "red", function()
+				if releaseArmed == p.uid then
+					releaseArmed = nil
+					act("delete_pet", p.uid)
+				else
+					releaseArmed = p.uid
+					pets.refresh()
+				end
+			end, true)
+		end,
+	})
+	local eggRows = rows(petPages.eggs, { Size = UDim2.fromScale(1, 1) })
+	local function drawEggs()
+		local d = S()
+		local list = {}
+		for _, egg in Config.eggs do
+			local odds, total = {}, 0
+			for _, w in egg.pool do
+				total += w
+			end
+			local ids = {}
+			for id in egg.pool do
+				table.insert(ids, id)
+			end
+			table.sort(ids, function(a, b)
+				return egg.pool[a] > egg.pool[b]
+			end)
+			for _, id in ids do
+				local w = egg.pool[id]
+				local def = Config.petById[id]
+				table.insert(odds, ("%s %s%%"):format(def.name, tostring(math.floor(w / total * 1000 + 0.5) / 10)))
+			end
+			local open = found(egg.island)
+			table.insert(list, {
+				art = Art.image("egg", egg.id, Art.egg(egg)), height = 92, title = egg.name .. "   (" .. Config.islands[egg.island].name .. ")",
+				sub = "Odds: " .. table.concat(odds, ",  "), price = { egg.price, egg.currency },
+				button = { open and "HATCH" or "LOCKED", open and ((d[egg.currency] or 0) >= egg.price and "green" or "grey") or "grey", function()
+					if open then
+						act("hatch", egg.id)
+					else
+						toast("Climb to " .. Config.islands[egg.island].name .. " first", "bad")
+					end
+				end },
+			})
+		end
+		eggRows.set(list)
+	end
+	function pets.refresh()
+		local d = S()
+		petInfo.Text = ("Equipped %d/%d     Storage %d/%d"):format(#d.equipped, Util.petSlots(d), #d.pets, Util.petStorage(d))
+		if petTab == "mine" then
+			petCat.refresh()
+		else
+			drawEggs()
+		end
+	end
+	local petSelect = Ui.tabs(pets.body, { { "mine", "MY PETS" }, { "eggs", "EGGS" } }, function(id)
+		petTab = id
+		petPages.mine.Visible = id == "mine"
+		petPages.eggs.Visible = id == "eggs"
+		pets.refresh()
+	end)
+	pets.tab = petSelect
+	petSelect("mine")
+
+	-- ===================================================================== TRAVEL
+	local travel = window("travel", "ISLANDS", UDim2.fromOffset(700, 520), "teal")
+	local travelRows = rows(travel.body, { Size = UDim2.fromScale(1, 1) })
+	function travel.refresh()
+		local d = S()
+		local list = {}
+		for _, isl in Config.islands do
+			local here = d.island == isl.id
+			local known = found(isl.id)
+			local rankOk = d.rank >= isl.rank
+			local need = {}
+			if not rankOk then
+				table.insert(need, "Rank " .. Config.ranks[isl.rank].name)
+			end
+			if d.skills.jump < isl.jumps then
+				table.insert(need, "x" .. isl.jumps .. " Sky Jump")
+			end
+			table.insert(list, {
+				art = Art.pic(Icons.island(isl.id), Art.orb(isl.accent, Config.elements[isl.element].c2, "cloud")), height = 82, titleColor = isl.accent:Lerp(Ui.WHITE, 0.5),
+				title = isl.name .. "   ring x" .. tostring(isl.ring),
+				sub = isl.blurb .. "\n" .. (known and (here and "You are here." or "Discovered: travel any time.") or ("Climb the sky path to discover it." .. (#need > 0 and ("  Needs " .. table.concat(need, " and ") .. ".") or ""))),
+				button = { here and "HERE" or known and (rankOk and "TRAVEL" or "RANK") or "CLIMB", here and "grey" or (known and rankOk) and "green" or "grey", function()
+					if known and not here then
+						if act("travel", isl.id) then
+							travel.close()
+						end
+					elseif not known then
+						toast("Find the red gate on the island below and climb the clouds.", "info")
+					end
+				end },
+			})
+		end
+		travelRows.set(list)
+	end
+
+	-- ===================================================================== ALTAR OF ELEMENTS
+	local altar = window("altar", "ALTAR OF ELEMENTS", UDim2.fromOffset(720, 540), "purple")
+	local altarRows = rows(altar.body, { Size = UDim2.fromScale(1, 1) })
+	function altar.refresh()
+		local d = S()
+		local list = {}
+		for _, id in Config.elementOrder do
+			local el = Config.elements[id]
+			local has = d.elements[id] == true
+			local ok = d.rank >= el.rank
+			table.insert(list, {
+				art = Art.pic(Icons.element(id), Art.orb(el.c1, el.c2)), height = 78, titleColor = el.c1:Lerp(Ui.WHITE, 0.3),
+				title = el.name .. "   (rank " .. Config.ranks[el.rank].name .. ")", sub = table.concat(el.perks, ",  "),
+				button = { has and "MASTERED" or ok and "MASTER" or "LOCKED", has and "blue" or ok and "green" or "grey", function()
+					if not has then
+						act("element", id)
+					end
+				end },
+			})
+		end
+		altarRows.set(list)
+	end
+
+	-- ===================================================================== FORTUNE WHEEL
+	local wheel = window("wheel", "FORTUNE WHEEL", UDim2.fromOffset(560, 600), "yellow")
+	local disc = new("Frame", { Size = UDim2.fromOffset(400, 400), Position = UDim2.new(0.5, 0, 0, 212), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = C(255, 250, 235) }, wheel.body)
+	Ui.corner(disc, UDim.new(0.5, 0))
+	Ui.stroke(disc, 5, Ui.INK)
+	for i, prize in Config.wheel do
+		local a = (i - 1) / #Config.wheel * math.pi * 2
+		local b = new("Frame", { Size = UDim2.fromOffset(104, 104), Position = UDim2.new(0.5, math.sin(a) * 140, 0.5, -math.cos(a) * 140), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = prize.col, Rotation = math.deg(a) }, disc)
+		Ui.corner(b, UDim.new(0.5, 0))
+		Ui.stroke(b, 3, Ui.INK)
+		Ui.text(b, { Size = UDim2.fromScale(0.8, 0.7), Position = UDim2.fromScale(0.1, 0.15), Text = prize.name, TextScaled = true, TextWrapped = true, Outline = 2 })
+	end
+	local hub = new("Frame", { Size = UDim2.fromOffset(80, 80), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = C(250, 74, 84) }, disc)
+	Ui.corner(hub, UDim.new(0.5, 0))
+	Ui.stroke(hub, 4, Ui.INK)
+	local pointer = new("Frame", { Size = UDim2.fromOffset(34, 34), Position = UDim2.new(0.5, 0, 0, 6), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = C(250, 74, 84), Rotation = 45 }, wheel.body)
+	Ui.corner(pointer, 6)
+	Ui.stroke(pointer, 4, Ui.INK)
+	local spinsText = Ui.text(wheel.body, { Position = UDim2.new(0, 0, 1, -84), Size = UDim2.new(1, 0, 0, 24), Text = "", TextSize = 18 })
+	local spinning = false
+	local function spinsLeft()
+		local d = S()
+		local day = ctx.now() // 86400
+		local used = d.spinDay == day and d.spinsUsed or 0
+		return math.max(0, 1 + (Util.has(d, "premium") and Config.PREMIUM.spins or 0) - used) + d.extraSpins
+	end
+	local spinBtn
+	spinBtn = Ui.button(wheel.body, { Text = "SPIN!", Color = "green", Size = UDim2.fromOffset(220, 54), Position = UDim2.new(0.5, 0, 1, -56), AnchorPoint = Vector2.new(0.5, 0), TextSize = 28, Click = function()
+		if spinning then
+			return
+		end
+		local ok, res = ctx.call("spin")
+		if not ok then
+			toast(tostring(res), "bad")
+			return
+		end
+		spinning = true
+		local target = disc.Rotation - disc.Rotation % 360 + 360 * 5 - (res.index - 1) * (360 / #Config.wheel)
+		Ui.tween(disc, 3.4, { Rotation = target }, Enum.EasingStyle.Quart)
+		task.delay(3.5, function()
+			spinning = false
+			toast("Wheel: " .. res.text, "good")
+			ctx.hud.bigText(Config.wheel[res.index].name .. "!", Config.wheel[res.index].col:Lerp(Ui.WHITE, 0.3))
+			wheel.refresh()
+		end)
+	end })
+	function wheel.refresh()
+		local n = spinsLeft()
+		spinsText.Text = n > 0 and (n .. " spin" .. (n == 1 and "" or "s") .. " ready") or "Free spin every day. The Old Master sells more."
+		spinBtn.setColor(n > 0 and "green" or "grey")
+	end
+
+	-- ===================================================================== REWARDS (chests + codes)
+	local rewards = window("rewards", "REWARDS", UDim2.fromOffset(900, 540), "yellow")
+	local chestRows = rows(rewards.body, { Size = UDim2.new(0.62, -6, 1, 0) })
+	local codeCard = Ui.card(rewards.body, { Position = UDim2.new(0.62, 6, 0, 0), Size = UDim2.new(0.38, -6, 1, 0) }, C(255, 190, 70))
+	Ui.text(codeCard, { Position = UDim2.fromOffset(0, 10), Size = UDim2.new(1, 0, 0, 30), Text = "PROMO CODES", TextSize = 24 })
+	Ui.text(codeCard, { Position = UDim2.fromOffset(14, 42), Size = UDim2.new(1, -28, 0, 56), Text = "Codes drop in our videos. Type one here for free Chi, Gems, eggs and boosts!", TextSize = 15, TextWrapped = true, Outline = 2 })
+	local codeBox = new("TextBox", { Position = UDim2.fromOffset(14, 108), Size = UDim2.new(1, -28, 0, 48), BackgroundColor3 = Ui.WHITE, Text = "", PlaceholderText = "ENTER CODE", Font = Ui.TITLE, TextSize = 22, TextColor3 = Ui.INK, ClearTextOnFocus = false }, codeCard)
+	Ui.corner(codeBox, 12)
+	Ui.stroke(codeBox, 3, Ui.INK)
+	Ui.button(codeCard, { Text = "REDEEM", Color = "green", Size = UDim2.new(1, -28, 0, 48), Position = UDim2.fromOffset(14, 166), TextSize = 22, Click = function()
+		if act("code", codeBox.Text) then
+			codeBox.Text = ""
+		end
+	end })
+	local streakText = Ui.text(codeCard, { Position = UDim2.fromOffset(14, 226), Size = UDim2.new(1, -28, 0, 60), Text = "", TextSize = 16, TextWrapped = true, Outline = 2 })
+	local giftArt = Icons.image("reward_gift")
+	if giftArt then
+		new("ImageLabel", { Position = UDim2.new(0.5, 0, 0, 292), AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.new(1, -28, 1, -364), BackgroundTransparency = 1, Image = giftArt, ScaleType = Enum.ScaleType.Fit }, codeCard)
+	end
+	Ui.button(codeCard, { Name = "DailyBtn", Text = "DAILY REWARDS", Color = "purple", Size = UDim2.new(1, -28, 0, 48), Position = UDim2.new(0, 14, 1, -60), TextSize = 20, TextScaled = true, Click = function()
+		ctx.open("daily")
+	end })
+	function rewards.refresh()
+		local d = S()
+		local list = {}
+		for _, chest in Config.chests do
+			local wait = (d.chests[chest.id] or 0) + Util.chestEvery(d, chest) - ctx.now()
+			local status
+			if chest.group and Config.GROUP_ID == 0 then
+				status = "Opens when our group launches."
+			elseif chest.path and d.path ~= chest.path then
+				status = "Only for the " .. Config.karma[chest.path].name .. "."
+			elseif wait > 0 then
+				status = "Opens in " .. Util.time(wait)
+			else
+				status = "READY! Step on its pad."
+			end
+			local what = {}
+			for _, k in { { "coins", "Coins" }, { "chi", "Chi" }, { "gems", "Gems" }, { "souls", "Souls" }, { "karma", "Karma" } } do
+				if chest[k[1]] then
+					table.insert(what, k[2])
+				end
+			end
+			local here = d.island == chest.island
+			table.insert(list, {
+				art = Art.chestArt(chest, d.streak), height = 78,
+				title = chest.name, sub = Config.islands[chest.island].name .. ": " .. table.concat(what, ", ") .. "\n" .. status,
+				subColor = wait <= 0 and C(170, 255, 170) or nil,
+				button = { here and "OPEN" or "GO THERE", here and (wait <= 0 and "green" or "grey") or "blue", function()
+					if here then
+						act("chest", chest.id)
+					elseif act("travel", chest.island) then
+						rewards.close()
+					end
+				end },
+			})
+		end
+		chestRows.set(list)
+		streakText.Text = ("Daily chest streak: day %d\nEach day in a row adds +15%%."):format(d.streak or 0)
+	end
+
+	-- ===================================================================== DAILY REWARDS (seven day calendar)
+	local daily = window("daily", "DAILY REWARDS", UDim2.fromOffset(940, 500), "yellow")
+	local dayHolder = new("Frame", { Size = UDim2.new(1, 0, 0, 270), BackgroundTransparency = 1 }, daily.body)
+	local dailyInfo = Ui.text(daily.body, { Position = UDim2.new(0, 10, 0, 276), Size = UDim2.new(1, -20, 0, 52), Text = "", TextSize = 18, TextWrapped = true, Outline = 2 })
+	local claimBtn = Ui.button(daily.body, { Text = "CLAIM", Color = "green", Size = UDim2.fromOffset(280, 58), Position = UDim2.new(0.5, 0, 1, -64), AnchorPoint = Vector2.new(0.5, 0), TextSize = 26, Click = function()
+		if act("daily") then
+			daily.refresh()
+		end
+	end })
+	local restoreBtn = Ui.button(daily.body, { Text = "RESTORE STREAK", Color = "purple", Size = UDim2.fromOffset(280, 58), Position = UDim2.new(0.5, 10, 1, -64), TextSize = 20, TextScaled = true, Click = function()
+		act("daily_restore")
+	end })
+	local restoreDef = Util.byId(Config.products, "streak_restore")
+	function daily.refresh()
+		local d = S()
+		local s = Util.dailyState(d, ctx.now())
+		local n = #Config.daily
+		local today = ctx.now() // 86400
+		local claimed = s.broken and 0 or ((d.dailyDay or 0) == n and ((d.dailyLast or 0) == today and n or 0) or (d.dailyDay or 0))
+		for _, c in dayHolder:GetChildren() do
+			c:Destroy()
+		end
+		for i, r in Config.daily do
+			local done, now = i <= claimed, i == s.next and s.canClaim
+			local col = done and C(110, 150, 120) or now and C(255, 196, 60) or i == n and C(170, 100, 240) or C(96, 150, 232)
+			local card = Ui.card(dayHolder, { Position = UDim2.new((i - 1) / n, 4, 0, i == n and 0 or 10), Size = UDim2.new(1 / n, -8, 1, i == n and 0 or -20) }, col)
+			Ui.text(card, { Position = UDim2.fromOffset(0, 6), Size = UDim2.new(1, 0, 0, 26), Text = "DAY " .. i, TextSize = 22, TextColor3 = now and Ui.WHITE or Ui.GOLD })
+			local box = new("Frame", { Position = UDim2.new(0.5, -40, 0, 38), Size = UDim2.fromOffset(80, 80), BackgroundTransparency = 1 }, card)
+			if i == n and Icons.chest("sanctum") then
+				Art.pic(Icons.chest("sanctum"), nil)(box) -- last day: legendary chest
+			elseif r.pets then
+				Art.pet(Config.petById[r.pets[1]])(box)
+			elseif Icons.image(r.eggBest and "reward_key" or r.spin and "reward_daily" or r.auto and "clock" or r.coinScale and "reward_coin_sack" or "reward_gift") then
+				Art.icon(r.eggBest and "reward_key" or r.spin and "reward_daily" or r.auto and "clock" or r.coinScale and "reward_coin_sack" or "reward_gift")(box)
+			else
+				Art.icon(r.eggBest and "paw" or r.spin and "star" or r.auto and "clock" or "gems")(box)
+			end
+			Ui.text(card, { Position = UDim2.new(0, 6, 0, 124), Size = UDim2.new(1, -12, 1, -160), Text = r.text, TextSize = 14, TextWrapped = true, TextYAlignment = TOP, Outline = 2 })
+			Ui.text(card, { Position = UDim2.new(0, 0, 1, -30), Size = UDim2.new(1, 0, 0, 24), Text = done and "CLAIMED" or now and "READY!" or "", TextSize = 17, TextColor3 = done and C(200, 255, 200) or Ui.WHITE })
+		end
+		if s.broken then
+			dailyInfo.Text = ("You missed a day, so the calendar is back on day 1. Restore your streak (%d R$) to carry on from day %d."):format(restoreDef and restoreDef.robux or 0, s.lost)
+		elseif s.canClaim then
+			dailyInfo.Text = ("Day %d is ready! Come back every day: day 7 gives 2,500 Gems and an Epic pet."):format(s.next)
+		else
+			dailyInfo.Text = ("Claimed today. Day %d unlocks in %s."):format(s.next, Util.time((today + 1) * 86400 - ctx.now()))
+		end
+		claimBtn.setColor(s.canClaim and "green" or "grey")
+		claimBtn.setText(s.canClaim and ("CLAIM DAY " .. s.next) or "CLAIMED")
+		claimBtn.Position = s.broken and UDim2.new(0.5, -145, 1, -64) or UDim2.new(0.5, 0, 1, -64)
+		restoreBtn.Visible = s.broken == true
+	end
+	-- pops up once after joining when today's reward is waiting
+	task.delay(8, function()
+		local d = S()
+		if Util.dailyState(d, ctx.now()).canClaim and ((d.dailyDay or 0) > 0 or (d.rank or 1) > 1 or (d.tut or 0) >= 6) and not P.anyOpen() then
+			ctx.open("daily")
+		end
+	end)
+
+	-- ===================================================================== KARMA
+	local karma = window("karma", "KARMA SHRINE", UDim2.fromOffset(720, 520), "pink")
+	local karmaRows = rows(karma.body, { Size = UDim2.fromScale(1, 1) })
+	local switchArmed = false
+	function karma.refresh()
+		local d = S()
+		local list = {}
+		if d.path == "" then
+			for _, id in { "light", "dark" } do
+				local path = Config.karma[id]
+				local names = {}
+				for _, s in path.skills do
+					table.insert(names, s.name .. ": " .. s.desc)
+				end
+				table.insert(list, {
+					art = Art.pic(Icons.karma(id), Art.orb(path.col, id == "light" and Ui.WHITE or C(60, 20, 60))), height = 150, color = id == "light" and C(255, 206, 90) or C(120, 50, 110),
+					title = path.name, sub = table.concat(names, "\n") .. "\nYou can only walk one path.",
+					button = { "CHOOSE", "green", function()
+						act("karma_path", id)
+					end },
+				})
+			end
+		else
+			local path = Config.karma[d.path]
+			table.insert(list, { art = Art.pic(Icons.karma(d.path), Art.icon("karma")), height = 70, color = d.path == "light" and C(255, 206, 90) or C(120, 50, 110), title = path.name, sub = ("Karma: %s     Souls: %s\nEarn Karma from duels, bosses and karma chests."):format(Util.fmt(d.karma), Util.fmt(d.souls)) })
+			for _, s in path.skills do
+				local has = d.kskills[s.id] == true
+				local ok = d.karma >= s.karma
+				table.insert(list, {
+					art = Art.orb(path.col, Ui.WHITE, "star"), height = 78, title = s.name, sub = s.desc .. "\nNeeds " .. s.karma .. " Karma",
+					price = not has and { s.souls, "souls" } or nil,
+					button = { has and "LEARNED" or ok and "LEARN" or "LOCKED", has and "blue" or (ok and d.souls >= s.souls) and "green" or "grey", function()
+						if not has then
+							act("karma_skill", s.id)
+						end
+					end },
+				})
+			end
+			local other = d.path == "light" and "dark" or "light"
+			table.insert(list, {
+				height = 62, color = C(150, 158, 188), title = "Switch to the " .. Config.karma[other].name, sub = "Resets your Karma and karma skills.",
+				button = { switchArmed and "SURE?" or "SWITCH", "red", function()
+					if switchArmed then
+						switchArmed = false
+						act("karma_path", other)
+					else
+						switchArmed = true
+						karma.refresh()
+					end
+				end },
+			})
+		end
+		karmaRows.set(list)
+	end
+
+	-- ===================================================================== THE OLD MASTER (gem trades)
+	local master = window("master", "THE OLD MASTER", UDim2.fromOffset(680, 520), "purple")
+	local masterRows = rows(master.body, { Size = UDim2.fromScale(1, 1) })
+	function master.refresh()
+		local list = {}
+		for _, t in Config.trades do
+			table.insert(list, {
+				art = Art.icon(t.souls and "souls" or t.spin and "star" or t.auto and "clock" or (t.boost == "coins" and "coins" or t.boost == "chi" and "chi" or "might")), height = 66,
+				title = t.name, price = { t.gems, "gems" },
+				button = { "TRADE", S().gems >= t.gems and "green" or "grey", function()
+					act("master", t.id)
+				end },
+			})
+		end
+		masterRows.set(list)
+	end
+
+	-- ===================================================================== STORE
+	local store = window("store", "STORE", UDim2.fromOffset(720, 540), "yellow")
+	local storeRows = rows(store.body, { Size = UDim2.fromScale(1, 1) })
+	function store.refresh()
+		local d = S()
+		local list = {}
+		for _, p in Config.passes do
+			local has = Util.has(d, p.id)
+			table.insert(list, {
+				art = Art.icon("crown"), height = 70, color = C(255, 170, 60), title = p.name, sub = p.desc,
+				button = { has and "OWNED" or (p.robux .. " R$"), has and "blue" or "green", function()
+					if not has then
+						act("store", p.id)
+					end
+				end },
+			})
+		end
+		for _, p in Config.products do
+			if p.hidden then
+				continue
+			end
+			table.insert(list, {
+				art = Art.icon(p.gems and "gems" or p.chiScale and "chi" or p.coinScale and "coins" or "paw"), height = 70, title = p.name .. (p.limited and "   LIMITED" or ""),
+				sub = p.desc or (p.pets and "Three exclusive launch pets." or p.gems and "Gems for clones, the Old Master and auras." or "Scales with your power."),
+				button = { p.robux .. " R$", "green", function()
+					act("store", p.id)
+				end },
+			})
+		end
+		table.insert(list, { art = Art.pic(Icons.image("premium_star"), Art.icon("star")), height = 66, color = C(150, 158, 188), title = "Roblox Premium perks", sub = "x1.2 everything, +1 pet slot and +1 daily wheel spin." .. (Util.has(d, "premium") and "  Active!" or "") })
+		storeRows.set(list)
+	end
+
+	-- ===================================================================== LEADERBOARDS
+	local boards = window("boards", "TOP NINJAS", UDim2.fromOffset(620, 560), "pink")
+	local boardI = 1
+	local boardTitle = Ui.text(boards.body, { Position = UDim2.fromOffset(60, 0), Size = UDim2.new(1, -120, 0, 44), Text = "", TextSize = 26, TextColor3 = Ui.GOLD })
+	local boardRows = rows(boards.body, { Position = UDim2.fromOffset(0, 52), Size = UDim2.new(1, 0, 1, -52) })
+	local boardReq = 0
+	local boardEmpty = Ui.text(boards.body, { Position = UDim2.fromOffset(20, 120), Size = UDim2.new(1, -40, 0, 70), Text = "No scores yet. Train hard and be the first name on this board!", TextSize = 22, TextWrapped = true, Visible = false })
+	function boards.refresh()
+		local b = Config.boards[boardI]
+		boardTitle.Text = b[2]
+		boardReq += 1
+		local req = boardReq
+		task.spawn(function()
+			local ok, data = ctx.call("boards", b[1])
+			if req ~= boardReq or not boards.root.Visible then
+				return
+			end
+			local list = {}
+			if ok and type(data) == "table" then
+				for i, r in data do
+					table.insert(list, {
+						art = Art.pic(Icons.medal(i), Art.text("#" .. i, i == 1 and Ui.GOLD or i == 2 and C(230, 236, 250) or i == 3 and C(255, 170, 110) or Ui.WHITE)), height = 46,
+						color = r.name == player.DisplayName and C(86, 190, 90) or nil, title = r.name, price = { r.text, b[1] == "coins" and "coins" or b[1] == "chi" and "chi" or b[1] == "might" and "might" or "crown" },
+					})
+				end
+			end
+			boardRows.set(list)
+			boardEmpty.Visible = #list == 0
+		end)
+	end
+	Ui.button(boards.body, { Text = "<", Color = "white", Size = UDim2.fromOffset(48, 44), TextSize = 26, Click = function()
+		boardI = (boardI - 2) % #Config.boards + 1
+		boards.refresh()
+	end })
+	Ui.button(boards.body, { Text = ">", Color = "white", Size = UDim2.fromOffset(48, 44), Position = UDim2.new(1, -48, 0, 0), TextSize = 26, Click = function()
+		boardI = boardI % #Config.boards + 1
+		boards.refresh()
+	end })
+
+	-- ===================================================================== DUELS
+	local duel = window("duel", "DUEL ARENA", UDim2.fromOffset(620, 500), "red")
+	local duelRows = rows(duel.body, { Size = UDim2.fromScale(1, 1) })
+	function duel.refresh()
+		local list = { {
+			art = Art.icon("blade"), height = 74, color = C(255, 150, 90), title = "Training Rival", sub = "Practice duel against the dojo's rival. Win for Souls.",
+			button = { "FIGHT", "green", function()
+				if act("duel_npc") then
+					duel.close()
+				end
+			end },
+		} }
+		for _, p in Players:GetPlayers() do
+			if p ~= player then
+				table.insert(list, {
+					art = Art.icon("fist"), height = 66, title = p.DisplayName, sub = "Rank " .. Config.ranks[p:GetAttribute("rank") or 1].name,
+					button = { "CHALLENGE", "red", function()
+						act("duel_request", p.UserId)
+					end },
+				})
+			end
+		end
+		duelRows.set(list)
+	end
+
+	-- ===================================================================== SETTINGS
+	local settings = window("settings", "MENU", UDim2.fromOffset(460, 420), "blue")
+	local setRows = rows(settings.body, { Size = UDim2.fromScale(1, 1) })
+	function settings.refresh()
+		local Vfx = require(script.Parent.Vfx)
+		local function toggle(title, sub, on, fn)
+			return { height = 62, title = title, sub = sub, button = { on and "ON" or "OFF", on and "green" or "grey", function()
+				fn()
+				settings.refresh()
+			end } }
+		end
+		setRows.set({
+			toggle("Sound", "Swings, hits and chimes.", Vfx.soundOn, function()
+				Vfx.soundOn = not Vfx.soundOn
+			end),
+			toggle("Camera shake", "Shake on heavy hits.", Vfx.shakeOn, function()
+				Vfx.shakeOn = not Vfx.shakeOn
+			end),
+			toggle("Clip mode", "Hides the screen buttons for recording. Type /clip to bring them back.", ctx.clipMode, function()
+				settings.close()
+				ctx.setClipMode(not ctx.clipMode)
+			end),
+			{ height = 62, title = "Promo codes", sub = "Got a code from a video?", button = { "ENTER", "yellow", function()
+				ctx.open("rewards")
+			end } },
+			{ height = 62, title = "Altar, wheel and more", sub = "Fortune wheel, Old Master and duels are on the first island.", button = { "WHEEL", "yellow", function()
+				ctx.open("wheel")
+			end } },
+		})
+	end
+
+	-- ===================================================================== TRADE
+	local trade = window("trade", "TRADE", UDim2.fromOffset(900, 560), "orange")
+	local pick = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, trade.body)
+	local pickRows = rows(pick, { Size = UDim2.fromScale(1, 1) })
+	local sess = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false }, trade.body)
+	local session, demo, lockAt = nil, false, nil
+	local function tradeAct(action, arg)
+		if demo then
+			return true
+		end
+		return act(action, arg)
+	end
+	local sideUi = {}
+	for i, who in { "mine", "theirs" } do
+		local card = Ui.card(sess, { Position = UDim2.new(i == 1 and 0 or 0.5, i == 1 and 0 or 5, 0, 0), Size = UDim2.new(0.5, -5, 0, 236) }, i == 1 and C(86, 170, 240) or C(240, 150, 90))
+		local title = Ui.text(card, { Position = UDim2.fromOffset(10, 4), Size = UDim2.new(1, -20, 0, 26), Text = "", TextSize = 20, TextXAlignment = LEFT })
+		local status = Ui.text(card, { Position = UDim2.fromOffset(10, 4), Size = UDim2.new(1, -20, 0, 26), Text = "", TextSize = 16, TextXAlignment = Enum.TextXAlignment.Right })
+		local grid = new("Frame", { Position = UDim2.fromOffset(8, 34), Size = UDim2.new(1, -16, 0, 160), BackgroundTransparency = 1 }, card)
+		new("UIGridLayout", { CellSize = UDim2.fromOffset(74, 74), CellPadding = UDim2.fromOffset(6, 6) }, grid)
+		local gems = Ui.text(card, { Position = UDim2.fromOffset(40, 200), Size = UDim2.new(1, -50, 0, 28), Text = "", TextSize = 18, TextXAlignment = LEFT })
+		Ui.icon(card, "gems", 26, { Position = UDim2.fromOffset(10, 201) })
+		sideUi[who] = { title = title, status = status, grid = grid, gems = gems }
+	end
+	local invLabel = Ui.text(sess, { Position = UDim2.fromOffset(0, 242), Size = UDim2.new(0.6, 0, 0, 22), Text = "Your pets (click to offer; put equipped pets away first)", TextSize = 15, TextXAlignment = LEFT, Outline = 2 })
+	local inv = Ui.scroll(sess, { Position = UDim2.fromOffset(0, 266), Size = UDim2.new(1, -250, 1, -330) })
+	new("UIGridLayout", { CellSize = UDim2.fromOffset(70, 70), CellPadding = UDim2.fromOffset(6, 6) }, inv)
+	local gemBox = new("TextBox", { Position = UDim2.new(1, -240, 0, 270), Size = UDim2.fromOffset(130, 40), BackgroundColor3 = Ui.WHITE, Text = "", PlaceholderText = "Gems", Font = Ui.TITLE, TextSize = 20, TextColor3 = Ui.INK }, sess)
+	Ui.corner(gemBox, 10)
+	Ui.stroke(gemBox, 3, Ui.INK)
+	Ui.button(sess, { Text = "OFFER", Color = "purple", Size = UDim2.fromOffset(100, 40), Position = UDim2.new(1, -102, 0, 270), TextSize = 17, Click = function()
+		tradeAct("trade_gems", tonumber(gemBox.Text) or 0)
+	end })
+	local fair = Ui.text(sess, { Position = UDim2.new(1, -240, 0, 318), Size = UDim2.fromOffset(238, 44), Text = "", TextSize = 16, TextWrapped = true, Outline = 2 })
+	local lockBtn = Ui.button(sess, { Text = "LOCK IN", Color = "yellow", Size = UDim2.fromOffset(170, 50), Position = UDim2.new(0, 0, 1, -52), TextSize = 22, Click = function()
+		tradeAct("trade_lock")
+	end })
+	local confirmBtn = Ui.button(sess, { Text = "CONFIRM", Color = "grey", Size = UDim2.fromOffset(220, 50), Position = UDim2.new(0, 180, 1, -52), TextSize = 22, Click = function()
+		tradeAct("trade_confirm")
+	end })
+	Ui.button(sess, { Text = "CANCEL", Color = "red", Size = UDim2.fromOffset(140, 50), Position = UDim2.new(1, -140, 1, -52), TextSize = 20, Click = function()
+		tradeAct("trade_cancel")
+		if demo then
+			trade.close()
+		end
+	end })
+	local function petCell(parent, petId, evo, lvl, click)
+		local def = Config.petById[petId]
+		if not def then
+			return
+		end
+		local b = new("TextButton", { Text = "", AutoButtonColor = false, BackgroundColor3 = Config.rarity[def.rarity].color:Lerp(Ui.WHITE, 0.5) }, parent)
+		Ui.corner(b, 12)
+		Ui.stroke(b, 3, Ui.INK)
+		Art.pet(def, 0, evo)(b)
+		Ui.text(b, { Position = UDim2.new(0, 0, 1, -18), Size = UDim2.new(1, 0, 0, 16), Text = "Lv " .. (lvl or 1), TextSize = 13, Outline = 2 })
+		if click then
+			b.Activated:Connect(click)
+		end
+	end
+	local function drawSession()
+		local s = session
+		if not s then
+			return
+		end
+		for who, ui in sideUi do
+			local side = s[who]
+			ui.title.Text = who == "mine" and "YOU OFFER" or (s.partner .. " OFFERS")
+			ui.status.Text = side.confirmed and "CONFIRMED" or side.locked and "LOCKED" or "choosing..."
+			ui.status.TextColor3 = side.locked and C(150, 255, 150) or Ui.WHITE
+			ui.gems.Text = Util.fmt(side.gems or 0) .. " Gems"
+			for _, c in ui.grid:GetChildren() do
+				if c:IsA("TextButton") then
+					c:Destroy()
+				end
+			end
+			for _, it in side.items do
+				petCell(ui.grid, it.petId, it.evo, it.lvl, who == "mine" and function()
+					tradeAct("trade_remove", "pet:" .. tostring(it.id))
+				end or nil)
+			end
+		end
+		for _, c in inv:GetChildren() do
+			if c:IsA("TextButton") then
+				c:Destroy()
+			end
+		end
+		local offered = {}
+		for _, it in s.mine.items do
+			offered[it.id] = true
+		end
+		for _, p in sortedPets() do
+			if not offered[p.uid] and not table.find(S().equipped, p.uid) then
+				petCell(inv, p.id, p.evo, p.lvl, function()
+					tradeAct("trade_add", "pet:" .. p.uid)
+				end)
+			end
+		end
+		local a, b = s.mine.value or 0, s.theirs.value or 0
+		local ratio = (a + 1) / (b + 1)
+		fair.Text = (ratio > 1.6 and "You are giving a lot more." or ratio < 0.625 and "You are getting a lot more." or "Looks fair.") .. ("\nYours %s  /  Theirs %s"):format(Util.fmt(a), Util.fmt(b))
+		fair.TextColor3 = ratio > 1.6 and C(255, 170, 150) or Ui.WHITE
+		lockBtn.setText(s.mine.locked and "UNLOCK" or "LOCK IN")
+		lockBtn.setColor(s.mine.locked and "orange" or "yellow")
+		lockAt = (s.mine.locked and s.theirs.locked) and (os.clock() + (s.wait or 0)) or nil
+	end
+	task.spawn(function()
+		while true do
+			task.wait(0.25)
+			if session and sess.Visible then
+				if not lockAt then
+					confirmBtn.setText("CONFIRM")
+					confirmBtn.setColor("grey")
+				elseif os.clock() < lockAt then
+					confirmBtn.setText(("CONFIRM IN %d"):format(math.ceil(lockAt - os.clock())))
+					confirmBtn.setColor("grey")
+				else
+					confirmBtn.setText(session.mine.confirmed and "WAITING..." or "CONFIRM")
+					confirmBtn.setColor("green")
+				end
+			end
+		end
+	end)
+	function trade.refresh()
+		pick.Visible = session == nil
+		sess.Visible = session ~= nil
+		if session then
+			drawSession()
+			return
+		end
+		local list = {}
+		for _, p in Players:GetPlayers() do
+			if p ~= player then
+				table.insert(list, {
+					art = Art.icon("trade"), height = 66, title = p.DisplayName, sub = "Rank " .. Config.ranks[p:GetAttribute("rank") or 1].name,
+					button = { "TRADE", "green", function()
+						act("trade_request", p.UserId)
+					end },
+				})
+			end
+		end
+		if #list == 0 then
+			table.insert(list, { art = Art.icon("trade"), height = 80, title = "Nobody else is here yet", sub = "Trade pets and Gems with other players. Both sides lock in, wait 5 seconds, then confirm." })
+		end
+		pickRows.set(list)
+	end
+	trade.onClose = function()
+		if session and not demo then
+			task.spawn(ctx.call, "trade_cancel")
+		end
+		session, demo = nil, false
+	end
+	function trade.demoSession(data)
+		demo = true
+		session = data
+		if not trade.root.Visible then
+			trade.open()
+		else
+			trade.refresh()
+		end
+	end
+	ctx.R.TradeSync.OnClientEvent:Connect(function(data)
+		if data.type == "request" then
+			P.ask(data.from .. " wants to trade", function()
+				act("trade_accept", data.fromId)
+			end, function()
+				ctx.call("trade_decline")
+			end)
+		elseif data.type == "session" then
+			demo = false
+			session = data
+			if not trade.root.Visible then
+				ctx.open("trade")
+			else
+				trade.refresh()
+			end
+		elseif data.type == "closed" then
+			session = nil
+			if trade.root.Visible then
+				trade.close()
+			end
+			if data.text and data.text ~= "Trade complete" then
+				toast(data.text, "info")
+			end
+		end
+	end)
+
+	-- ===================================================================== yes / no prompt
+	local askN = 0
+	function P.ask(text, yes, no)
+		askN += 1
+		local card = Ui.card(app, { Position = UDim2.new(0.5, 0, 0, 170 + (askN % 3) * 12), AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(440, 110), ZIndex = 50 }, C(255, 190, 70))
+		Ui.text(card, { Position = UDim2.fromOffset(10, 8), Size = UDim2.new(1, -20, 0, 40), Text = text, TextScaled = true, ZIndex = 51 })
+		local done = false
+		local function finish(fn)
+			if done then
+				return
+			end
+			done = true
+			card:Destroy()
+			if fn then
+				task.spawn(fn)
+			end
+		end
+		Ui.button(card, { Text = "ACCEPT", Color = "green", Size = UDim2.fromOffset(190, 44), Position = UDim2.fromOffset(20, 56), ZIndex = 51, Click = function()
+			finish(yes)
+		end })
+		Ui.button(card, { Text = "NO THANKS", Color = "red", Size = UDim2.fromOffset(190, 44), Position = UDim2.fromOffset(230, 56), ZIndex = 51, Click = function()
+			finish(no)
+		end })
+		task.delay(30, function()
+			finish(no)
+		end)
+	end
+
+	-- ===================================================================== hatch / evolve / clone reveal
+	local hatchBusy = false
+	function P.hatch(petId, _, source, evo, n)
+		local def = Config.petById[petId]
+		if not def then
+			return
+		end
+		local waited = 0
+		while hatchBusy and waited < 12 do
+			waited += task.wait(0.1)
+		end
+		hatchBusy = true
+		local rar = Config.rarity[def.rarity]
+		local egg = Config.eggById[source]
+		local dim = new("TextButton", { Text = "", AutoButtonColor = false, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Ui.INK, BackgroundTransparency = 1, ZIndex = 60 }, app)
+		Ui.tween(dim, 0.2, { BackgroundTransparency = 0.3 })
+		local skip = false
+		dim.Activated:Connect(function()
+			skip = true
+		end)
+		local stage = new("Frame", { Size = UDim2.fromOffset(520, 520), Position = UDim2.fromScale(0.5, 0.48), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, ZIndex = 61 }, dim)
+		if egg then
+			local e = new("Frame", { Size = UDim2.fromOffset(170, 220), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = egg.color, ZIndex = 62 }, stage)
+			Ui.corner(e, UDim.new(0.5, 0))
+			Ui.stroke(e, 5, Ui.INK)
+			for i = 1, 4 do
+				Ui.tween(e, 0.11, { Rotation = (i % 2 == 0 and -1 or 1) * (5 + i * 2.5) }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+				task.wait(0.12)
+				if skip then
+					break
+				end
+			end
+			-- the reel: pets from this egg fly past and slow down onto the one you hatched
+			if not skip then
+				Ui.tween(e, 0.2, { Position = UDim2.fromScale(0.5, 0.16), Size = UDim2.fromOffset(84, 108), Rotation = 0 })
+				local total = 0
+				for _, w in egg.pool do
+					total += w
+				end
+				local function pick()
+					local r = math.random() * total
+					for id, w in egg.pool do
+						r -= w
+						if r <= 0 then
+							return id
+						end
+					end
+					return petId
+				end
+				local N, WIN, STEP = 26, 22, 144
+				local reel = new("Frame", { Size = UDim2.fromOffset(640, 156), Position = UDim2.fromScale(0.5, 0.52), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = C(24, 28, 60), ClipsDescendants = true, ZIndex = 62 }, stage)
+				Ui.corner(reel, 18)
+				Ui.stroke(reel, 5, Ui.INK)
+				local strip = new("Frame", { Size = UDim2.fromOffset(N * STEP, 132), Position = UDim2.fromOffset(660, 12), BackgroundTransparency = 1, ZIndex = 62 }, reel)
+				local winCard
+				for i = 1, N do
+					local pd = Config.petById[i == WIN and petId or pick()]
+					local pr = Config.rarity[pd.rarity]
+					local card = new("Frame", { Size = UDim2.fromOffset(132, 132), Position = UDim2.fromOffset((i - 1) * STEP + 6, 0), BackgroundColor3 = pr.color:Lerp(C(20, 20, 40), 0.25), ZIndex = 63 }, strip)
+					Ui.corner(card, 14)
+					Ui.stroke(card, 3, Ui.INK)
+					local inner = new("Frame", { Size = UDim2.fromOffset(108, 108), Position = UDim2.fromOffset(12, 4), BackgroundTransparency = 1, ZIndex = 64 }, card)
+					Art.pet(pd)(inner)
+					Ui.text(card, { Position = UDim2.new(0, 2, 1, -24), Size = UDim2.new(1, -4, 0, 20), Text = pr.name, TextSize = 14, TextColor3 = Ui.WHITE, Outline = 2, ZIndex = 65 })
+					if i == WIN then
+						winCard = card
+					end
+				end
+				local pointer = new("Frame", { Size = UDim2.fromOffset(8, 176), Position = UDim2.fromScale(0.5, 0.52), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Ui.GOLD, ZIndex = 66 }, stage)
+				Ui.corner(pointer, 4)
+				Ui.stroke(pointer, 2, Ui.INK)
+				-- big pulls crawl to a stop and only just make it onto the card
+				local big = def.rarity >= 4
+				local spinT = big and 5 or 3.4
+				local endX = 320 - ((WIN - 1) * STEP + 6 + 66) + (big and 54 or math.random(-44, 44))
+				local tw = game:GetService("TweenService"):Create(strip, TweenInfo.new(spinT, big and Enum.EasingStyle.Quint or Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(endX, 12) })
+				tw:Play()
+				local t0 = os.clock()
+				while os.clock() - t0 < spinT + 0.05 and not skip do
+					task.wait(0.03)
+				end
+				tw:Cancel()
+				strip.Position = UDim2.fromOffset(endX, 12)
+				if winCard then
+					local sc = new("UIScale", {}, winCard)
+					winCard.ZIndex = 67
+					Ui.tween(sc, 0.18, { Scale = 1.14 }, Enum.EasingStyle.Back)
+					Ui.stroke(winCard, 5, Ui.GOLD)
+				end
+				task.wait(skip and 0.1 or 0.55)
+				reel:Destroy()
+				pointer:Destroy()
+			end
+			local flash = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Ui.WHITE, ZIndex = 70 }, dim)
+			Ui.tween(flash, 0.45, { BackgroundTransparency = 1 })
+			task.delay(0.5, function()
+				flash:Destroy()
+			end)
+			e:Destroy()
+		end
+		-- ===== the reveal gets louder with rarity: Rare and up get a coloured flash, spinning rays and a shake;
+		-- Legendary gets a blackout and a build-up first
+		local hype = (source == "evolve" or source == "clone") and 0 or def.rarity
+		if hype >= 5 and not skip then
+			Ui.tween(dim, 0.25, { BackgroundTransparency = 0.02 })
+			local tease = Ui.text(stage, { Position = UDim2.fromScale(0, 0.38), Size = UDim2.new(1, 0, 0, 70), Text = "SOMETHING LEGENDARY...", TextSize = 44, TextColor3 = rar.color, Outline = 4, ZIndex = 68 })
+			local ts = new("UIScale", { Scale = 0.6 }, tease)
+			for i = 1, 3 do
+				Ui.tween(ts, 0.16, { Scale = 1 + i * 0.12 }, Enum.EasingStyle.Back)
+				task.wait(0.2)
+				Ui.tween(ts, 0.14, { Scale = 0.8 + i * 0.1 })
+				task.wait(0.18)
+			end
+			tease:Destroy()
+			for i = 1, 2 do
+				local f2 = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Ui.WHITE, ZIndex = 70 }, dim)
+				Ui.tween(f2, 0.22, { BackgroundTransparency = 1 })
+				task.delay(0.3, function()
+					f2:Destroy()
+				end)
+				task.wait(0.14)
+			end
+		end
+		if hype >= 3 then
+			local fl = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = rar.color, BackgroundTransparency = 0.05, ZIndex = 69 }, dim)
+			Ui.tween(fl, hype >= 5 and 1 or 0.55, { BackgroundTransparency = 1 })
+			task.delay(1.1, function()
+				fl:Destroy()
+			end)
+			local rays = new("Frame", { Size = UDim2.fromOffset(10, 10), Position = UDim2.fromScale(0.5, 0.46), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, ZIndex = 60 }, stage)
+			local nRays = hype >= 5 and 9 or hype >= 4 and 7 or 5
+			for i = 1, nRays do
+				local ray = new("Frame", { Size = UDim2.fromOffset(hype >= 5 and 70 or 46, 1500), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Rotation = i / nRays * 180, BackgroundColor3 = i % 2 == 0 and rar.color or Ui.WHITE, BorderSizePixel = 0, ZIndex = 60 }, rays)
+				new("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.45), NumberSequenceKeypoint.new(1, 1) }) }, ray)
+			end
+			local rsc = new("UIScale", { Scale = 0.1 }, rays)
+			Ui.tween(rsc, 0.5, { Scale = 1 }, Enum.EasingStyle.Back)
+			task.spawn(function()
+				local t = os.clock()
+				while rays.Parent do
+					local now = os.clock()
+					rays.Rotation += (now - t) * (hype >= 5 and 70 or 40)
+					t = now
+					task.wait()
+				end
+			end)
+			-- shake
+			task.spawn(function()
+				local home = stage.Position
+				local amp = hype >= 5 and 22 or hype >= 4 and 14 or 8
+				for i = 1, hype >= 5 and 22 or 12 do
+					if not stage.Parent then
+						return
+					end
+					local k = 1 - i / 24
+					stage.Position = home + UDim2.fromOffset(math.random(-amp, amp) * k, math.random(-amp, amp) * k)
+					task.wait(0.03)
+				end
+				if stage.Parent then
+					stage.Position = home
+				end
+			end)
+			if hype >= 4 then
+				local shout = Ui.text(stage, { Position = UDim2.new(0, -200, 0, -70), Size = UDim2.new(1, 400, 0, 70), Text = rar.name:upper() .. (hype >= 5 and "!!!" or "!"), TextSize = hype >= 5 and 64 or 52, TextColor3 = rar.color, Outline = 5, ZIndex = 68 })
+				local ss = new("UIScale", { Scale = 3 }, shout)
+				Ui.tween(ss, 0.45, { Scale = 1 }, Enum.EasingStyle.Back)
+			end
+		end
+		local glow = new("Frame", { Size = UDim2.fromOffset(330, 330), Position = UDim2.fromScale(0.5, 0.46), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = rar.color, BackgroundTransparency = 0.25, ZIndex = 61 }, stage)
+		Ui.corner(glow, UDim.new(0.5, 0))
+		Ui.stroke(glow, 6, Ui.WHITE)
+		local gs = new("UIScale", { Scale = 0.2 }, glow)
+		Ui.tween(gs, 0.4, { Scale = 1 }, Enum.EasingStyle.Back)
+		local box = new("Frame", { Size = UDim2.fromOffset(300, 300), Position = UDim2.fromScale(0.5, 0.46), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, ZIndex = 62 }, stage)
+		Art.pet(def, 1.4, evo)(box)
+		Ui.text(stage, { Position = UDim2.fromOffset(0, 0), Size = UDim2.new(1, 0, 0, 46), Text = source == "evolve" and "EVOLVED!" or source == "clone" and "CLONED!" or "YOU HATCHED", TextSize = 38, TextColor3 = Ui.GOLD, Outline = 4, ZIndex = 63 })
+		Ui.text(stage, { Position = UDim2.new(0, 0, 1, -104), Size = UDim2.new(1, 0, 0, 48), Text = Util.petName({ id = petId, evo = evo or 0 }) .. ((n or 1) > 1 and ("  x" .. n) or ""), TextSize = 40, TextColor3 = (evo or 0) > 0 and Config.EVOS[evo].col or Ui.WHITE, Outline = 4, ZIndex = 63 })
+		Ui.text(stage, { Position = UDim2.new(0, 0, 1, -54), Size = UDim2.new(1, 0, 0, 34), Text = rar.name:upper() .. "   +" .. Util.fmt(def.boost * Config.EVOS[evo or 0].mult * 100) .. "% power", TextSize = 26, TextColor3 = rar.color, Outline = 3, ZIndex = 63 })
+		local t0 = os.clock()
+		skip = false
+		while os.clock() - t0 < 2.4 + (hype >= 5 and 2 or hype >= 4 and 1 or 0) and not skip do
+			task.wait(0.05)
+		end
+		Ui.tween(dim, 0.15, { BackgroundTransparency = 1 })
+		stage:Destroy()
+		task.wait(0.15)
+		dim:Destroy()
+		hatchBusy = false
+		if pets.root.Visible then
+			pets.refresh()
+		end
+	end
+
+	-- ===================================================================== open / refresh plumbing
+	function P.anyOpen()
+		for _, w in windows do
+			if w.root.Visible then
+				return true
+			end
+		end
+		return false
+	end
+	function P.refreshVisible()
+		for _, w in windows do
+			if w.root.Visible and w.refresh then
+				w.refresh()
+			end
+		end
+	end
+	function ctx.open(name, tab)
+		if string.sub(name, 1, 6) == "chest:" then
+			act("chest", string.sub(name, 7))
+			return
+		end
+		local tp = ({ arena_low = 0, arena_high = 2, arena_back = 1 })[name]
+		if tp then
+			act("arena_tp", tp)
+			return
+		end
+		if name == "clone" then
+			name, tab = "pets", "mine"
+			toast("Pick a pet and press CLONE.", "info")
+		end
+		local w = P[name]
+		if type(w) ~= "table" or not w.root then
+			return
+		end
+		for _, o in windows do
+			if o ~= w and o.root.Visible then
+				o.close()
+			end
+		end
+		if tab and w.tab then
+			w.tab(tab)
+		end
+		if not w.root.Visible then
+			w.open()
+		end
+	end
+	-- chest timers tick while the rewards window is open
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			if rewards.root.Visible then
+				rewards.refresh()
+			end
+		end
+	end)
 
 	return P
 end

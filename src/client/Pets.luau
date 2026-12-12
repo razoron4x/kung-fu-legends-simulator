@@ -202,6 +202,18 @@ function Pets.build(def, scale: number?)
 end
 
 -- ============================================================ following
+-- welds do not move parts inside a ViewportFrame, so previews place every part by hand
+function Pets.pose(model: Model, cf: CFrame?)
+	model.PrimaryPart.CFrame = cf or CFrame.Angles(0, math.pi, 0)
+	for _ = 1, 3 do
+		for _, w in model:GetDescendants() do
+			if w:IsA("Weld") and w.Part0 and w.Part1 then
+				w.Part1.CFrame = w.Part0.CFrame * w.C0 * w.C1:Inverse()
+			end
+		end
+	end
+end
+
 local owners: { [Player]: any } = {} -- player -> { list of {def, model, anim, pos, vel}, key }
 
 local SLOTS = {
@@ -223,6 +235,21 @@ local function rarityFx(model, def)
 	e.Transparency = NumberSequence.new(0.1, 1)
 	e.SpreadAngle = Vector2.new(180, 180)
 	e.Parent = root
+	if def.rarity >= 5 then
+		-- Legendary pets carry a small, soft aura that stays close to the body so a full team never hides the screen
+		local a = Instance.new("ParticleEmitter")
+		a.Name = "LegendAura"
+		a.Texture = SPARK
+		a.Color = ColorSequence.new(col:Lerp(C(255, 255, 255), 0.3), col)
+		a.LightEmission = 0.9
+		a.Rate = 5
+		a.Lifetime = NumberRange.new(0.7, 1)
+		a.Speed = NumberRange.new(0, 0.2)
+		a.LockedToPart = true
+		a.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.3), NumberSequenceKeypoint.new(1, 2) })
+		a.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.72), NumberSequenceKeypoint.new(1, 1) })
+		a.Parent = root
+	end
 	if def.rarity >= 4 then
 		local l = Instance.new("PointLight")
 		l.Color = col
@@ -243,12 +270,34 @@ local function rebuild(player: Player)
 	o = { list = {}, key = player:GetAttribute("pets") or "" }
 	owners[player] = o
 	local i = 0
-	for id in string.gmatch(o.key, "[^,]+") do
+	for token in string.gmatch(o.key, "[^,]+") do
+		local id, evoText = string.match(token, "^([^:]+):?(%d*)$")
 		local def = Config.petById[id]
 		if def then
 			i += 1
-			local model, anim = Pets.build(def)
+			local evo = tonumber(evoText) or 0
+			-- evolved pets are a little bigger and glow in their form's colour
+			local model, anim = Pets.build(def, 0.7 * (1 + evo * 0.14))
 			rarityFx(model, def)
+			if evo > 0 then
+				local col = Config.EVOS[evo].col
+				local glow = Instance.new("ParticleEmitter")
+				glow.Texture = SPARK
+				glow.Color = ColorSequence.new(col, C(255, 255, 255))
+				glow.LightEmission = 1
+				glow.Rate = 6 + evo * 5
+				glow.Lifetime = NumberRange.new(0.5, 1)
+				glow.Speed = NumberRange.new(1, 2.5)
+				glow.SpreadAngle = Vector2.new(180, 180)
+				glow.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5 + evo * 0.15), NumberSequenceKeypoint.new(1, 0) })
+				glow.Parent = model.PrimaryPart
+				local hl = Instance.new("Highlight")
+				hl.FillTransparency = 1
+				hl.OutlineColor = col
+				hl.OutlineTransparency = 0.15
+				hl.DepthMode = Enum.HighlightDepthMode.Occluded
+				hl.Parent = model
+			end
 			model.Parent = folder
 			local char = player.Character
 			local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -264,6 +313,20 @@ function Pets.hop(player: Player)
 		for _, p in o.list do
 			p.hop = 1
 		end
+	end
+end
+
+-- Pets fight alongside their owner: on each strike the next pet in line darts to the target, bonks it and
+-- flies back to its place
+function Pets.attack(player: Player, at: Vector3, onHit: ((Vector3) -> ())?)
+	local o = owners[player]
+	if not o or #o.list == 0 then
+		return
+	end
+	o.turn = ((o.turn or 0) % #o.list) + 1
+	local p = o.list[o.turn]
+	if not p.atk then
+		p.atk = { at = at, from = p.pos, t = 0, onHit = onHit }
 	end
 end
 
@@ -326,15 +389,34 @@ RunService.RenderStepped:Connect(function(dt)
 			if p.snap then
 				p.pos, p.vel, p.snap = target, Vector3.zero, nil
 			end
-			-- critically-damped-ish spring
-			local to = target - p.pos
-			p.vel += to * (60 * dt)
-			p.vel *= math.exp(-9 * dt)
-			p.pos += p.vel * dt
+			local atk = p.atk
+			if atk then
+				-- dart out to the target and back along a small arc; the spring takes over again afterwards
+				atk.t += dt
+				local u = atk.t / 0.46
+				if u >= 1 then
+					p.atk = nil
+					p.vel = Vector3.zero
+				else
+					local k = math.sin(u * math.pi)
+					p.pos = atk.from:Lerp(target, u):Lerp(atk.at, k) + Vector3.new(0, math.max(0, math.sin(u * math.pi * 2)) * 1.6, 0)
+					if u > 0.5 and atk.onHit then
+						local hit = atk.onHit
+						atk.onHit = nil
+						hit(p.pos)
+					end
+				end
+			else
+				-- critically-damped-ish spring
+				local to = target - p.pos
+				p.vel += to * (60 * dt)
+				p.vel *= math.exp(-9 * dt)
+				p.pos += p.vel * dt
+			end
 			local lookAt = cf.Position + cf.LookVector * 20
 			local root = p.model.PrimaryPart
 			if near then
-				root.CFrame = CFrame.lookAt(p.pos, Vector3.new(lookAt.X, p.pos.Y, lookAt.Z)) * CFrame.Angles(math.clamp(-vel.Y * 0.004, -0.3, 0.3) + hopY * -0.12, 0, math.sin(clock * 2 + p.slot) * 0.06)
+				root.CFrame = CFrame.lookAt(p.pos, Vector3.new(lookAt.X, p.pos.Y, lookAt.Z)) * CFrame.Angles(math.clamp(-vel.Y * 0.004, -0.3, 0.3) + hopY * -0.12 - (atk and math.sin(math.min(1, atk.t / 0.46) * math.pi) * 0.7 or 0), 0, math.sin(clock * 2 + p.slot) * 0.06)
 				local a = p.anim
 				for _, e in a.ears do
 					e.weld.C0 = e.base * CFrame.Angles(math.sin(clock * 4 + p.slot) * 0.08 * e.side, 0, math.sin(clock * 3 + p.slot) * 0.1)
