@@ -441,7 +441,10 @@ task.spawn(function()
 							if away.Magnitude < 0.1 then
 								away = Vector3.new(1, 0, 0)
 							end
-							h.AssemblyLinearVelocity = away.Unit * 45 + Vector3.new(0, 45, 0)
+							-- near the rim the slam only pops you up, so nobody is thrown off the arena island
+							local arena = Config.ARENAS[slot]
+							local push = (arena and away.Magnitude > arena.r - 30) and 0 or 45
+							h.AssemblyLinearVelocity = away.Unit * push + Vector3.new(0, 45, 0)
 						end
 					end
 				end

@@ -865,8 +865,12 @@ end
 function actions.arena_tp(player, d, back)
 	local c = player.Character
 	local h = root(player)
-	if not c or not h or d.island ~= 1 then
-		return false, "The boss arena is beside " .. Config.islands[1].name
+	if not c or not h then
+		return false, "Not ready"
+	end
+	-- from a higher island the pad trip starts with the hop home, so a boss call is never out of reach
+	if d.island ~= 1 then
+		Game.teleport(player, 1, true)
 	end
 	local slot = back == 2 and "high" or "low"
 	local to = back == 1 and (World.spawnPoint(1) + Vector3.new(0, 0, -6)) or World.arenaSpot(slot)

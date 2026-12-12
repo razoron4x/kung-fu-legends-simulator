@@ -552,8 +552,40 @@ local function fallsMountain(m, F: CFrame, hillCol: Color3)
 	blk(Vector3.new(30, 46, 30), Vector3.new(66, 23, -18), dark, CFrame.Angles(0, -0.3, 0))
 	blk(Vector3.new(26, 30, 26), Vector3.new(-90, 15, -8), rockC, CFrame.Angles(0, 0.5, 0))
 	blk(Vector3.new(26, 26, 26), Vector3.new(90, 13, -8), rockC, CFrame.Angles(0, -0.5, 0))
-	pyramid(m, F * CFrame.new(-35, 74, -25), 38, 42, rockC)
-	pyramid(m, F * CFrame.new(35, 74, -25), 38, 34, rockC)
+	-- break up the flat faces: jutting boulders in three shades, grassy ledges with bushes, hanging vines
+	local crng = Random.new(77)
+	local light = rockC:Lerp(C(255, 255, 255), 0.16)
+	local moss = C(96, 190, 96)
+	for _, sx in { -1, 1 } do
+		for i = 1, 11 do
+			local w, h = crng:NextNumber(7, 15), crng:NextNumber(6, 16)
+			local x, y = sx * crng:NextNumber(19, 52), crng:NextNumber(5, 68)
+			blk(Vector3.new(w, h, 5), Vector3.new(x, y, -42.5), ({ rockC, dark, light })[i % 3 + 1], CFrame.Angles(crng:NextNumber(-0.08, 0.08), crng:NextNumber(-0.25, 0.25), crng:NextNumber(-0.12, 0.12)))
+		end
+		for i, y in { 22, 44, 62 } do
+			local x = sx * (30 + i * 5)
+			local len = 26 - i * 4
+			blk(Vector3.new(len, 2.4, 8), Vector3.new(x, y, -45), light)
+			blk(Vector3.new(len - 1, 0.8, 7.4), Vector3.new(x, y + 1.6, -45), moss)
+			local bush = P({ Shape = Enum.PartType.Ball, Size = Vector3.one * (4.5 - i * 0.6), CFrame = F * CFrame.new(x + sx * 4, y + 3.6, -45), Color = moss:Lerp(C(0, 0, 0), 0.12) }, m)
+			bush.Name = "Bush"
+			if i == 1 then
+				pine(m, (F * CFrame.new(x - sx * 5, y + 2, -45)).Position, C(70, 160, 90), false)
+			end
+		end
+		-- vines beside the water
+		for i = 1, 4 do
+			local len = crng:NextNumber(14, 30)
+			P({ Size = Vector3.new(0.9, len, 0.5), CFrame = F * CFrame.new(sx * (16.6 + i * 1.5), 74 - len / 2, -42.6 - i * 0.2), Color = moss:Lerp(C(0, 0, 0), i * 0.06), CanCollide = false }, m)
+		end
+		-- mossy cap along the cliff top
+		blk(Vector3.new(38, 1.2, 34.6), Vector3.new(sx * 35, 74.4, -25), moss)
+	end
+	-- stone arch framing the cave mouth
+	blk(Vector3.new(4, 30, 4), Vector3.new(-17, 15, -43.5), light)
+	blk(Vector3.new(4, 30, 4), Vector3.new(17, 15, -43.5), light)
+	pyramid(m, F * CFrame.new(-35, 75, -25), 38, 42, rockC)
+	pyramid(m, F * CFrame.new(35, 75, -25), 38, 34, rockC)
 	pyramid(m, F * CFrame.new(-66, 52, -18) * CFrame.Angles(0, 0.3, 0), 30, 26, dark)
 	pyramid(m, F * CFrame.new(66, 46, -18) * CFrame.Angles(0, -0.3, 0), 30, 22, dark)
 	pyramid(m, F * CFrame.new(-35, 74 + 42 * 0.6, -25), 38 * 0.42, 42 * 0.42, white)

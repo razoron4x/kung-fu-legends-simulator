@@ -10,6 +10,7 @@ local Ui = require(script.Parent.Ui)
 local Gear = require(script.Parent.Gear)
 local Pets = require(script.Parent.Pets)
 local Icons = require(ReplicatedStorage.Shared.Icons)
+local ArtIds = require(ReplicatedStorage.Shared.ArtIds)
 
 local Panels = {}
 local C = Color3.fromRGB
@@ -29,6 +30,12 @@ function Art.pet(def, spin, evo)
 		if col then
 			local glow = new("Frame", { Size = UDim2.fromScale(0.9, 0.9), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = col, BackgroundTransparency = 0.35 }, parent)
 			Ui.corner(glow, UDim.new(0.5, 0))
+		end
+		-- painted 2D icon when the art set has one; the 3D model is the fallback (and still follows the player)
+		local img = ArtIds["pet_" .. def.id]
+		if img then
+			new("ImageLabel", { Size = UDim2.fromScale(0.94, 0.94), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Image = img, ScaleType = Enum.ScaleType.Fit, ZIndex = 2 }, parent)
+			return
 		end
 		local model = Pets.build(def)
 		Pets.pose(model)
@@ -94,6 +101,26 @@ function Art.image(group, id, fallback, scale)
 	return function(parent)
 		local s = scale or 0.94
 		new("ImageLabel", { Size = UDim2.fromScale(s, s), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Image = image, ScaleType = Enum.ScaleType.Fit }, parent)
+	end
+end
+-- a plain picture from an image id, or the fallback when there is none
+function Art.pic(image, fallback, scale)
+	if not image then
+		return fallback
+	end
+	return function(parent)
+		local s = scale or 0.94
+		new("ImageLabel", { Size = UDim2.fromScale(s, s), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Image = image, ScaleType = Enum.ScaleType.Fit }, parent)
+	end
+end
+-- chest picture by rarity; falls back to the drawn orb
+function Art.chestArt(chest, streak)
+	local image = Icons.chest(chest.id, streak)
+	if not image then
+		return Art.orb(chest.col, chest.col:Lerp(C(0, 0, 0), 0.3), "chest")
+	end
+	return function(parent)
+		new("ImageLabel", { Size = UDim2.fromScale(0.96, 0.96), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Image = image, ScaleType = Enum.ScaleType.Fit }, parent)
 	end
 end
 function Art.text(text, color)
@@ -320,7 +347,7 @@ function Panels.build(app, ctx)
 				return e.id
 			end,
 			art = function(e)
-				return kind == "sword" and Art.image("sword", e.id, Art.sword(e)) or Art.belt(e)
+				return kind == "sword" and Art.image("sword", e.id, Art.sword(e)) or Art.pic(Icons.belt(e.id), Art.belt(e))
 			end,
 			default = function()
 				-- first thing you do not own yet
@@ -727,7 +754,7 @@ function Panels.build(app, ctx)
 				table.insert(need, "x" .. isl.jumps .. " Sky Jump")
 			end
 			table.insert(list, {
-				art = Art.orb(isl.accent, Config.elements[isl.element].c2, "cloud"), height = 82, titleColor = isl.accent:Lerp(Ui.WHITE, 0.5),
+				art = Art.pic(Icons.island(isl.id), Art.orb(isl.accent, Config.elements[isl.element].c2, "cloud")), height = 82, titleColor = isl.accent:Lerp(Ui.WHITE, 0.5),
 				title = isl.name .. "   ring x" .. tostring(isl.ring),
 				sub = isl.blurb .. "\n" .. (known and (here and "You are here." or "Discovered: travel any time.") or ("Climb the sky path to discover it." .. (#need > 0 and ("  Needs " .. table.concat(need, " and ") .. ".") or ""))),
 				button = { here and "HERE" or known and (rankOk and "TRAVEL" or "RANK") or "CLIMB", here and "grey" or (known and rankOk) and "green" or "grey", function()
@@ -755,7 +782,7 @@ function Panels.build(app, ctx)
 			local has = d.elements[id] == true
 			local ok = d.rank >= el.rank
 			table.insert(list, {
-				art = Art.orb(el.c1, el.c2), height = 78, titleColor = el.c1:Lerp(Ui.WHITE, 0.3),
+				art = Art.pic(Icons.element(id), Art.orb(el.c1, el.c2)), height = 78, titleColor = el.c1:Lerp(Ui.WHITE, 0.3),
 				title = el.name .. "   (rank " .. Config.ranks[el.rank].name .. ")", sub = table.concat(el.perks, ",  "),
 				button = { has and "MASTERED" or ok and "MASTER" or "LOCKED", has and "blue" or ok and "green" or "grey", function()
 					if not has then
@@ -834,6 +861,10 @@ function Panels.build(app, ctx)
 		end
 	end })
 	local streakText = Ui.text(codeCard, { Position = UDim2.fromOffset(14, 226), Size = UDim2.new(1, -28, 0, 60), Text = "", TextSize = 16, TextWrapped = true, Outline = 2 })
+	local giftArt = Icons.image("reward_gift")
+	if giftArt then
+		new("ImageLabel", { Position = UDim2.new(0.5, 0, 0, 292), AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.new(1, -28, 1, -364), BackgroundTransparency = 1, Image = giftArt, ScaleType = Enum.ScaleType.Fit }, codeCard)
+	end
 	Ui.button(codeCard, { Name = "DailyBtn", Text = "DAILY REWARDS", Color = "purple", Size = UDim2.new(1, -28, 0, 48), Position = UDim2.new(0, 14, 1, -60), TextSize = 20, TextScaled = true, Click = function()
 		ctx.open("daily")
 	end })
@@ -860,7 +891,7 @@ function Panels.build(app, ctx)
 			end
 			local here = d.island == chest.island
 			table.insert(list, {
-				art = Art.orb(chest.col, chest.col:Lerp(C(0, 0, 0), 0.3), "chest"), height = 78,
+				art = Art.chestArt(chest, d.streak), height = 78,
 				title = chest.name, sub = Config.islands[chest.island].name .. ": " .. table.concat(what, ", ") .. "\n" .. status,
 				subColor = wait <= 0 and C(170, 255, 170) or nil,
 				button = { here and "OPEN" or "GO THERE", here and (wait <= 0 and "green" or "grey") or "blue", function()
@@ -904,8 +935,12 @@ function Panels.build(app, ctx)
 			local card = Ui.card(dayHolder, { Position = UDim2.new((i - 1) / n, 4, 0, i == n and 0 or 10), Size = UDim2.new(1 / n, -8, 1, i == n and 0 or -20) }, col)
 			Ui.text(card, { Position = UDim2.fromOffset(0, 6), Size = UDim2.new(1, 0, 0, 26), Text = "DAY " .. i, TextSize = 22, TextColor3 = now and Ui.WHITE or Ui.GOLD })
 			local box = new("Frame", { Position = UDim2.new(0.5, -40, 0, 38), Size = UDim2.fromOffset(80, 80), BackgroundTransparency = 1 }, card)
-			if r.pets then
+			if i == n and Icons.chest("sanctum") then
+				Art.pic(Icons.chest("sanctum"), nil)(box) -- last day: legendary chest
+			elseif r.pets then
 				Art.pet(Config.petById[r.pets[1]])(box)
+			elseif Icons.image(r.eggBest and "reward_key" or r.spin and "reward_daily" or r.auto and "clock" or r.coinScale and "reward_coin_sack" or "reward_gift") then
+				Art.icon(r.eggBest and "reward_key" or r.spin and "reward_daily" or r.auto and "clock" or r.coinScale and "reward_coin_sack" or "reward_gift")(box)
 			else
 				Art.icon(r.eggBest and "paw" or r.spin and "star" or r.auto and "clock" or "gems")(box)
 			end
@@ -947,7 +982,7 @@ function Panels.build(app, ctx)
 					table.insert(names, s.name .. ": " .. s.desc)
 				end
 				table.insert(list, {
-					art = Art.orb(path.col, id == "light" and Ui.WHITE or C(60, 20, 60)), height = 150, color = id == "light" and C(255, 206, 90) or C(120, 50, 110),
+					art = Art.pic(Icons.karma(id), Art.orb(path.col, id == "light" and Ui.WHITE or C(60, 20, 60))), height = 150, color = id == "light" and C(255, 206, 90) or C(120, 50, 110),
 					title = path.name, sub = table.concat(names, "\n") .. "\nYou can only walk one path.",
 					button = { "CHOOSE", "green", function()
 						act("karma_path", id)
@@ -956,7 +991,7 @@ function Panels.build(app, ctx)
 			end
 		else
 			local path = Config.karma[d.path]
-			table.insert(list, { art = Art.icon("karma"), height = 70, color = d.path == "light" and C(255, 206, 90) or C(120, 50, 110), title = path.name, sub = ("Karma: %s     Souls: %s\nEarn Karma from duels, bosses and karma chests."):format(Util.fmt(d.karma), Util.fmt(d.souls)) })
+			table.insert(list, { art = Art.pic(Icons.karma(d.path), Art.icon("karma")), height = 70, color = d.path == "light" and C(255, 206, 90) or C(120, 50, 110), title = path.name, sub = ("Karma: %s     Souls: %s\nEarn Karma from duels, bosses and karma chests."):format(Util.fmt(d.karma), Util.fmt(d.souls)) })
 			for _, s in path.skills do
 				local has = d.kskills[s.id] == true
 				local ok = d.karma >= s.karma
@@ -1033,7 +1068,7 @@ function Panels.build(app, ctx)
 				end },
 			})
 		end
-		table.insert(list, { art = Art.icon("star"), height = 66, color = C(150, 158, 188), title = "Roblox Premium perks", sub = "x1.2 everything, +1 pet slot and +1 daily wheel spin." .. (Util.has(d, "premium") and "  Active!" or "") })
+		table.insert(list, { art = Art.pic(Icons.image("premium_star"), Art.icon("star")), height = 66, color = C(150, 158, 188), title = "Roblox Premium perks", sub = "x1.2 everything, +1 pet slot and +1 daily wheel spin." .. (Util.has(d, "premium") and "  Active!" or "") })
 		storeRows.set(list)
 	end
 
@@ -1043,6 +1078,7 @@ function Panels.build(app, ctx)
 	local boardTitle = Ui.text(boards.body, { Position = UDim2.fromOffset(60, 0), Size = UDim2.new(1, -120, 0, 44), Text = "", TextSize = 26, TextColor3 = Ui.GOLD })
 	local boardRows = rows(boards.body, { Position = UDim2.fromOffset(0, 52), Size = UDim2.new(1, 0, 1, -52) })
 	local boardReq = 0
+	local boardEmpty = Ui.text(boards.body, { Position = UDim2.fromOffset(20, 120), Size = UDim2.new(1, -40, 0, 70), Text = "No scores yet. Train hard and be the first name on this board!", TextSize = 22, TextWrapped = true, Visible = false })
 	function boards.refresh()
 		local b = Config.boards[boardI]
 		boardTitle.Text = b[2]
@@ -1057,12 +1093,13 @@ function Panels.build(app, ctx)
 			if ok and type(data) == "table" then
 				for i, r in data do
 					table.insert(list, {
-						art = Art.text("#" .. i, i == 1 and Ui.GOLD or i == 2 and C(230, 236, 250) or i == 3 and C(255, 170, 110) or Ui.WHITE), height = 46,
+						art = Art.pic(Icons.medal(i), Art.text("#" .. i, i == 1 and Ui.GOLD or i == 2 and C(230, 236, 250) or i == 3 and C(255, 170, 110) or Ui.WHITE)), height = 46,
 						color = r.name == player.DisplayName and C(86, 190, 90) or nil, title = r.name, price = { r.text, b[1] == "coins" and "coins" or b[1] == "chi" and "chi" or b[1] == "might" and "might" or "crown" },
 					})
 				end
 			end
 			boardRows.set(list)
+			boardEmpty.Visible = #list == 0
 		end)
 	end
 	Ui.button(boards.body, { Text = "<", Color = "white", Size = UDim2.fromOffset(48, 44), TextSize = 26, Click = function()

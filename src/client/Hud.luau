@@ -219,12 +219,19 @@ function Hud.build(app, ctx)
 			hud.toast(msg, "info")
 		end
 	end })
+	local auraPic = Icons.image("aura_on") and new("ImageLabel", { Size = UDim2.fromOffset(34, 34), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, ZIndex = 4 }, auraBtn.inst)
 	local function drawAura()
 		local has = player:GetAttribute("aura") ~= nil
 		local hidden = player:GetAttribute("auraHide") == true
 		auraBtn.inst.Visible = has
 		auraBtn.setColor(hidden and "grey" or "purple")
-		auraBtn.setText(hidden and "AURA OFF" or "AURA ON")
+		local pic = Icons.image(hidden and "aura_off" or "aura_on")
+		if auraPic and pic then
+			auraPic.Image = pic
+			auraBtn.setText("")
+		else
+			auraBtn.setText(hidden and "AURA OFF" or "AURA ON")
+		end
 	end
 	player:GetAttributeChangedSignal("aura"):Connect(drawAura)
 	player:GetAttributeChangedSignal("auraHide"):Connect(drawAura)
