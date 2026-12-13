@@ -222,10 +222,10 @@ function Hud.build(app, ctx)
 				note.Name = "NoAuraNote"
 				note.BackgroundTransparency = 1
 				note.AnchorPoint = Vector2.new(0.5, 1)
-				note.Position = UDim2.new(0.5, 0, 1, -146)
-				note.Size = UDim2.fromOffset(420, 22)
+				note.Position = UDim2.new(0.5, 0, 1, -156)
+				note.Size = UDim2.fromOffset(520, 28)
 				note.Font = Enum.Font.GothamBold
-				note.TextSize = 17
+				note.TextSize = 22
 				note.TextColor3 = Color3.fromRGB(255, 70, 70)
 				note.TextStrokeTransparency = 0.25
 				note.Text = "No aura. Buy one at the Aura Shrine."

@@ -302,7 +302,24 @@ local function rebuild(player: Player)
 	o = { list = {}, key = player:GetAttribute("pets") or "" }
 	owners[player] = o
 	local i = 0
+	-- only the strongest pets are drawn (one per follow slot); the rest stay equipped, so their bonuses
+	-- still count, but are not shown. Keeps the formation tidy and the game lighter.
+	local shown = {}
 	for token in string.gmatch(o.key, "[^,]+") do
+		local id, evoText = string.match(token, "^([^:]+):?(%d*)$")
+		local d = Config.petById[id]
+		if d then
+			table.insert(shown, { token = token, power = d.boost * (1 + (tonumber(evoText) or 0)) })
+		end
+	end
+	if #shown > #SLOTS then
+		table.sort(shown, function(a, b) return a.power > b.power end)
+		for n = #shown, #SLOTS + 1, -1 do
+			shown[n] = nil
+		end
+	end
+	for _, entry in shown do
+		local token = entry.token
 		local id, evoText = string.match(token, "^([^:]+):?(%d*)$")
 		local def = Config.petById[id]
 		if def then

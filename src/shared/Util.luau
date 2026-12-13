@@ -156,7 +156,7 @@ function Util.cap(data): number
 		return math.huge
 	end
 	local belt = Util.byId(Config.belts, data.belt)
-	return math.floor((belt and belt.cap or 60) * Util.G(data))
+	return math.floor((belt and belt.cap or 300) * Util.G(data))
 end
 
 -- per-strike multiplier on top of G: training ring, combo (0..1 doubles), Dual Flow
