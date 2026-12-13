@@ -25,13 +25,25 @@ local SPEC = {
 	lotus = { c1 = C(255, 130, 190), c2 = C(255, 226, 240), petals = true, bloom = true, orbit = { kind = "petal", n = 6, radius = 2.8, speed = 1.1 } },
 	gale = { c1 = C(90, 235, 170), c2 = C(225, 255, 240), ribbons = 4, orbit = { kind = "leaf", n = 5, radius = 3.0, speed = 2.0 } },
 	ember = { embers = true, orbit = { kind = "fireball", n = 4, radius = 2.9, speed = 2.2 } },
-	tidal = { c1 = C(90, 190, 255), c2 = C(225, 248, 255), orbit = { kind = "shard", n = 6, radius = 3.1, speed = 1.2 } },
-	stone = { c1 = C(110, 225, 255), c2 = C(245, 255, 255), orbit = { kind = "gem", n = 5, radius = 3.2, speed = 1.0 }, halo = "gem" },
+	tidal = { c1 = C(90, 190, 255), c2 = C(225, 248, 255), spikes = "ice", ribbons = 2, orbit = { kind = "shard", n = 8, radius = 3.1, speed = 1.2 } },
+	stone = { c1 = C(110, 225, 255), c2 = C(245, 255, 255), spikes = "gem", orbit = { kind = "gem", n = 6, radius = 3.2, speed = 1.0 }, halo = "gem" },
 	storm = { c1 = C(170, 110, 255), c2 = C(255, 250, 150), arcs = 5, halo = "crown", orbit = { kind = "bolt", n = 4, radius = 3.0, speed = 2.6 } },
-	starfall = { c1 = C(70, 245, 225), c2 = C(200, 130, 255), atom = 3 },
+	starfall = { c1 = C(70, 245, 225), c2 = C(200, 130, 255), atom = 3, arcs = 3, halo = "plain", orbit = { kind = "gem", n = 4, radius = 3.9, speed = 1.8 } },
 	angelic = { c1 = C(255, 214, 110), c2 = C(255, 255, 250), wings = "angel", halo = "plain" },
 	demon = { c1 = C(255, 40, 60), c2 = C(255, 150, 60), wings = "demon", horns = true, smoke = true, orbit = { kind = "fireball", n = 4, radius = 3.2, speed = 2.6 } },
-	dragonsoul = { c1 = C(255, 196, 60), c2 = C(120, 235, 255), dragon = true, arcs = 4 },
+	dragonsoul = { c1 = C(255, 196, 60), c2 = C(120, 235, 255), dragons = { {} }, arcs = 4 },
+	-- earned auras
+	resolve = { c1 = C(236, 176, 70), c2 = C(255, 238, 190), spikes = "rock", halo = "plain", orbit = { kind = "shield", n = 4, radius = 3.0, speed = 1.4 } },
+	thousand = { c1 = C(120, 240, 190), c2 = C(240, 255, 250), ribbons = 3, orbit = { kind = "fist", n = 8, radius = 2.8, speed = 3.2, punch = true } },
+	grandmaster = { c1 = C(255, 110, 30), c2 = C(255, 226, 110), embers = true, wings = "flame", halo = "crown", orbit = { kind = "fireball", n = 6, radius = 3.3, speed = 2.4 } },
+	sage = { c1 = C(90, 200, 255), c2 = C(235, 250, 255), atom = 3, ribbons = 4, halo = "gem", bloom = true, spikes = "gem", orbit = { kind = "elem", n = 6, radius = 3.8, speed = 1.3 } },
+	-- the last aura in the game has everything: great golden wings, a sunburst, a crown, twin dragons
+	legend = {
+		c1 = C(255, 210, 80), c2 = C(255, 250, 235), wings = "legend", wingScale = 1.35, halo = "crown", rays = true, arcs = 6,
+		orbit = { kind = "elem", n = 6, radius = 4.3, speed = 1.6 },
+		-- one dragon circles the legs and one circles over the head, so neither crosses the face
+		dragons = { { y = -1.3, sway = 0.6, r = 3.8 }, { phase = math.pi, y = 4.0, sway = 0.6, r = 3.0, c1 = C(120, 225, 255), c2 = C(255, 140, 225) } },
+	},
 }
 
 -- ============================================================ building blocks
@@ -147,6 +159,25 @@ local function buildGround(a)
 			attach(rootB, { Size = Vector3.new(0.7, 0.05, 0.7), Color = c1, Transparency = 0.25 }, CFrame.Angles(0, i / 8 * TAU, 0) * CFrame.new(0, 0.05, R) * CFrame.Angles(0, math.pi / 4, 0))
 		end
 	end
+	if a.spec.spikes then
+		-- a ring of rock, ice or crystal spikes that leans out of the circle and turns with it
+		local kind = a.spec.spikes
+		for i = 1, 8 do
+			local h = (i % 2 == 0 and 1.5 or 0.95) + t * 0.08
+			local props = { Size = Vector3.new(0.5, h, 0.5), Color = c1 }
+			if kind == "rock" then
+				props.Color, props.Material = C(124, 104, 86):Lerp(c1, i % 2 == 0 and 0.35 or 0), Enum.Material.Slate
+			elseif kind == "ice" then
+				props.Color, props.Material, props.Transparency = c1:Lerp(C(255, 255, 255), 0.4), Enum.Material.Ice, 0.1
+			else
+				props.Material, props.Reflectance, props.Transparency = Enum.Material.Glass, 0.3, 0.15
+			end
+			local sp = attach(rootB, props, CFrame.Angles(0, i / 8 * TAU, 0) * CFrame.new(0, h / 2 - 0.15, R + 0.35) * CFrame.Angles(0.35, math.pi / 4, 0))
+			if kind ~= "rock" then
+				attach(sp, { Size = Vector3.new(0.2, h * 0.7, 0.2), Color = c2 }, CFrame.identity)
+			end
+		end
+	end
 	-- motes that drift up through the circle, and fast thin streaks from tier 2
 	emitter(rootA, {
 		Color = ColorSequence.new(c2, c1), Rate = 5 + t * 3, Lifetime = NumberRange.new(1.1, 1.9), Speed = NumberRange.new(2, 4.5),
@@ -241,12 +272,32 @@ local ORB = {
 	bolt = function(a)
 		return newPart({ Size = Vector3.new(0.14, 1.3, 0.14), Color = a.c2 }, a.world, true)
 	end,
+	shield = function(a)
+		local p = newPart({ Size = Vector3.new(0.95, 1.2, 0.16), Color = C(120, 96, 76), Material = Enum.Material.Metal }, a.world, true)
+		attach(p, { Size = Vector3.new(1.05, 0.14, 0.2), Color = a.c1 }, CFrame.new(0, 0.55, 0))
+		attach(p, { Size = Vector3.new(1.05, 0.14, 0.2), Color = a.c1 }, CFrame.new(0, -0.55, 0))
+		attach(p, { Shape = Enum.PartType.Ball, Size = Vector3.one * 0.5, Color = a.c2 }, CFrame.identity)
+		return p
+	end,
+	fist = function(a)
+		local p = newPart({ Size = Vector3.new(0.62, 0.58, 0.72), Color = a.c2, Material = Enum.Material.SmoothPlastic }, a.world, true)
+		attach(p, { Size = Vector3.new(0.66, 0.18, 0.2), Color = a.c1 }, CFrame.new(0, 0.12, -0.3))
+		attach(p, { Size = Vector3.new(0.2, 0.3, 0.4), Color = a.c2, Material = Enum.Material.SmoothPlastic }, CFrame.new(0.38, -0.1, -0.05))
+		return p
+	end,
+	-- one orb for each of the six elements
+	elem = function(a, i: number)
+		local el = Config.elements[Config.elementOrder[(i - 1) % #Config.elementOrder + 1]]
+		local p = newPart({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.8, Color = el.c1 }, a.world, true)
+		emitter(p, { Color = ColorSequence.new(el.c2, el.c1), Rate = 14, Lifetime = NumberRange.new(0.3, 0.6), Speed = NumberRange.new(0.5, 1.5), Size = seq(0, 0.7, 1, 0), SpreadAngle = Vector2.new(180, 180) })
+		return p
+	end,
 }
 
 local function buildOrbit(a, o)
 	local list = {}
 	for i = 1, o.n do
-		local p = ORB[o.kind](a)
+		local p = ORB[o.kind](a, i)
 		trail(p, Vector3.new(0, 0.3, 0), a.c1, a.c2, 0.4)
 		list[i] = { part = p, phase = i / o.n * TAU, dir = 1, y = (i % 2 == 0) and 0.9 or -0.3 }
 	end
@@ -254,7 +305,9 @@ local function buildOrbit(a, o)
 	table.insert(a.steps, function(clock, s)
 		for _, it in list do
 			local ang = clock * o.speed + it.phase
-			local pos = s.center + Vector3.new(math.cos(ang) * o.radius, it.y + math.sin(clock * 1.3 + it.phase) * 0.9, math.sin(ang) * o.radius)
+			-- punch: each one jabs outwards in turn
+			local r = o.radius + (o.punch and math.max(0, math.sin(clock * 7 + it.phase * 3)) * 1.3 or 0)
+			local pos = s.center + Vector3.new(math.cos(ang) * r, it.y + math.sin(clock * 1.3 + it.phase) * 0.9, math.sin(ang) * r)
 			it.part.CFrame = CFrame.new(pos) * CFrame.Angles(clock * spin + it.phase, -ang, 0.6)
 		end
 	end)
@@ -284,7 +337,8 @@ local function buildRibbons(a, n: number)
 	end)
 end
 
-local function buildWings(a, torso: BasePart, style: string)
+local function buildWings(a, torso: BasePart, style: string, scale: number?)
+	local L = scale or 1
 	local wings = {}
 	for _, side in { 1, -1 } do
 		local root = newPart({ Size = Vector3.one * 0.3, Transparency = 1 }, a.body)
@@ -297,12 +351,25 @@ local function buildWings(a, torso: BasePart, style: string)
 		for i = 1, n do
 			local k = (i - 1) / (n - 1)
 			local ang = math.rad(64 - k * 96)
-			local len = 4.7 - 2.5 * k ^ 1.15
-			local wide = 0.95
+			local len = (4.7 - 2.5 * k ^ 1.15) * L
+			local wide = 0.95 * L
 			local base = CFrame.new(0, 0, i * 0.025) * CFrame.Angles(0, 0, side * ang)
 			local inner = base * CFrame.new(side * (len * 0.3 + 0.1), 0, 0)
 			local outer = base * CFrame.new(side * (len * 0.78 + 0.1), 0, 0)
-			if style == "angel" then
+			if style == "flame" then
+				-- wings of fire: glowing feathers that fade from gold at the root to red at the tips
+				attach(root, { Size = Vector3.new(len * 0.6, wide, 0.08), Color = a.c2:Lerp(a.c1, k * 0.6), Transparency = 0.1 }, inner)
+				local tipPart = attach(root, { Size = Vector3.new(len * 0.44, wide * 0.55, 0.08), Color = a.c1, Transparency = 0.15 }, outer)
+				if i % 3 == 1 then
+					emitter(tipPart, { Texture = FIRE, Color = ColorSequence.new(a.c2, a.c1), Rate = 9, Lifetime = NumberRange.new(0.4, 0.7), Speed = NumberRange.new(1, 2.5), Acceleration = Vector3.new(0, 4, 0), Size = seq(0, 1.2, 1, 0), Transparency = seq(0, 0.3, 1, 1) })
+				end
+			elseif style == "legend" then
+				local goldc = a.c1:Lerp(C(255, 255, 255), 0.55 - k * 0.4)
+				attach(root, { Size = Vector3.new(len * 0.6, wide, 0.08), Color = goldc, Material = Enum.Material.SmoothPlastic }, inner)
+				attach(root, { Size = Vector3.new(len * 0.44, wide * 0.58, 0.08), Color = goldc, Material = Enum.Material.SmoothPlastic }, outer)
+				attach(root, { Size = Vector3.new(len * 0.3, wide * 0.3, 0.1), Color = a.c1 }, base * CFrame.new(side * (len * 0.5), 0, -0.03))
+				attach(root, { Size = Vector3.new(len * 0.16, wide * 0.42, 0.1), Color = i % 2 == 0 and C(255, 140, 225) or C(120, 225, 255) }, base * CFrame.new(side * (len + 0.05), 0, 0))
+			elseif style == "angel" then
 				local white = C(250, 252, 255):Lerp(a.c1, k * 0.25)
 				attach(root, { Size = Vector3.new(len * 0.6, wide, 0.08), Color = white, Material = Enum.Material.SmoothPlastic }, inner)
 				attach(root, { Size = Vector3.new(len * 0.44, wide * 0.58, 0.08), Color = white, Material = Enum.Material.SmoothPlastic }, outer)
@@ -315,8 +382,8 @@ local function buildWings(a, torso: BasePart, style: string)
 			end
 		end
 		-- the leading edge: one bright bone along the top feather
-		local top = CFrame.Angles(0, 0, side * math.rad(64)) * CFrame.new(side * 2.45, 0.5, -0.03)
-		attach(root, { Size = Vector3.new(4.9, 0.16, 0.14), Color = a.c1 }, top)
+		local top = CFrame.Angles(0, 0, side * math.rad(64)) * CFrame.new(side * 2.45 * L, 0.5 * L, -0.03)
+		attach(root, { Size = Vector3.new(4.9 * L, 0.16, 0.14), Color = a.c1 }, top)
 		table.insert(wings, { joint = joint, side = side })
 	end
 	table.insert(a.steps, function(clock)
@@ -441,7 +508,24 @@ end
 
 -- a small dragon that winds round the player: a long tapering body of overlapping scales with a fin ridge,
 -- a horned head with whiskers, and a glowing tail tuft
-local function buildDragon(a)
+-- a sunburst behind the shoulders: long and short rays of light that turn slowly
+local function buildRays(a, torso: BasePart)
+	local root = newPart({ Size = Vector3.one * 0.3, Transparency = 1 }, a.body)
+	local joint = Instance.new("Weld")
+	joint.Part0, joint.Part1 = torso, root
+	joint.Parent = root
+	for i = 1, 16 do
+		local len = i % 2 == 0 and 4.4 or 2.8
+		attach(root, { Size = Vector3.new(i % 2 == 0 and 0.3 or 0.2, len, 0.06), Color = i % 2 == 0 and a.c1 or a.c2, Transparency = 0.6 }, CFrame.Angles(0, 0, i / 16 * TAU) * CFrame.new(0, 1.7 + len / 2, 0))
+	end
+	table.insert(a.steps, function(clock)
+		joint.C0 = CFrame.new(0, 0.6, 1.9) * CFrame.Angles(0, 0, clock * 0.5) -- behind the wings
+	end)
+end
+
+local function buildDragon(a, o)
+	local base = a
+	a = { c1 = o.c1 or base.c1, c2 = o.c2 or base.c2, world = base.world, steps = base.steps }
 	local gold, dark = a.c1, a.c1:Lerp(C(110, 40, 0), 0.45)
 	local segs = {}
 	local head = newPart({ Size = Vector3.new(1.25, 1.05, 1.6), Color = gold, Material = Enum.Material.SmoothPlastic }, a.world, true)
@@ -472,11 +556,12 @@ local function buildDragon(a)
 		segs[i] = p
 	end
 	local function at(u: number, center: Vector3)
-		return center + Vector3.new(math.cos(u) * 3.4, 1.0 + math.sin(u * 2) * 1.2, math.sin(u) * 3.4)
+		local r = o.r or 3.4
+		return center + Vector3.new(math.cos(u) * r, (o.y or 1.0) + math.sin(u * 2) * (o.sway or 1.2), math.sin(u) * r)
 	end
 	table.insert(a.steps, function(clock, s)
 		for i, p in segs do
-			local u = clock * 1.7 - (i - 1) * 0.17
+			local u = clock * 1.7 - (i - 1) * 0.17 + (o.phase or 0)
 			local pos = at(u, s.center)
 			p.CFrame = CFrame.lookAt(pos, at(u + 0.1, s.center))
 		end
@@ -529,8 +614,11 @@ function Aura.apply(char: Model, id: string?)
 	if spec.ribbons then
 		buildRibbons(a, spec.ribbons)
 	end
+	if spec.rays then
+		buildRays(a, torso)
+	end
 	if spec.wings then
-		buildWings(a, torso, spec.wings)
+		buildWings(a, torso, spec.wings, spec.wingScale)
 	end
 	if spec.horns then
 		buildHorns(a, head)
@@ -547,8 +635,8 @@ function Aura.apply(char: Model, id: string?)
 	if spec.atom then
 		buildAtom(a, spec.atom)
 	end
-	if spec.dragon then
-		buildDragon(a)
+	for _, o in spec.dragons or {} do
+		buildDragon(a, o)
 	end
 	if a.t >= 2 then
 		local l = Instance.new("PointLight")

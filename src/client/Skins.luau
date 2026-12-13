@@ -12,8 +12,16 @@ local TAU = math.pi * 2
 local SMOOTH = Enum.Material.SmoothPlastic
 local NEON = Enum.Material.Neon
 
--- cloth = gi / robe, trim = armour and edging, glow = neon accents
+-- cloth = gi / robe, trim = armour and edging, glow = neon accents; the avatar's own head and skin tone stay
 local SPEC = {
+	student_gi = { cloth = C(244, 244, 238), trim = C(40, 40, 46), glow = C(255, 220, 120), sash = C(40, 40, 46), wraps = true, emblem = true },
+	bamboo_wanderer = { cloth = C(70, 150, 90), trim = C(214, 190, 120), glow = C(190, 255, 160), kasa = C(214, 190, 120), sash = C(214, 190, 120), wraps = true, bracers = true, scarf = C(214, 190, 120), fx = "leaves" },
+	lotus_dancer = { cloth = C(224, 70, 138), trim = C(255, 238, 246), glow = C(255, 176, 218), robe = true, sash = C(92, 28, 82), beads = C(255, 244, 250), bracers = true, scarf = C(255, 238, 246), emblem = true, fx = "petals" },
+	ember_monk = { cloth = C(208, 76, 28), trim = C(52, 26, 22), glow = C(255, 206, 90), robe = true, sash = C(255, 190, 70), wraps = true, beads = C(255, 180, 80), bracers = true, pad1 = true, emblem = true, fx = "embers" },
+	glacier_knight = { cloth = C(150, 200, 235), trim = C(235, 248, 255), glow = C(120, 230, 255), helm = true, crest = true, plate = true, pads = true, skirt = true, bracers = true, greaves = true, crystals = true, cape = C(90, 150, 210), capeLen = 3, emblem = true, fx = "frost", hideHair = true },
+	night_phantom = { cloth = C(22, 20, 30), trim = C(120, 120, 140), glow = C(150, 255, 120), plate = true, pads = true, spikes = true, bracers = true, greaves = true, hood = true, mask = true, cape = C(16, 14, 22), capeLen = 5, runes = true, emblem = true, kunai = true, fx = "shade", hideHair = true },
+	moonfire_sorcerer = { cloth = C(60, 30, 110), trim = C(255, 150, 60), glow = C(255, 120, 220), robe = true, sash = C(255, 150, 60), cape = C(40, 18, 80), capeLen = 4, hood = true, hideHair = true, crown = true, beads = C(255, 190, 120), runes = true, emblem = true, orbit = { n = 4, r = 2.7, y = 1.2, size = Vector3.one * 0.5, speed = 1.2, ball = true }, fx = "stars" },
+	soul_warden = { cloth = C(16, 34, 46), trim = C(36, 96, 110), glow = C(140, 255, 235), sash = C(226, 240, 240), plate = true, pads = true, skirt = true, bracers = true, greaves = true, hood = true, halo = true, wings = true, cape = C(20, 44, 54), capeLen = 4, emblem = true, orbit = { n = 6, r = 2.9, y = 0.6, size = Vector3.new(0.26, 0.8, 0.26), speed = 1, glass = true }, fx = "void", hideHair = true },
 	shadow_ninja = { cloth = C(26, 26, 34), trim = C(58, 58, 76), glow = C(235, 44, 54), hood = true, mask = true, scarf = C(220, 36, 46), wraps = true, bracers = true, kunai = true, pad1 = true, hideHair = true, fx = "shade" },
 	crimson_ronin = { cloth = C(156, 26, 32), trim = C(40, 30, 32), glow = C(255, 196, 80), kasa = C(218, 184, 112), plate = true, pads = true, skirt = true, bracers = true, greaves = true, cape = C(96, 16, 22), capeLen = 3, emblem = true, hideHair = true, fx = "petals" },
 	frost_monk = { cloth = C(236, 246, 255), trim = C(112, 196, 255), glow = C(170, 240, 255), robe = true, sash = C(90, 170, 240), crystals = true, beads = C(200, 240, 255), hood = true, orbit = { n = 5, r = 2.6, y = 0.4, size = Vector3.new(0.3, 0.9, 0.3), speed = 0.9, glass = true }, emblem = true, fx = "frost" },

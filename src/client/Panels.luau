@@ -461,11 +461,76 @@ function Panels.build(app, ctx)
 		end,
 	}
 
+	-- ===================================================================== CLOTHES (shop tab, and the wardrobe tab of the Aura Shrine)
+	local CUR_NAME = { coins = "Coins", chi = "Chi", souls = "Souls" }
+	local function skinArt(e)
+		local sp = Skins.SPEC[e.id]
+		return Art.image("skin", e.id, Art.orb(sp.cloth, sp.glow))
+	end
+	local skinSpec = {
+		list = function()
+			return Config.skins
+		end,
+		key = function(e)
+			return e.id
+		end,
+		rarity = function(e)
+			return e.rarity
+		end,
+		art = skinArt,
+		default = function()
+			return S().skin or Config.skins[1].id
+		end,
+		cell = function(e)
+			local d = S()
+			if d.skin == e.id then
+				return { tag = "ON", state = "equipped" }
+			elseif d.skins[e.id] then
+				return { tag = "OWNED", state = "owned" }
+			elseif e.product then
+				return { tag = Util.byId(Config.products, e.product).robux .. " R$", tagColor = C(150, 255, 150) }
+			elseif not found(e.island) then
+				return { tag = Config.islands[e.island].name, state = "locked" }
+			end
+			return { tag = Util.fmt(e.price) .. " " .. CUR_NAME[e.cur], tagColor = (d[e.cur] or 0) >= e.price and C(150, 255, 150) or Ui.WHITE }
+		end,
+		detail = function(e, D)
+			local d = S()
+			local rar = Config.rarity[e.rarity]
+			D.title(e.name)
+			D.sub(rar.name .. " outfit" .. (e.product and "   Premium" or ("   " .. Config.islands[e.island].name .. " shop")), rar.color)
+			D.art(skinArt(e), 120)
+			D.note(e.desc)
+			D.note("Clothes change your look for everyone to see. Your aura, blade and belt still show.")
+			if d.skin == e.id then
+				D.button("TAKE OFF", "orange", function()
+					act("equip_skin", "none")
+				end)
+			elseif d.skins[e.id] then
+				D.button("WEAR", "blue", function()
+					act("equip_skin", e.id)
+				end)
+			elseif e.product then
+				D.button(Util.byId(Config.products, e.product).robux .. " R$", "green", function()
+					act("buy_skin", e.id)
+				end)
+			elseif not found(e.island) then
+				D.note("Climb to " .. Config.islands[e.island].name .. " to buy this outfit.")
+				D.button("LOCKED", "grey", function() end)
+			else
+				D.price(e.price, e.cur)
+				D.button("BUY", "green", function()
+					act("buy_skin", e.id)
+				end)
+			end
+		end,
+	}
+
 	-- ===================================================================== SHOP (blades, belts, skills, ranks)
 	local shop = window("shop", "SHOP", UDim2.fromOffset(900, 560), "blue")
 	local shopTab = "blades"
 	local shopPages = {}
-	for _, id in { "blades", "belts", "kungfu", "skills", "ranks" } do
+	for _, id in { "blades", "belts", "kungfu", "clothes", "skills", "ranks" } do
 		shopPages[id] = new("Frame", { Position = UDim2.fromOffset(0, 52), Size = UDim2.new(1, 0, 1, -52), BackgroundTransparency = 1, Visible = false }, shop.body)
 	end
 	local function gearCatalog(page, kind)
@@ -545,6 +610,7 @@ function Panels.build(app, ctx)
 	local bladeCat = gearCatalog(shopPages.blades, "sword")
 	local beltCat = gearCatalog(shopPages.belts, "belt")
 	local kungfuCat = catalog(shopPages.kungfu, styleSpec)
+	local clothesCat = catalog(shopPages.clothes, skinSpec)
 	local skillRows = rows(shopPages.skills, { Size = UDim2.fromScale(1, 1) })
 	local rankRows = rows(shopPages.ranks, { Size = UDim2.fromScale(1, 1) })
 	local function drawSkills()
@@ -554,12 +620,14 @@ function Panels.build(app, ctx)
 			local def = Config.skills[name]
 			local lvl = d.skills[name]
 			local maxed = lvl >= def.max
+			local needIsland = not maxed and def.needIsland and def.needIsland[lvl + 1]
+			local locked = needIsland and not found(needIsland)
 			table.insert(list, {
 				art = Art.orb(name == "jump" and C(120, 220, 255) or C(150, 255, 200), Ui.WHITE, name == "jump" and "cloud" or "star"), height = 86,
-				title = ("%s   %s"):format(def.name, def.label(lvl)), sub = def.desc .. (maxed and "" or ("\nNext: " .. def.label(lvl + 1))),
+				title = ("%s   %s"):format(def.name, def.label(lvl)), sub = def.desc .. (maxed and "" or ("\nNext: " .. def.label(lvl + 1) .. (locked and ("  (reach " .. Config.islands[needIsland].name .. ")") or ""))),
 				price = not maxed and { def.price(lvl + 1), "coins" } or nil,
-				button = { maxed and "MAXED" or "UPGRADE", maxed and "grey" or "green", function()
-					if not maxed then
+				button = { maxed and "MAXED" or locked and "LOCKED" or "UPGRADE", (maxed or locked) and "grey" or "green", function()
+					if not maxed and not locked then
 						act("buy_skill", name)
 					end
 				end },
@@ -610,13 +678,15 @@ function Panels.build(app, ctx)
 			beltCat.refresh()
 		elseif shopTab == "kungfu" then
 			kungfuCat.refresh()
+		elseif shopTab == "clothes" then
+			clothesCat.refresh()
 		elseif shopTab == "skills" then
 			drawSkills()
 		else
 			drawRanks()
 		end
 	end
-	shopSelect = Ui.tabs(shop.body, { { "blades", "BLADES", 112 }, { "belts", "BELTS", 104 }, { "kungfu", "KUNG FU", 128 }, { "skills", "SKILLS", 112 }, { "ranks", "RANKS", 104 } }, function(id)
+	shopSelect = Ui.tabs(shop.body, { { "blades", "BLADES", 112 }, { "belts", "BELTS", 104 }, { "kungfu", "KUNG FU", 128 }, { "clothes", "CLOTHES", 128 }, { "skills", "SKILLS", 112 }, { "ranks", "RANKS", 104 } }, function(id)
 		shopTab = id
 		for pid, page in shopPages do
 			page.Visible = pid == id
@@ -639,63 +709,7 @@ function Panels.build(app, ctx)
 		skins = new("Frame", { Position = UDim2.fromOffset(0, 52), Size = UDim2.new(1, 0, 1, -52), BackgroundTransparency = 1, Visible = false }, auras.body),
 	}
 	local auraTab = "auras"
-	local function skinArt(e)
-		local sp = Skins.SPEC[e.id]
-		return Art.image("skin", e.id, Art.orb(sp.cloth, sp.glow))
-	end
-	local skinCat = catalog(auraPages.skins, {
-		list = function()
-			return Config.skins
-		end,
-		key = function(e)
-			return e.id
-		end,
-		rarity = function(e)
-			return e.rarity
-		end,
-		art = skinArt,
-		default = function()
-			return S().skin or Config.skins[1].id
-		end,
-		cell = function(e)
-			local d = S()
-			if d.skin == e.id then
-				return { tag = "ON", state = "equipped" }
-			elseif d.skins[e.id] then
-				return { tag = "OWNED", state = "owned" }
-			elseif e.product then
-				return { tag = Util.byId(Config.products, e.product).robux .. " R$", tagColor = C(150, 255, 150) }
-			end
-			return { tag = Util.fmt(e.price) .. " Gems", tagColor = d.gems >= e.price and C(150, 255, 150) or Ui.WHITE }
-		end,
-		detail = function(e, D)
-			local d = S()
-			local rar = Config.rarity[e.rarity]
-			D.title(e.name)
-			D.sub(rar.name .. " skin", rar.color)
-			D.art(skinArt(e), 120)
-			D.note(e.desc)
-			D.note("Skins change your look for everyone to see. Your aura, blade and belt still show.")
-			if d.skin == e.id then
-				D.button("TAKE OFF", "orange", function()
-					act("equip_skin", "none")
-				end)
-			elseif d.skins[e.id] then
-				D.button("WEAR", "blue", function()
-					act("equip_skin", e.id)
-				end)
-			elseif e.product then
-				D.button(Util.byId(Config.products, e.product).robux .. " R$", "green", function()
-					act("buy_skin", e.id)
-				end)
-			else
-				D.price(e.price, "gems")
-				D.button("BUY", "green", function()
-					act("buy_skin", e.id)
-				end)
-			end
-		end,
-	})
+	local skinCat = catalog(auraPages.skins, skinSpec)
 	local auraCat = catalog(auraPages.auras, {
 		list = function()
 			return Config.auras
@@ -766,7 +780,7 @@ function Panels.build(app, ctx)
 			skinCat.refresh()
 		end
 	end
-	local auraSelect = Ui.tabs(auras.body, { { "auras", "AURAS" }, { "skins", "SKINS" } }, function(id)
+	local auraSelect = Ui.tabs(auras.body, { { "auras", "AURAS" }, { "skins", "CLOTHES" } }, function(id)
 		auraTab = id
 		auraPages.auras.Visible = id == "auras"
 		auraPages.skins.Visible = id == "skins"

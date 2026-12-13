@@ -234,7 +234,7 @@ RunService.RenderStepped:Connect(function()
 end)
 
 -- ===== Sky Jump: extra jumps in the air (level from the "jumps" attribute)
-local jumpsUsed, lastJump = 0, 0
+local jumpsUsed, lastJump, lastNoJump = 0, 0, 0
 -- small counter above the hotbar: air jumps left, shown only while you are in the air
 local jumpLabel
 do
@@ -321,6 +321,11 @@ UserInputService.JumpRequest:Connect(function()
 	end
 	if (freshJump or touch) and airJump(root) then
 		freshJump = false
+	elseif (freshJump or touch) and state == Enum.HumanoidStateType.Freefall and (player:GetAttribute("jumps") or 1) <= 1 and os.clock() - lastJump > 0.25 and os.clock() - lastNoJump > 2.5 then
+		-- pressed jump in the air without the Sky Jump skill
+		lastNoJump = os.clock()
+		freshJump = false
+		hud.toast("Double jump not unlocked", "info")
 	end
 end)
 if RunService:IsStudio() then
@@ -358,6 +363,11 @@ RunService.Heartbeat:Connect(function()
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not root or not hum then
 		return
+	end
+	-- a long fall from the upper islands tops out at a steady speed, so you never punch through the ground
+	local vel = root.AssemblyLinearVelocity
+	if vel.Y < -240 then
+		root.AssemblyLinearVelocity = Vector3.new(vel.X, -240, vel.Z)
 	end
 	local feet = root.Position.Y - root.Size.Y / 2 - hum.HipHeight
 	for _, part in CollectionService:GetTagged("OneWay") do
@@ -505,6 +515,32 @@ R.Fx.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 		hud.pop(d == "coins" and "coins" or "chi", "+" .. Util.fmt(b))
 		if e then
 			Pets.hop(player)
+		end
+	elseif kind == "bombbeep" then
+		-- an exploding cloud counting down: a = where, b = pitch (rises as the beeps speed up)
+		local root = hrp()
+		if root and (root.Position - a).Magnitude < 140 then
+			Vfx.sound("rbxasset://sounds/electronicpingshort.wav", 0.7, b)
+		end
+	elseif kind == "bombblast" then
+		local root = hrp()
+		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if root and hum then
+			local dist = (root.Position - a).Magnitude
+			if dist < 150 then
+				Vfx.sound("rbxasset://sounds/impact_explosion_03.mp3", 0.8)
+			end
+			if dist < 17 then
+				-- caught in the blast: thrown sideways, launched up or slammed down, at random
+				local ang = math.random() * math.pi * 2
+				local side = Vector3.new(math.cos(ang), 0, math.sin(ang))
+				local roll = math.random(3)
+				local v = roll == 1 and side * 85 + Vector3.new(0, 35, 0) or roll == 2 and side * 15 + Vector3.new(0, 120, 0) or side * 30 + Vector3.new(0, -110, 0)
+				hum:ChangeState(Enum.HumanoidStateType.Freefall)
+				root.AssemblyLinearVelocity = v
+				Vfx.shake(1.2, 0.4)
+				hud.toast("BOOM! Jump off the red clouds fast", "bad")
+			end
 		end
 	elseif kind == "hill" then
 		hud.pop("chi", "+" .. Util.fmt(a))
@@ -656,7 +692,7 @@ local function flyover(secs, r0, r1, h0, h1)
 	end
 end
 
-local UI_DEMOS = { karma = "karma", wheel = "wheel", boards = "boards", pass = "store", skills = "shop", element = "altar", chest = "rewards" }
+local UI_DEMOS = { karma = "karma", wheel = "wheel", boards = "boards", pass = "store", skills = "shop", clothes = "shop", element = "altar", chest = "rewards" }
 
 R.Demo.OnClientEvent:Connect(function(what, args)
 	task.spawn(function()
@@ -769,7 +805,7 @@ R.Demo.OnClientEvent:Connect(function(what, args)
 				panels[name].close()
 			end
 		elseif UI_DEMOS[what] then
-			ctx.open(UI_DEMOS[what], what == "skills" and "skills" or nil)
+			ctx.open(UI_DEMOS[what], (what == "skills" or what == "clothes") and what or nil)
 		elseif what == "clip" then
 			ctx.setClipMode(not ctx.clipMode)
 		elseif what == "cam" then
