@@ -46,13 +46,14 @@ for i, name in RANK_NAMES do
 end
 
 -- ===== islands: a tower of floating islands joined by parkour climbs. ring = training ring multiplier.
--- climb lengths (v25): every climb is 2x the old length, Ice to Thunder 4x, Thunder to Shadow 6x, stacked more steeply
+-- v26: the islands are stacked straight up over the first one; the climbing clouds ring the tower (World.skyPaths).
+-- Fall off and you drop back down towards the first island.
 Config.islands = {
 	{ id = 1, name = "Lantern Meadow", rank = 1, jumps = 1, ring = 1.5, element = "wind", accent = C(255, 120, 90), pos = Vector3.new(-38, 300, 12), blurb = "Where every path begins." },
-	{ id = 2, name = "Volcano Dojo", rank = 2, jumps = 2, ring = 3, element = "fire", accent = C(255, 140, 40), pos = Vector3.new(464, 490, -141), blurb = "Anvils that never cool." },
-	{ id = 3, name = "Ice Mountain Temple", rank = 3, jumps = 3, ring = 6, element = "water", accent = C(110, 200, 255), pos = Vector3.new(838, 720, 329), blurb = "Silent bells, patient monks." },
-	{ id = 4, name = "Thunder Tower", rank = 5, jumps = 4, ring = 12, element = "lightning", accent = C(210, 160, 255), pos = Vector3.new(288, 1332, 1085), blurb = "Storms circle the tower." },
-	{ id = 5, name = "Shadow Demon Palace", rank = 7, jumps = 5, ring = 25, element = "spirit", accent = C(255, 90, 200), pos = Vector3.new(288, 2337, 1085), blurb = "Where demons kneel." },
+	{ id = 2, name = "Volcano Dojo", rank = 2, jumps = 2, ring = 3, element = "fire", accent = C(255, 140, 40), pos = Vector3.new(-38, 490, 12), blurb = "Anvils that never cool." },
+	{ id = 3, name = "Ice Mountain Temple", rank = 3, jumps = 3, ring = 6, element = "water", accent = C(110, 200, 255), pos = Vector3.new(-38, 720, 12), blurb = "Silent bells, patient monks." },
+	{ id = 4, name = "Thunder Tower", rank = 5, jumps = 4, ring = 12, element = "lightning", accent = C(210, 160, 255), pos = Vector3.new(-38, 1332, 12), blurb = "Storms circle the tower." },
+	{ id = 5, name = "Shadow Demon Palace", rank = 7, jumps = 5, ring = 25, element = "spirit", accent = C(255, 90, 200), pos = Vector3.new(-38, 2337, 12), blurb = "Where demons kneel." },
 }
 Config.SAFE_RADIUS = 50 -- the plaza in the middle of every island is a safe zone; the rest is open for sparring
 for _, isl in Config.islands do
@@ -191,7 +192,10 @@ Config.stars = {
 
 -- ===== skills (Coins). level 1 is what you start with.
 Config.skills = {
-	jump = { name = "Sky Jump", desc = "Extra jumps in the air. Needed for the higher climbs.", max = 6, price = function(level) return ({ 30000, 2e7, 8e9, 3e12, 1e15 })[level - 1] end, label = function(level) return "x" .. level .. " Jump" end },
+	jump = { name = "Sky Jump", desc = "Extra jumps in the air. Needed for the higher climbs.", max = 6, price = function(level) return ({ 30000, 2e7, 8e9, 3e12, 4e15 })[level - 1] end,
+		-- x6 is the reward for reaching the top: it is only sold once you have stood on Shadow Demon Palace,
+		-- for about the price of that island's middle blade
+		needIsland = { [6] = 5 }, label = function(level) return "x" .. level .. " Jump" end },
 	speed = { name = "Wind Step", desc = "Run faster.", max = 6, price = function(level) return ({ 20000, 1.5e6, 3e8, 6e10, 2e13 })[level - 1] end, label = function(level) return "+" .. (level - 1) * 10 .. "% Speed" end },
 }
 
@@ -272,32 +276,44 @@ end
 Config.auras = {
 	{ id = "lotus", name = "Lotus Glow", element = "spirit", price = 5000, cur = "chi", tier = 1, bonus = 0.1 },
 	{ id = "gale", name = "Meadow Gale", element = "wind", price = 80000, cur = "chi", tier = 1, bonus = 0.2 },
+	-- listed weakest to strongest, so each aura in the shop is a step up from the one before it in both bonus
+	-- and looks. Entries with rank / mastery are earned, never bought: rank = reach that rank, mastery = total
+	-- Kung Fu mastery levels across all styles.
+	{ id = "resolve", name = "Veteran's Resolve", element = "earth", tier = 2, bonus = 0.3, rank = 5 },
 	{ id = "ember", name = "Ember Veil", element = "fire", price = 3e6, cur = "chi", tier = 2, bonus = 0.35 },
 	{ id = "tidal", name = "Frost Mantle", element = "water", price = 4e8, cur = "chi", tier = 3, bonus = 0.5 },
 	{ id = "stone", name = "Diamond Halo", element = "earth", price = 300, cur = "gems", tier = 3, bonus = 0.75 },
+	{ id = "thousand", name = "Thousand Fists", element = "wind", tier = 3, bonus = 0.8, mastery = 10 },
 	{ id = "storm", name = "Electro Crown", element = "lightning", price = 6e10, cur = "chi", tier = 4, bonus = 1 },
 	{ id = "starfall", name = "Quantum Radiance", element = "spirit", price = 1500, cur = "gems", tier = 4, bonus = 1.5 },
+	{ id = "grandmaster", name = "Grandmaster's Flame", element = "fire", tier = 4, bonus = 1.6, rank = 15 },
 	{ id = "angelic", name = "Angelic Grace", element = "wind", price = 150, cur = "souls", tier = 5, bonus = 2, path = "light" },
 	{ id = "demon", name = "Demon King's Fury", element = "fire", price = 150, cur = "souls", tier = 5, bonus = 2, path = "dark" },
-	{ id = "dragonsoul", name = "Dragon Soul", element = "lightning", price = 8e12, cur = "chi", tier = 5, bonus = 3 },
-	-- earned, never bought: rank = reach that rank, mastery = total Kung Fu mastery levels across all styles
-	{ id = "resolve", name = "Veteran's Resolve", element = "earth", tier = 2, bonus = 0.3, rank = 5 },
-	{ id = "thousand", name = "Thousand Fists", element = "wind", tier = 3, bonus = 0.8, mastery = 10 },
-	{ id = "grandmaster", name = "Grandmaster's Flame", element = "fire", tier = 4, bonus = 1.6, rank = 15 },
 	{ id = "sage", name = "Sage of All Styles", element = "water", tier = 5, bonus = 2.5, mastery = 40 },
+	{ id = "dragonsoul", name = "Dragon Soul", element = "lightning", price = 8e12, cur = "chi", tier = 5, bonus = 3 },
 	{ id = "legend", name = "Legend's Radiance", element = "spirit", tier = 5, bonus = 4, rank = 25 },
 }
 
 -- ===== skins: full outfits (built in client/Skins.luau). Looks only, no stats. product = sold for Robux.
 Config.skins = {
-	{ id = "shadow_ninja", name = "Shadow Ninja", rarity = 3, price = 600, desc = "Black gi and hood with a red scarf that streams behind you." },
-	{ id = "crimson_ronin", name = "Crimson Ronin", rarity = 3, price = 900, desc = "Red lacquer armour under a wide straw hat." },
-	{ id = "frost_monk", name = "Frost Monk", rarity = 4, price = 2000, desc = "White and ice-blue robes with crystal shoulders and falling frost." },
-	{ id = "storm_samurai", name = "Storm Samurai", rarity = 4, price = 3000, desc = "Indigo armour, gold crest and crackling sparks." },
-	{ id = "jade_dragon", name = "Jade Dragon Master", rarity = 5, price = 6000, desc = "Jade robes, gold scales and dragon horns." },
-	{ id = "celestial_sage", name = "Celestial Sage", rarity = 5, price = 9000, desc = "White and gold robes, a floating halo and drifting stars." },
-	{ id = "oni_warlord", name = "Oni Warlord", rarity = 6, product = "skin_oni_warlord", desc = "Dark red armour, a horned oni mask and rising embers." },
-	{ id = "void_emperor", name = "Void Emperor", rarity = 7, product = "skin_void_emperor", desc = "Black and violet armour, a floating crown and void lightning." },
+	-- Sold on the CLOTHES tab of each island's shop: every island stocks rarer clothes than the one below it,
+	-- and you must have reached the island to buy from it. cur = coins, chi or souls.
+	{ id = "student_gi", name = "Student Gi", island = 1, rarity = 1, cur = "coins", price = 1500, desc = "A clean white training gi with a black sash and hand wraps." },
+	{ id = "bamboo_wanderer", name = "Bamboo Wanderer", island = 1, rarity = 2, cur = "coins", price = 30000, desc = "Forest-green travelling clothes under a straw hat, with drifting leaves." },
+	{ id = "lotus_dancer", name = "Lotus Dancer", island = 1, rarity = 2, cur = "chi", price = 25000, desc = "Pink silk robes, prayer beads and falling petals." },
+	{ id = "shadow_ninja", name = "Shadow Ninja", island = 2, rarity = 3, cur = "coins", price = 4e6, desc = "Black gi and hood with a red scarf that streams behind you." },
+	{ id = "crimson_ronin", name = "Crimson Ronin", island = 2, rarity = 3, cur = "coins", price = 2.5e7, desc = "Red lacquer armour under a wide straw hat." },
+	{ id = "ember_monk", name = "Ember Monk", island = 2, rarity = 3, cur = "chi", price = 5e6, desc = "Burnt-orange robes, a shoulder guard and rising embers." },
+	{ id = "glacier_knight", name = "Glacier Knight", island = 3, rarity = 4, cur = "coins", price = 1.5e10, desc = "Ice-blue plate armour, a crested helm and crystal shoulders." },
+	{ id = "frost_monk", name = "Frost Monk", island = 3, rarity = 4, cur = "chi", price = 6e8, desc = "White and ice-blue robes with crystal shoulders and falling frost." },
+	{ id = "storm_samurai", name = "Storm Samurai", island = 4, rarity = 5, cur = "coins", price = 2e13, desc = "Indigo armour, gold crest and crackling sparks." },
+	{ id = "jade_dragon", name = "Jade Dragon Master", island = 4, rarity = 5, cur = "chi", price = 8e10, desc = "Jade robes, gold scales and dragon horns." },
+	{ id = "celestial_sage", name = "Celestial Sage", island = 4, rarity = 5, cur = "souls", price = 120, desc = "White and gold robes, a floating halo and drifting stars." },
+	{ id = "night_phantom", name = "Night Phantom", island = 5, rarity = 6, cur = "coins", price = 2e16, desc = "Black spiked armour, a long hooded cape and glowing green runes." },
+	{ id = "moonfire_sorcerer", name = "Moonfire Sorcerer", island = 5, rarity = 6, cur = "chi", price = 1e13, desc = "Violet and flame robes, a floating crown and circling moonfire." },
+	{ id = "soul_warden", name = "Soul Warden", island = 5, rarity = 6, cur = "souls", price = 300, desc = "Teal spirit armour with wings, a halo and orbiting soul shards." },
+	{ id = "oni_warlord", name = "Oni Warlord", island = 1, rarity = 6, product = "skin_oni_warlord", desc = "Dark red armour, a horned oni mask and rising embers." },
+	{ id = "void_emperor", name = "Void Emperor", island = 1, rarity = 7, product = "skin_void_emperor", desc = "Black and violet armour, a floating crown and void lightning." },
 }
 
 -- ===== pets: small helpers. boost adds to your pet multiplier (Might and Chi). shape drives the model.
