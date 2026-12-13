@@ -504,6 +504,10 @@ function actions.buy_skill(player, d, name)
 	if level >= def.max then
 		return false, "Maxed"
 	end
+	local needIsland = def.needIsland and def.needIsland[level + 1]
+	if needIsland and not d.found[tostring(needIsland)] then
+		return false, "Reach " .. Config.islands[needIsland].name .. " to unlock " .. def.label(level + 1)
+	end
 	local ok, msg = pay(d, "coins", def.price(level + 1))
 	if not ok then
 		return false, msg
@@ -571,7 +575,10 @@ function actions.buy_skin(player, d, id)
 	if def.product then
 		return actions.store(player, d, def.product)
 	end
-	local ok, msg = pay(d, "gems", def.price)
+	if not d.found[tostring(def.island)] then
+		return false, "Reach " .. Config.islands[def.island].name .. " to buy this"
+	end
+	local ok, msg = pay(d, def.cur, def.price)
 	if not ok then
 		return false, msg
 	end
@@ -1265,8 +1272,10 @@ task.spawn(function()
 					end
 				end
 				local here = Config.islands[d.island]
-				if pos.Y < here.pos.Y - 110 and not st.duel then
-					Game.teleport(p, d.island, true)
+				-- falling off an island is not undone: you drop back down towards the first island. Only the
+				-- empty sky under the first island puts you back on it.
+				if pos.Y < Config.islands[1].pos.Y - 110 and not st.duel then
+					Game.teleport(p, 1, true)
 				end
 				-- zones
 				local zone = World.zoneAt(pos)

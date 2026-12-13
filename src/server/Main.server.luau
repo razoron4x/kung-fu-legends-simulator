@@ -32,7 +32,8 @@ end
 -- ===== /demo commands (creator or Studio only). Each one sets the stage for one feature and tells the
 -- client to film it.
 local function isAdmin(p: Player)
-	return RunService:IsStudio() or p.UserId == game.CreatorId
+	-- test commands only work inside Roblox Studio; in the live game nobody can run them
+	return RunService:IsStudio()
 end
 
 local function pickFrom(list, arg, fallback)
@@ -137,7 +138,7 @@ function demos.climb(p, d, arg)
 	d.skills.jump = math.max(d.skills.jump, b.jumps)
 	findAll(d)
 	Game.teleport(p, n, true)
-	local dir = (Vector3.new(b.pos.X - a.pos.X, 0, b.pos.Z - a.pos.Z)).Unit
+	local dir = Vector3.new(1, 0, 0) -- the Sky Path gate stands on the east rim
 	local c = p.Character
 	if c then
 		c:PivotTo(CFrame.lookAt(a.pos + dir * (a.r - 26) + Vector3.new(0, 5, 0), a.pos + dir * 200 + Vector3.new(0, 5, 0)))
@@ -240,6 +241,21 @@ function demos.max(p, d)
 	d.skills.jump = Config.skills.jump.max
 	findAll(d)
 	return {}
+end
+function demos.skin(p, d, arg)
+	if arg == "none" then
+		d.skin = nil
+		return { "none" }
+	end
+	local s = pickFrom(Config.skins, arg)
+	d.skins[s.id] = true
+	d.skin = s.id
+	return { s.id }
+end
+function demos.clothes(p, d) return {} end
+function demos.coins(p, d, arg)
+	d.coins = tonumber(arg) or 1e18
+	return { d.coins }
 end
 function demos.reset(p, d)
 	local fresh = Data.reset(p)

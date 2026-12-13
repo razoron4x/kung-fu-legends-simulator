@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Util = require(ReplicatedStorage.Shared.Util)
+local R = require(ReplicatedStorage.Shared.Remotes)
 
 local World = {}
 local rng = Random.new(7)
@@ -781,6 +782,7 @@ local function chestStand(parent, cf: CFrame, chest)
 end
 
 local sellSpots, zones = {}, {}
+World.blocked = {}
 
 -- ===== island
 local function buildIsland(world, def)
@@ -846,7 +848,7 @@ local function buildIsland(world, def)
 	end
 	-- which way the sky path to the next island leaves (kept clear of mountains, trees and buildings)
 	local nxt = Config.islands[def.id + 1]
-	local pa = nxt and math.atan2(nxt.pos.Z - c.Z, nxt.pos.X - c.X) or 0.3
+	local pa = nxt and 0 or 0.3 -- the islands are stacked, so the Sky Path gate always stands on the east rim
 	local function angDist(a, b)
 		return math.abs((a - b + math.pi) % (math.pi * 2) - math.pi)
 	end
@@ -865,7 +867,7 @@ local function buildIsland(world, def)
 
 	-- shops
 	if def.id == 1 then
-		pagoda(m, facing(math.pi * 0.25, 152), C(240, 70, 80), "BLADE FORGE", "Blades, belts, Kung Fu, skills, ranks", "shop", 3, 1.2)
+		pagoda(m, facing(math.pi * 0.25, 152), C(240, 70, 80), "BLADE FORGE", "Blades, belts, Kung Fu, clothes, skills", "shop", 3, 1.2)
 		pagoda(m, facing(math.pi * 0.75, 152), C(50, 150, 255), "KUNG FU DOJO", "Fighting styles", "styles", 3, 1.2)
 		pagoda(m, facing(math.pi * 1.25, 152), C(170, 90, 255), "AURA SHRINE", "Glow up", "auras", 3, 1.2)
 		pagoda(m, facing(math.pi * 1.75, 152), C(70, 210, 110), "PET HATCHERY", "Eggs, evolving, cloning", "pets", 3, 1.2)
@@ -911,11 +913,11 @@ local function buildIsland(world, def)
 		if angDist(ba, pa) < 0.6 then
 			ba += math.pi / 2
 		end
-		pagoda(m, facing(ba, 80), def.accent, def.name:upper() .. " SHOP", "Blades, belts, Kung Fu, skills, ranks", "shop", 3, 0.85)
+		pagoda(m, facing(ba, 80), def.accent, def.name:upper() .. " SHOP", "Blades, belts, Kung Fu, clothes, skills", "shop", 3, 0.85)
 		table.insert(blocked, { at(ba, 80), 32 })
 		-- a pad that drops you back to the first island, beside where the climb from below arrives
 		local prev = Config.islands[def.id - 1]
-		local ha = math.atan2(prev.pos.Z - c.Z, prev.pos.X - c.X) + 0.42
+		local ha = 0.42
 		padAt(m, at(ha, def.r - 26), C(120, 230, 140), "home", 9)
 		sign(m, at(ha, def.r - 26) + Vector3.new(0, 11, 0), "BACK TO " .. Config.islands[1].name:upper(), "Step on the pad", C(190, 255, 200), 260, 110)
 		table.insert(blocked, { at(ha, def.r - 26), 12 })
@@ -1001,7 +1003,7 @@ local function buildIsland(world, def)
 			local mh = (def.id == 1 and 128 or 92) * rng:NextNumber(0.85, 1.15)
 			local mp = at(ma, md)
 			mountain(m, mp, mw, mh, th.rock:Lerp(C(120, 130, 150), 0.5), cap, hill)
-			table.insert(blocked, { mp, mw * 0.7 })
+			table.insert(blocked, { mp, mw * 0.7, mh + 8 })
 			if (first and def.id == 3) or big then
 				local pp = big and at(math.pi + 0.35, 106) or at(ma + 0.35, R * 0.47)
 				pond(m, pp, big and 34 or 26, (not big) and (mp + Vector3.new(0, mh * 0.5, 0) + (pp - mp).Unit * mw * 0.22) or nil)
@@ -1163,11 +1165,12 @@ local function buildIsland(world, def)
 		sp.Duration = 0
 		sp.Parent = m
 	end
+	World.blocked[def.id] = blocked -- { pos, radius, height? } footprints the climbing clouds stay out of
 	return m
 end
 
--- ===== sky paths: a climb of clouds from each island up to the next. Two tall "gate" steps need the
--- next island's jump level. Cloud kinds: normal, moving, vanishing, ash (sinks under you).
+-- ===== sky paths: a climb of clouds from each island up to the next, all the way round the tower.
+-- Cloud kinds: normal, moving, vanishing, ash (sinks under you), bomb.
 local clouds = {}
 local function cloud(parent, pos: Vector3, size: number, kind: string)
 	local col = kind == "bomb" and C(255, 196, 140) or kind == "ash" and C(96, 92, 110) or kind == "vanish" and C(255, 214, 236) or kind == "moving" and C(190, 232, 255) or C(255, 255, 255)
@@ -1191,7 +1194,28 @@ World.skyChests = {} -- chest id -> where it stands
 local function skyPaths(world)
 	-- measured in play: a first jump lifts the feet 8.8 studs; an air jump adds AIR_JUMP.speed squared over twice the
 	-- gravity left after the float (13.2 studs at speed 58, float 0.35)
-	local airRise = Config.AIR_JUMP.speed ^ 2 / (2 * workspace.Gravity * (1 - Config.AIR_JUMP.float))
+	local SPEED = Config.RUN_SPEED
+	local G = workspace.Gravity
+	local G2 = G * (1 - Config.AIR_JUMP.float)
+	local airRise = Config.AIR_JUMP.speed ^ 2 / (2 * G2)
+	local V0 = math.sqrt(2 * G * 8.8)
+	local function reach(k: number): number
+		return 8.8 + airRise * (k - 1)
+	end
+	-- seconds in the air for a hop that uses k jumps and lands dy studs higher
+	local function airTime(k: number, dy: number): number
+		if k == 1 then
+			return (V0 + math.sqrt(math.max(V0 * V0 - 2 * G * dy, 0))) / G
+		end
+		return V0 / G + Config.AIR_JUMP.speed / G2 * (k - 1) + math.sqrt(2 * math.max(reach(k) - dy, 0) / G2)
+	end
+	-- how much higher a hop must land to need exactly k jumps: out of reach of k-1, comfortable with k
+	local function band(k: number): (number, number)
+		if k == 1 then
+			return 3.5, 6
+		end
+		return reach(k - 1) + 3.7, reach(k) - 4.6
+	end
 	for i, def in Config.islands do
 		local nxt = Config.islands[i + 1]
 		local m = Instance.new("Model")
@@ -1211,133 +1235,253 @@ local function skyPaths(world)
 			end
 			continue
 		end
+		-- ===== v26: the islands are stacked straight up, so the climb is a shell of clouds all the way round the
+		-- tower. It is grown layer by layer as a dozen random walks that branch and merge, which leaves several
+		-- ways up and no single path. Every hop is sized for the jump level of the zone: a climb that needs N
+		-- jumps is made of hops that take N-1 or N jumps (the hop height decides which), and the gaps widen to
+		-- match. The first layer and a middle layer are "gates" that always take all N jumps.
+		local ROUTES = i == 1 and 6 or 12 -- the first climb is half as crowded
 		local RA, RB = def.r, nxt.r
-		local flat = Vector3.new(nxt.pos.X - def.pos.X, 0, nxt.pos.Z - def.pos.Z)
-		-- an island straight above (the Shadow Demon Palace climb) has no horizontal direction: start at a set angle
-		local spiral = flat.Magnitude < 1
-		local dir = spiral and Vector3.new(math.cos(4), 0, math.sin(4)) or flat.Unit
-		local side = Vector3.new(-dir.Z, 0, dir.X)
+		local N = nxt.jumps
+		local axis = Vector3.new(nxt.pos.X, 0, nxt.pos.Z)
 		local rise = nxt.pos.Y - def.pos.Y
-		-- the gate sits 6.5 studs above what one jump fewer can reach, and well below the full reach. A platform
-		-- catches you from 1 stud below.
-		local gate = 8.8 + airRise * (nxt.jumps - 2) + 6.5
-		-- entrance gate on the rim
+		local th = THEMES[nxt.id]
+		local dir = Vector3.new(1, 0, 0)
 		local gcf = CFrame.lookAt(def.pos + dir * (RA - 16), def.pos + dir * RA)
 		torii(m, gcf, C(240, 64, 64), 16)
 		sign(m, (gcf * CFrame.new(0, 27, 0)).Position, "Sky Path to " .. nxt.name, ("Rank %s  +  x%d Jump"):format(Config.ranks[nxt.rank].name, nxt.jumps), C(255, 230, 90), 340, 220)
-		local kinds = { "normal", "normal", "moving", "normal", "vanish", "normal", "ash", "normal" }
 		local skyChest = Config.chestById["sky" .. i]
-		local function restIsle(pos: Vector3, size: number, row: number, withChest: boolean?, plain: boolean?)
-			-- a small rest island with a marker; one-way like the clouds, so jumping up from underneath works
-			local rest = disc(m, pos - Vector3.new(0, 0.4, 0), size, 2.4, C(150, 200, 120), { CanCollide = true, Name = "GateRest" })
-			rest:SetAttribute("TopOff", 1.2)
-			rest:SetAttribute("Row", row)
-			rest:AddTag("OneWay")
-			disc(m, pos - Vector3.new(0, 3.4, 0), size - 5, 4, C(120, 110, 130), { CanCollide = false })
-			pyramid(m, CFrame.new(pos - Vector3.new(0, 5.4, 0)) * CFrame.Angles(math.pi, 0, 0), size - 7, size - 7, C(100, 92, 112), { CanCollide = false })
-			stoneLamp(m, pos + side * (size / 2 - 2.6) + Vector3.new(0, 0.8, 0), nxt.accent)
-			if not plain then
-				sign(m, pos + Vector3.new(0, 12, 0), "x" .. nxt.jumps .. " Jump needed", nil, nil, 220, 120)
-			end
-			if withChest and skyChest then
-				-- a daily chest on the far edge of the rest island; its pad lands in the middle
-				local top = pos + Vector3.new(0, 0.8, 0)
-				chestStand(m, CFrame.lookAt(top - side * (size / 2 - 5), top), skyChest)
-				World.skyChests[skyChest.id] = top
+
+		-- layer plan: how many N-jump and (N-1)-jump layers add up to the rise exactly
+		local loA, hiA = band(N - 1)
+		local loB, hiB = band(N)
+		local want = N == 2 and 0.7 or 0.45
+		local best
+		for nb = 2, 60 do
+			for na = 1, 80 do
+				local lo, hi = na * loA + nb * loB, na * hiA + nb * hiB
+				if rise >= lo and rise <= hi then
+					local score = math.abs(nb / (na + nb) - want)
+					if not best or score < best.score then
+						best = { na = na, nb = nb, t = (rise - lo) / (hi - lo), score = score }
+					end
+				end
 			end
 		end
-		if i <= 2 then
-			-- ===== the first two climbs: one line of wide clouds that weaves side to side (run speed 23). The
-			-- second is the longer one.
-			local start = def.pos + dir * (RA - 4)
-			local run = flat.Magnitude - RA - RB + 12
-			local steps = i == 1 and 28 or 36
-			local g1, g2 = i == 1 and 10 or 13, i == 1 and 22 or 29
-			local normal = (rise - gate * 2) / (steps - 2)
-			local y = def.pos.Y
-			for s = 1, steps do
-				local isGate = s == g1 or s == g2
-				y += isGate and gate or normal
-				local wob = math.sin(s) * 13
-				local pos = start + dir * (run * s / (steps + 1)) + side * wob + Vector3.new(0, y - def.pos.Y - 0.8, 0)
-				if isGate then
-					restIsle(pos, s == g2 and 28 or 18, s, s == g2)
-				else
-					-- the first clouds of the first climb, and the cloud under each gate, never move or sink: a rising
-					-- cloud would add height to the jump
-					local steady = (i == 1 and s < 4) or s == g1 - 1 or s == g2 - 1
-					cloud(m, pos, 13, steady and "normal" or kinds[(s + i) % #kinds + 1]):SetAttribute("Row", s)
-					-- a second route running beside the first, so there is always a choice of path
-					local wob2 = wob + (wob >= 0 and -24 or 24)
-					local pos2 = start + dir * (run * s / (steps + 1)) + side * wob2 + Vector3.new(0, y - def.pos.Y - 0.8, 0)
-					cloud(m, pos2, 13, steady and "normal" or kinds[(s * 3 + i + 2) % #kinds + 1]):SetAttribute("Row", s)
-				end
+		assert(best, "no cloud layer plan for climb " .. i)
+		local K = best.na + best.nb
+		local GATE = K // 2 + 1
+		local dyOf = { [N - 1] = loA + best.t * (hiA - loA), [N] = loB + best.t * (hiB - loB) }
+		local ks, pool = {}, {}
+		for _ = 1, best.nb - 2 do
+			table.insert(pool, N)
+		end
+		for _ = 1, best.na do
+			table.insert(pool, N - 1)
+		end
+		for a = #pool, 2, -1 do
+			local b = rng:NextInteger(1, a)
+			pool[a], pool[b] = pool[b], pool[a]
+		end
+		-- the last hop onto the island's level is always the easier kind
+		for a = 1, #pool do
+			if pool[a] == N - 1 then
+				pool[a], pool[#pool] = pool[#pool], pool[a]
+				break
 			end
-		else
-			-- ===== the upper climbs: a scattered field of clouds, three across then two across, so there is no
-			-- single path. Every hop is a wide gap that takes three or four jumps; one rest island in the middle
-			-- is the jump gate.
-			-- v25: a hop is about 19 studs up, so the row count follows the climb height. Every few rows a small
-			-- breather island; a few bomb clouds hide among the normal ones.
-			local K = math.max(5, math.floor((rise - gate) / 19 + 0.5))
-			local REST = K // 2 + 1
-			local hop = (rise - gate) / (K - 1) -- the last row then sits level with the next island
-			local function placeRow(k: number, center: Vector3, fwd: Vector3, lat: Vector3, offs)
-				if k == REST then
-					restIsle(center, 30, k, true)
-					return
-				elseif k % 12 == 0 and k < K - 2 then
-					restIsle(center, 20, k, false, true)
-					return
-				end
-				for j, off in offs do
-					local steady = k == REST - 1 or k % 12 == 11 or k >= K - 2
-					local jx = steady and 0 or math.sin(k * 2.3 + j * 1.7 + i) * 3
-					local jy = steady and 0 or math.cos(k * 1.9 + j * 2.9 + i) * 1
-					local kind = steady and "normal" or kinds[(k * 3 + j + i) % #kinds + 1]
-					if not steady and j == 2 and ((i == 4 and (k == 15 or k == 35)) or (i == 3 and k == 13)) then
-						kind = "bomb"
+		end
+		local pi = 0
+		for L = 1, K do
+			if L == 1 or L == GATE then
+				ks[L] = N
+			else
+				pi += 1
+				ks[L] = pool[pi]
+			end
+		end
+
+		-- keep clouds out of buildings, mountains and trees on the island below and the one above
+		local function clear(p: Vector3): boolean
+			for _, isl in { def, nxt } do
+				local h = p.Y - isl.pos.Y
+				if h > -12 then
+					for _, b in World.blocked[isl.id] do
+						if h < (b[3] or (b[2] <= 4 and 45 or 100)) then
+							local dx, dz = p.X - b[1].X, p.Z - b[1].Z
+							if dx * dx + dz * dz < (b[2] + 12) ^ 2 then
+								return false
+							end
+						end
 					end
-					cloud(m, center + fwd * jx + lat * (off + jx * 0.5) + Vector3.new(0, jy, 0), 16, kind):SetAttribute("Row", k)
 				end
 			end
-			if spiral then
-				-- straight up: the clouds wind round the axis through both islands
-				local R0 = 150
-				local dth = 26 / R0
-				local a0 = math.atan2(dir.Z, dir.X)
-				local y = 0
-				for k = 1, K do
-					y += k == REST and gate or hop
-					local th = a0 + k * dth
-					local u = Vector3.new(math.cos(th), 0, math.sin(th))
-					local R = k >= K - 2 and R0 - (k - (K - 3)) * 10 or R0
-					local center = Vector3.new(def.pos.X, def.pos.Y, def.pos.Z) + u * R + Vector3.new(0, y - 0.8, 0)
-					local tangent = Vector3.new(-u.Z, 0, u.X)
-					local offs = k >= K - 2 and { 0, 22 } or k % 2 == 1 and { -33, -11, 11, 33 } or { -22, 0, 22 }
-					placeRow(k, center, tangent, u, offs)
+			return true
+		end
+		local function flatDist(a: Vector3, b: Vector3): number
+			return math.sqrt((a.X - b.X) ^ 2 + (a.Z - b.Z) ^ 2)
+		end
+		local function ringBand(L: number)
+			if L == K then
+				return RB + 10, RB + 17
+			elseif L == K - 1 then
+				return RB + 10, RB + 36
+			elseif L == 1 and RA <= RB + 20 then
+				return RA + 10, RA + 17 -- the first clouds hang just off the rim
+			end
+			return RB + 13, RB + 67
+		end
+		local layerNodes = {}
+		-- a new cloud for this layer, within reach of `from` (nil = anywhere on the ring). Returns the node and
+		-- whether it is new: a walk that lands beside an existing cloud joins it instead.
+		local function place(from, L: number, y: number, gmin: number, gmax: number)
+			local lo, hi = ringBand(L)
+			local fr = from and Vector3.new(from.p.X - axis.X, 0, from.p.Z - axis.Z)
+			for _ = 1, 40 do
+				local r = rng:NextNumber(lo, hi)
+				local a
+				if fr then
+					local ra = fr.Magnitude
+					local d = rng:NextNumber(gmin, gmax) + 15
+					local cosv = (ra * ra + r * r - d * d) / (2 * ra * r)
+					if math.abs(cosv) > 1 then
+						continue
+					end
+					a = math.atan2(fr.Z, fr.X) + math.acos(cosv) * (rng:NextNumber() < 0.5 and -1 or 1)
+				else
+					a = rng:NextNumber(0, math.pi * 2)
+				end
+				local p = Vector3.new(axis.X + math.cos(a) * r, y + (L == K and 0 or rng:NextNumber(-0.8, 0.8)), axis.Z + math.sin(a) * r)
+				if clear(p) then
+					local free, join = true, nil
+					for _, n in layerNodes do
+						if flatDist(n.p, p) < 24 then
+							free = false
+							if from and flatDist(n.p, from.p) <= gmax + 15 then
+								join = n
+							end
+							break
+						end
+					end
+					if join then
+						return join, false
+					elseif free then
+						local n = { p = p, L = L }
+						table.insert(layerNodes, n)
+						return n, true
+					end
+				end
+			end
+			return nil, false
+		end
+
+		local function smallTree(pos: Vector3)
+			P({ Size = Vector3.new(1.2, 6, 1.2), Position = pos + Vector3.new(0, 3, 0), Color = C(110, 74, 60), CanCollide = false }, m)
+			if th.tree == "pine" then
+				for t = 0, 1 do
+					pyramid(m, CFrame.new(pos + Vector3.new(0, 4 + t * 3.4, 0)) * CFrame.Angles(0, t * 0.6, 0), 8 - t * 2.4, 5.4, t == 1 and th.leaf2 or th.leaf, { CanCollide = false })
 				end
 			else
-				local L = flat.Magnitude - RA - RB
-				local gap = (L - 16 - 5 - 16 * (K - 1)) / K -- edge to edge, the same for every hop
-				local base = def.pos + dir * RA
-				local x, y = 0, 0
-				for k = 1, K do
-					if k == 1 then
-						x += gap + 8
-					elseif k == REST then
-						x += 16
-					elseif k == REST + 1 then
-						x += gap + 21
-					else
-						x += gap + 16
-					end
-					y += k == REST and gate or hop
-					local rowPos = base + dir * x + Vector3.new(0, y - 0.8, 0)
-					local offs = k % 2 == 1 and { -33, -11, 11, 33 } or { -22, 0, 22 }
-					placeRow(k, rowPos, dir, side, offs)
+				for t = 1, 4 do
+					local d = rng:NextNumber(4.5, 6.5)
+					P({ Shape = Enum.PartType.Ball, Size = Vector3.new(d, d * 0.8, d), Position = pos + Vector3.new(rng:NextNumber(-2, 2), 6.5 + rng:NextNumber(0, 2.4), rng:NextNumber(-2, 2)), Color = th.leaf:Lerp(th.leaf2, rng:NextNumber()) }, m)
 				end
 			end
+		end
+		-- a slightly bigger mini island with a small tree and a lamp; one-way like the clouds
+		local function miniIsle(p: Vector3, size: number, withChest: boolean?)
+			local out = Vector3.new(p.X - axis.X, 0, p.Z - axis.Z).Unit
+			local side = Vector3.new(-out.Z, 0, out.X)
+			local rest = disc(m, p - Vector3.new(0, 1.2, 0), size, 2.4, th.ground, { CanCollide = true, Name = "MiniIsle" })
+			rest:SetAttribute("TopOff", 1.2)
+			rest:AddTag("OneWay")
+			disc(m, p - Vector3.new(0, 4.2, 0), size - 5, 4, th.rock, { CanCollide = false })
+			pyramid(m, CFrame.new(p - Vector3.new(0, 6.2, 0)) * CFrame.Angles(math.pi, 0, 0), size - 7, size - 7, th.rock:Lerp(C(0, 0, 0), 0.2), { CanCollide = false })
+			smallTree(p + side * (size * 0.24))
+			stoneLamp(m, p - side * (size / 2 - 2.6), nxt.accent)
+			if withChest and skyChest then
+				chestStand(m, CFrame.lookAt(p + out * (size / 2 - 5), p), skyChest)
+				World.skyChests[skyChest.id] = p
+			end
+			return rest
+		end
+
+		local y = def.pos.Y
+		local prev
+		for L = 1, K do
+			local k = ks[L]
+			y = L == K and nxt.pos.Y or y + dyOf[k]
+			local t = airTime(k, dyOf[k] + 1.6)
+			local gmin, gmax = 0.42 * SPEED * t, 0.66 * SPEED * t
+			local gateLayer = L == 1 or L == GATE
+			layerNodes = {}
+			local links = {}
+			if not prev then
+				for _ = 1, ROUTES do
+					place(nil, L, y, gmin, gmax)
+				end
+			else
+				for _, from in prev do
+					local n = place(from, L, y, gmin, gmax)
+					if n then
+						table.insert(links, { from, n })
+					end
+				end
+				-- branches keep the number of ways up from thinning out
+				local tries = 0
+				while #layerNodes < ROUTES and tries < 80 do
+					tries += 1
+					local from = prev[rng:NextInteger(1, #prev)]
+					local n, new = place(from, L, y, gmin, gmax)
+					if n and new then
+						table.insert(links, { from, n })
+					end
+				end
+			end
+			assert(#layerNodes > 0, "empty cloud layer " .. L .. " on climb " .. i)
+			-- every few layers two of the clouds are mini islands; the one in the middle holds the Sky Chest
+			local isles = {}
+			if L == GATE then
+				isles[1] = 30
+			elseif i > 1 and L % 3 == 0 and L < K - 1 then
+				isles[rng:NextInteger(1, #layerNodes)] = 24
+				isles[rng:NextInteger(1, #layerNodes)] = 24
+			end
+			local steady = L <= (i == 1 and 3 or 1) or L >= K - 1 or ks[L + 1] == N
+			for j, n in layerNodes do
+				if isles[j] then
+					miniIsle(n.p, isles[j], L == GATE):SetAttribute("Row", L)
+				else
+					local kind = "normal"
+					local roll = rng:NextNumber()
+					if not steady then
+						if roll < 0.08 then
+							kind = "vanish"
+						elseif roll < 0.15 then
+							kind = "ash"
+						elseif i >= 3 and roll < 0.25 then
+							kind = "moving"
+						elseif i >= 3 and roll < 0.25 + (i == 4 and 0.14 or 0.03) then
+							kind = "bomb" -- the highest climb is seeded with them
+						end
+					end
+					cloud(m, n.p - Vector3.new(0, 0.8, 0), 16, kind):SetAttribute("Row", L)
+				end
+			end
+			-- higher zones: now and then an easier cloud halfway along a hop, so that hop takes only 2 or 3 jumps
+			if N >= 4 and not gateLayer then
+				for _, ln in links do
+					if rng:NextNumber() < 0.2 then
+						local mid = (ln[1].p + ln[2].p) / 2
+						if clear(mid) then
+							local c = cloud(m, mid - Vector3.new(0, 0.8, 0), 13, "normal")
+							c.Color = C(214, 255, 226)
+							c.Name = "EasyCloud"
+							c:SetAttribute("Row", L - 0.5)
+						end
+					end
+				end
+			end
+			prev = layerNodes
 		end
 	end
 	-- cloud behaviour
@@ -1356,16 +1500,17 @@ local function skyPaths(world)
 					end
 					target = cl.home - Vector3.new(0, sink, 0)
 				elseif cl.kind == "bomb" then
-					-- bomb cloud: the fuse starts when you touch it, it flashes red and white, then blows up and
-					-- comes back a few seconds later
+					-- bomb cloud: the fuse starts when you land on it. It turns red and beeps, the beeps speed up,
+					-- then it blows up and throws anyone still close (the client picks sideways, up or down). It
+					-- comes back a few seconds later. The whole fuse is 2.4 seconds, so moving on at once is safe.
 					local age = cl.touched and os.clock() - cl.touched
 					local state = "idle"
 					if age then
-						if age < 1.2 then
-							state = "armed"
-						elseif age < 3.5 then
-							state = math.floor(age * (5 + age * 2)) % 2 == 0 and "flashA" or "flashB"
-						elseif age < 9 then
+						if age < 0.5 then
+							state = "flashA"
+						elseif age < 2.4 then
+							state = math.floor((age - 0.5) * (3 + age * 3)) % 2 == 0 and "flashB" or "flashA"
+						elseif age < 8 then
 							state = "gone"
 						else
 							cl.touched = nil
@@ -1374,6 +1519,11 @@ local function skyPaths(world)
 					if state ~= cl.state then
 						cl.state = state
 						local gone = state == "gone"
+						if state == "flashA" then
+							R.Fx:FireAllClients("bombbeep", cl.part.Position, 1 + (age or 0) * 0.35)
+						elseif gone then
+							R.Fx:FireAllClients("bombblast", cl.part.Position)
+						end
 						if gone then
 							local ex = Instance.new("Explosion")
 							ex.Position = cl.part.Position
@@ -1453,7 +1603,7 @@ local function cloudSea(world)
 	f.Parent = world
 	for _ = 1, 120 do
 		local d = rng:NextNumber(90, 240)
-		local pos = Vector3.new(rng:NextNumber(-900, 1300), rng:NextNumber(-60, 200), rng:NextNumber(-800, 1200))
+		local pos = Vector3.new(rng:NextNumber(-800, 720), rng:NextNumber(-60, 200), rng:NextNumber(-750, 770))
 		P({ Shape = Enum.PartType.Ball, Size = Vector3.new(d, d * rng:NextNumber(0.2, 0.32), d * rng:NextNumber(0.7, 1.2)), Position = pos, Color = C(255, 255, 255), Transparency = rng:NextNumber(0, 0.25) }, f)
 	end
 end
@@ -1549,8 +1699,8 @@ function World.build()
 	for _, def in Config.islands do
 		buildIsland(world, def)
 	end
-	skyPaths(world)
 	arenaIsles(world)
+	skyPaths(world)
 	duelArena(world)
 	cloudSea(world)
 	return world
@@ -1571,15 +1721,18 @@ function World.ringAt(pos: Vector3)
 end
 
 function World.islandAt(pos: Vector3)
-	for _, def in Config.islands do
+	for i, def in Config.islands do
 		local dx, dz = pos.X - def.pos.X, pos.Z - def.pos.Z
 		local R = def.r + 2
+		-- the islands are stacked: an island's air space stops well under the island above it
+		local above = Config.islands[i + 1]
+		local top = math.min(def.pos.Y + 210, above and above.pos.Y - 60 or math.huge)
 		local inside = dx * dx + dz * dz <= R * R
 		for _, lb in def.lobes or {} do
 			local lx, lz = dx - math.cos(lb[1]) * lb[2], dz - math.sin(lb[1]) * lb[2]
 			inside = inside or lx * lx + lz * lz <= (lb[3] + 2) ^ 2
 		end
-		if inside and pos.Y > def.pos.Y - 4 and pos.Y < def.pos.Y + 210 then
+		if inside and pos.Y > def.pos.Y - 4 and pos.Y < top then
 			return def
 		end
 	end
