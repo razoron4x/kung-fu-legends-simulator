@@ -306,6 +306,32 @@ if RunService:IsStudio() then
 			handle(p, cmd)
 		end
 	end)
+	-- Studio test readout: what the first player owns, for checking that purchases grant their items
+	local dump = Instance.new("BindableFunction")
+	dump.Name = "DemoDump"
+	dump.OnInvoke = function()
+		local p = Players:GetPlayers()[1]
+		local d = p and Data.get(p)
+		if not d then
+			return "no data"
+		end
+		local flags, skins, pets = {}, {}, 0
+		for k, v in d.flags or {} do
+			if v then
+				table.insert(flags, k)
+			end
+		end
+		for k in d.skins or {} do
+			table.insert(skins, k)
+		end
+		for _ in d.pets or {} do
+			pets += 1
+		end
+		table.sort(flags)
+		table.sort(skins)
+		return string.format("gems=%s coins=%s chi=%s auto=%s pets=%d skin=%s skins=[%s] dailyLast=%s flags=[%s]", tostring(d.gems), tostring(d.coins), tostring(d.chi), tostring(d.auto), pets, tostring(d.skin), table.concat(skins, ","), tostring(d.dailyLast), table.concat(flags, ","))
+	end
+	dump.Parent = game:GetService("ServerStorage")
 end
 
 Players.PlayerAdded:Connect(function(p)

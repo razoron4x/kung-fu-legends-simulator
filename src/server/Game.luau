@@ -1141,11 +1141,14 @@ MarketplaceService.ProcessReceipt = function(info)
 	return Enum.ProductPurchaseDecision.NotProcessedYet
 end
 
+-- passes bought during this visit. Roblox's ownership check can keep answering "not owned" for a while
+-- after a purchase (and always does for Studio test purchases), so a finished purchase counts at once.
+local boughtNow = setmetatable({}, { __mode = "k" })
 function Game.refreshFlags(player: Player, d)
 	d.flags = d.flags or {}
 	local roblox = player.MembershipType == Enum.MembershipType.Premium or d.testFlags.premium == true
 	for _, pass in Config.passes do
-		local owned = d.testFlags[pass.id] == true
+		local owned = d.testFlags[pass.id] == true or (boughtNow[player] ~= nil and boughtNow[player][pass.passId] == true)
 		-- Roblox counts the creator as owning every pass they make. Skip that for the owner so
 		-- they see the game the way a new player does (the dev code still switches passes on).
 		if not owned and pass.passId ~= 0 and player.UserId ~= game.CreatorId then
@@ -1157,9 +1160,16 @@ function Game.refreshFlags(player: Player, d)
 	-- the VIP pass gives the Premium perks to anyone
 	d.flags.premium = roblox or d.flags.vip == true
 end
-MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, _, bought)
+MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, bought)
 	local d = Data.get(player)
 	if bought and d then
+		boughtNow[player] = boughtNow[player] or {}
+		boughtNow[player][passId] = true
+		for _, pass in Config.passes do
+			if pass.passId == passId then
+				Game.notify(player, "Thank you! " .. pass.name .. " is now active", "good")
+			end
+		end
 		Game.refreshFlags(player, d)
 		Game.sync(player)
 	end
