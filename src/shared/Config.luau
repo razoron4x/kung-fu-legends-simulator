@@ -46,12 +46,13 @@ for i, name in RANK_NAMES do
 end
 
 -- ===== islands: a tower of floating islands joined by parkour climbs. ring = training ring multiplier.
+-- climb lengths (v25): every climb is 2x the old length, Ice to Thunder 4x, Thunder to Shadow 6x, stacked more steeply
 Config.islands = {
 	{ id = 1, name = "Lantern Meadow", rank = 1, jumps = 1, ring = 1.5, element = "wind", accent = C(255, 120, 90), pos = Vector3.new(-38, 300, 12), blurb = "Where every path begins." },
-	{ id = 2, name = "Volcano Dojo", rank = 2, jumps = 2, ring = 3, element = "fire", accent = C(255, 140, 40), pos = Vector3.new(349, 386, -108), blurb = "Anvils that never cool." },
-	{ id = 3, name = "Ice Mountain Temple", rank = 3, jumps = 3, ring = 6, element = "water", accent = C(110, 200, 255), pos = Vector3.new(604, 488, 213), blurb = "Silent bells, patient monks." },
-	{ id = 4, name = "Thunder Tower", rank = 5, jumps = 4, ring = 12, element = "lightning", accent = C(210, 160, 255), pos = Vector3.new(363, 605, 545), blurb = "Storms circle the tower." },
-	{ id = 5, name = "Shadow Demon Palace", rank = 7, jumps = 5, ring = 25, element = "spirit", accent = C(255, 90, 200), pos = Vector3.new(-63, 738, 432), blurb = "Where demons kneel." },
+	{ id = 2, name = "Volcano Dojo", rank = 2, jumps = 2, ring = 3, element = "fire", accent = C(255, 140, 40), pos = Vector3.new(464, 490, -141), blurb = "Anvils that never cool." },
+	{ id = 3, name = "Ice Mountain Temple", rank = 3, jumps = 3, ring = 6, element = "water", accent = C(110, 200, 255), pos = Vector3.new(838, 720, 329), blurb = "Silent bells, patient monks." },
+	{ id = 4, name = "Thunder Tower", rank = 5, jumps = 4, ring = 12, element = "lightning", accent = C(210, 160, 255), pos = Vector3.new(288, 1332, 1085), blurb = "Storms circle the tower." },
+	{ id = 5, name = "Shadow Demon Palace", rank = 7, jumps = 5, ring = 25, element = "spirit", accent = C(255, 90, 200), pos = Vector3.new(288, 2337, 1085), blurb = "Where demons kneel." },
 }
 Config.SAFE_RADIUS = 50 -- the plaza in the middle of every island is a safe zone; the rest is open for sparring
 for _, isl in Config.islands do
@@ -175,8 +176,8 @@ local BELTS = {
 }
 Config.belts = {}
 for i, b in BELTS do
-	local cap = sig2(60 * 2.98 ^ (i - 1))
-	Config.belts[i] = { id = b[1], name = b[2], col = b[3], index = i, island = math.ceil(i / 5), rarity = ladderRarity(math.ceil(i / 5), ((i - 1) % 5 + 1) / 5, i == #BELTS), cap = cap, price = i == 1 and 0 or sig2(cap * 5 * 1.3 ^ i) }
+	local cap = sig2(300 * 2.98 ^ (i - 1)) -- first belt holds 300; every belt is 5x what it was
+	Config.belts[i] = { id = b[1], name = b[2], col = b[3], index = i, island = math.ceil(i / 5), rarity = ladderRarity(math.ceil(i / 5), ((i - 1) % 5 + 1) / 5, i == #BELTS), cap = cap, price = i == 1 and 0 or sig2(cap * 1.3 ^ i) } -- prices unchanged by the 5x capacity
 end
 
 -- ===== throwing stars: a ranged strike (key E) worth a share of your blade's Might. price in Coins.
@@ -485,9 +486,10 @@ Config.codes = {
 	SOULS5 = { souls = 5 },
 	SOULS20 = { souls = 20 },
 	-- the first three reels
-	ASSASSIN = { chi = 25000, gems = 300, egg = "meadow" },
-	BONKLOG = { coins = 20000, gems = 250, auto = 900 },
-	CELESTIAL = { gems = 500, egg = "celestial" },
+	-- same reward as START100, once per player each
+	ASSASSIN = { coins = 35000, chi = 6000, gems = 100, egg = "meadow" },
+	BONKLOG = { coins = 35000, chi = 6000, gems = 100, egg = "meadow" },
+	CELESTIAL = { coins = 35000, chi = 6000, gems = 100, egg = "meadow" },
 }
 
 -- ===== leaderboards (stat key in data.stats, title)
@@ -501,7 +503,7 @@ Config.boards = {
 -- ===== events
 Config.ORB_EVERY = 240 -- orb shower
 Config.BOSS_EVERY = 300
-Config.RUN_SPEED = 23 -- quicker than the Roblox default of 16
+Config.RUN_SPEED = 27 -- beginner speed buff: well above the Roblox default of 16
 Config.AIR_JUMP = { speed = 58, float = 0.35 } -- air jumps rise 13.2 studs and hang: 35% of gravity is cancelled until you land
 Config.AMBIENT_ORBS = 11 -- Chi and Coin orbs lying around each island
 Config.HILL_ISLAND = 3 -- King of the Hill zone: stand on it for passive Chi

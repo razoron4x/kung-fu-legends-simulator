@@ -247,9 +247,9 @@ do
 	jumpLabel.BackgroundTransparency = 1
 	jumpLabel.AnchorPoint = Vector2.new(0.5, 1)
 	jumpLabel.Position = UDim2.new(0.5, 0, 1, -122)
-	jumpLabel.Size = UDim2.fromOffset(240, 22)
+	jumpLabel.Size = UDim2.fromOffset(300, 28)
 	jumpLabel.Font = Enum.Font.GothamBold
-	jumpLabel.TextSize = 17
+	jumpLabel.TextSize = 22
 	jumpLabel.TextColor3 = Color3.new(1, 1, 1)
 	jumpLabel.TextStrokeTransparency = 0.25
 	jumpLabel.Visible = false

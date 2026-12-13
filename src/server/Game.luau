@@ -1040,7 +1040,7 @@ function actions.code(player, d, text)
 	-- developer code: maxes the whole account. Server-only (not in the replicated Config), works in Studio
 	-- or for the owner's account, and looks like a wrong code to everyone else.
 	if text == DEV_CODE then
-		if not (RunService:IsStudio() or DEV_USERS[player.UserId] or player.UserId == game.CreatorId) then
+		if not (RunService:IsStudio() or DEV_USERS[player.UserId]) then
 			return false, "That code does not exist"
 		end
 		d.rank = #Config.ranks

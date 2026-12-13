@@ -1170,7 +1170,7 @@ end
 -- next island's jump level. Cloud kinds: normal, moving, vanishing, ash (sinks under you).
 local clouds = {}
 local function cloud(parent, pos: Vector3, size: number, kind: string)
-	local col = kind == "ash" and C(96, 92, 110) or kind == "vanish" and C(255, 214, 236) or kind == "moving" and C(190, 232, 255) or C(255, 255, 255)
+	local col = kind == "bomb" and C(255, 196, 140) or kind == "ash" and C(96, 92, 110) or kind == "vanish" and C(255, 214, 236) or kind == "moving" and C(190, 232, 255) or C(255, 255, 255)
 	local p = disc(parent, pos, size, 1.6, col, { CanCollide = true, CanTouch = true, Name = "Cloud" })
 	-- one-way platform: every client lets its own character rise through it from below (see Main.client)
 	p:SetAttribute("TopOff", 0.8)
@@ -1182,7 +1182,7 @@ local function cloud(parent, pos: Vector3, size: number, kind: string)
 		table.insert(puffs, { part = b, off = b.Position - pos })
 	end
 	if kind ~= "normal" then
-		table.insert(clouds, { part = p, puffs = puffs, home = pos, kind = kind, t = rng:NextNumber(0, 6) })
+		table.insert(clouds, { part = p, puffs = puffs, home = pos, kind = kind, base = col, t = rng:NextNumber(0, 6) })
 	end
 	return p
 end
@@ -1213,7 +1213,9 @@ local function skyPaths(world)
 		end
 		local RA, RB = def.r, nxt.r
 		local flat = Vector3.new(nxt.pos.X - def.pos.X, 0, nxt.pos.Z - def.pos.Z)
-		local dir = flat.Unit
+		-- an island straight above (the Shadow Demon Palace climb) has no horizontal direction: start at a set angle
+		local spiral = flat.Magnitude < 1
+		local dir = spiral and Vector3.new(math.cos(4), 0, math.sin(4)) or flat.Unit
 		local side = Vector3.new(-dir.Z, 0, dir.X)
 		local rise = nxt.pos.Y - def.pos.Y
 		-- the gate sits 6.5 studs above what one jump fewer can reach, and well below the full reach. A platform
@@ -1225,7 +1227,7 @@ local function skyPaths(world)
 		sign(m, (gcf * CFrame.new(0, 27, 0)).Position, "Sky Path to " .. nxt.name, ("Rank %s  +  x%d Jump"):format(Config.ranks[nxt.rank].name, nxt.jumps), C(255, 230, 90), 340, 220)
 		local kinds = { "normal", "normal", "moving", "normal", "vanish", "normal", "ash", "normal" }
 		local skyChest = Config.chestById["sky" .. i]
-		local function restIsle(pos: Vector3, size: number, row: number, withChest: boolean?)
+		local function restIsle(pos: Vector3, size: number, row: number, withChest: boolean?, plain: boolean?)
 			-- a small rest island with a marker; one-way like the clouds, so jumping up from underneath works
 			local rest = disc(m, pos - Vector3.new(0, 0.4, 0), size, 2.4, C(150, 200, 120), { CanCollide = true, Name = "GateRest" })
 			rest:SetAttribute("TopOff", 1.2)
@@ -1234,7 +1236,9 @@ local function skyPaths(world)
 			disc(m, pos - Vector3.new(0, 3.4, 0), size - 5, 4, C(120, 110, 130), { CanCollide = false })
 			pyramid(m, CFrame.new(pos - Vector3.new(0, 5.4, 0)) * CFrame.Angles(math.pi, 0, 0), size - 7, size - 7, C(100, 92, 112), { CanCollide = false })
 			stoneLamp(m, pos + side * (size / 2 - 2.6) + Vector3.new(0, 0.8, 0), nxt.accent)
-			sign(m, pos + Vector3.new(0, 12, 0), "x" .. nxt.jumps .. " Jump needed", nil, nil, 220, 120)
+			if not plain then
+				sign(m, pos + Vector3.new(0, 12, 0), "x" .. nxt.jumps .. " Jump needed", nil, nil, 220, 120)
+			end
 			if withChest and skyChest then
 				-- a daily chest on the far edge of the rest island; its pad lands in the middle
 				local top = pos + Vector3.new(0, 0.8, 0)
@@ -1247,8 +1251,8 @@ local function skyPaths(world)
 			-- second is the longer one.
 			local start = def.pos + dir * (RA - 4)
 			local run = flat.Magnitude - RA - RB + 12
-			local steps = i == 1 and 11 or 15
-			local g1, g2 = i == 1 and 4 or 6, i == 1 and 9 or 12
+			local steps = i == 1 and 28 or 36
+			local g1, g2 = i == 1 and 10 or 13, i == 1 and 22 or 29
 			local normal = (rise - gate * 2) / (steps - 2)
 			local y = def.pos.Y
 			for s = 1, steps do
@@ -1263,41 +1267,75 @@ local function skyPaths(world)
 					-- cloud would add height to the jump
 					local steady = (i == 1 and s < 4) or s == g1 - 1 or s == g2 - 1
 					cloud(m, pos, 13, steady and "normal" or kinds[(s + i) % #kinds + 1]):SetAttribute("Row", s)
+					-- a second route running beside the first, so there is always a choice of path
+					local wob2 = wob + (wob >= 0 and -24 or 24)
+					local pos2 = start + dir * (run * s / (steps + 1)) + side * wob2 + Vector3.new(0, y - def.pos.Y - 0.8, 0)
+					cloud(m, pos2, 13, steady and "normal" or kinds[(s * 3 + i + 2) % #kinds + 1]):SetAttribute("Row", s)
 				end
 			end
 		else
 			-- ===== the upper climbs: a scattered field of clouds, three across then two across, so there is no
 			-- single path. Every hop is a wide gap that takes three or four jumps; one rest island in the middle
 			-- is the jump gate.
-			local K, REST = 5, 3
-			local L = flat.Magnitude - RA - RB
-			local gap = (L - 16 - 5 - 16 * (K - 1)) / K -- edge to edge, the same for every hop
-			local hop = (rise - gate) / K
-			local base = def.pos + dir * RA
-			local x, y = 0, 0
-			for k = 1, K do
-				if k == 1 then
-					x += gap + 8
-				elseif k == REST then
-					x += 16
-				elseif k == REST + 1 then
-					x += gap + 21
-				else
-					x += gap + 16
-				end
-				y += k == REST and gate or hop
-				local rowPos = base + dir * x + Vector3.new(0, y - 0.8, 0)
+			-- v25: a hop is about 19 studs up, so the row count follows the climb height. Every few rows a small
+			-- breather island; a few bomb clouds hide among the normal ones.
+			local K = math.max(5, math.floor((rise - gate) / 19 + 0.5))
+			local REST = K // 2 + 1
+			local hop = (rise - gate) / (K - 1) -- the last row then sits level with the next island
+			local function placeRow(k: number, center: Vector3, fwd: Vector3, lat: Vector3, offs)
 				if k == REST then
-					restIsle(rowPos, 30, k, true)
-				else
-					local offs = k % 2 == 1 and { -22, 0, 22 } or { -11, 11 }
-					for j, off in offs do
-						local steady = k == REST - 1
-						local jx = steady and 0 or math.sin(k * 2.3 + j * 1.7 + i) * 3
-						local jy = steady and 0 or math.cos(k * 1.9 + j * 2.9 + i) * 1
-						local kind = steady and "normal" or kinds[(k * 3 + j + i) % #kinds + 1]
-						cloud(m, rowPos + dir * jx + side * (off + jx * 0.5) + Vector3.new(0, jy, 0), 16, kind):SetAttribute("Row", k)
+					restIsle(center, 30, k, true)
+					return
+				elseif k % 12 == 0 and k < K - 2 then
+					restIsle(center, 20, k, false, true)
+					return
+				end
+				for j, off in offs do
+					local steady = k == REST - 1 or k % 12 == 11 or k >= K - 2
+					local jx = steady and 0 or math.sin(k * 2.3 + j * 1.7 + i) * 3
+					local jy = steady and 0 or math.cos(k * 1.9 + j * 2.9 + i) * 1
+					local kind = steady and "normal" or kinds[(k * 3 + j + i) % #kinds + 1]
+					if not steady and j == 2 and ((i == 4 and (k == 15 or k == 35)) or (i == 3 and k == 13)) then
+						kind = "bomb"
 					end
+					cloud(m, center + fwd * jx + lat * (off + jx * 0.5) + Vector3.new(0, jy, 0), 16, kind):SetAttribute("Row", k)
+				end
+			end
+			if spiral then
+				-- straight up: the clouds wind round the axis through both islands
+				local R0 = 150
+				local dth = 26 / R0
+				local a0 = math.atan2(dir.Z, dir.X)
+				local y = 0
+				for k = 1, K do
+					y += k == REST and gate or hop
+					local th = a0 + k * dth
+					local u = Vector3.new(math.cos(th), 0, math.sin(th))
+					local R = k >= K - 2 and R0 - (k - (K - 3)) * 10 or R0
+					local center = Vector3.new(def.pos.X, def.pos.Y, def.pos.Z) + u * R + Vector3.new(0, y - 0.8, 0)
+					local tangent = Vector3.new(-u.Z, 0, u.X)
+					local offs = k >= K - 2 and { 0, 22 } or k % 2 == 1 and { -33, -11, 11, 33 } or { -22, 0, 22 }
+					placeRow(k, center, tangent, u, offs)
+				end
+			else
+				local L = flat.Magnitude - RA - RB
+				local gap = (L - 16 - 5 - 16 * (K - 1)) / K -- edge to edge, the same for every hop
+				local base = def.pos + dir * RA
+				local x, y = 0, 0
+				for k = 1, K do
+					if k == 1 then
+						x += gap + 8
+					elseif k == REST then
+						x += 16
+					elseif k == REST + 1 then
+						x += gap + 21
+					else
+						x += gap + 16
+					end
+					y += k == REST and gate or hop
+					local rowPos = base + dir * x + Vector3.new(0, y - 0.8, 0)
+					local offs = k % 2 == 1 and { -33, -11, 11, 33 } or { -22, 0, 22 }
+					placeRow(k, rowPos, dir, side, offs)
 				end
 			end
 		end
@@ -1317,6 +1355,42 @@ local function skyPaths(world)
 						cl.touched = nil
 					end
 					target = cl.home - Vector3.new(0, sink, 0)
+				elseif cl.kind == "bomb" then
+					-- bomb cloud: the fuse starts when you touch it, it flashes red and white, then blows up and
+					-- comes back a few seconds later
+					local age = cl.touched and os.clock() - cl.touched
+					local state = "idle"
+					if age then
+						if age < 1.2 then
+							state = "armed"
+						elseif age < 3.5 then
+							state = math.floor(age * (5 + age * 2)) % 2 == 0 and "flashA" or "flashB"
+						elseif age < 9 then
+							state = "gone"
+						else
+							cl.touched = nil
+						end
+					end
+					if state ~= cl.state then
+						cl.state = state
+						local gone = state == "gone"
+						if gone then
+							local ex = Instance.new("Explosion")
+							ex.Position = cl.part.Position
+							ex.BlastRadius = 14
+							ex.BlastPressure = 0
+							ex.DestroyJointRadiusPercent = 0
+							ex.Parent = workspace
+						end
+						local colr = state == "flashA" and C(255, 60, 40) or state == "flashB" and C(255, 255, 255) or cl.base
+						cl.part.Color = colr
+						cl.part.Transparency = gone and 1 or 0
+						cl.part.CanCollide = not gone
+						for _, pf in cl.puffs do
+							pf.part.Color = colr
+							pf.part.Transparency = gone and 1 or 0
+						end
+					end
 				elseif cl.kind == "vanish" then
 					local gone = cl.touched ~= nil and os.clock() - cl.touched > 1 and os.clock() - cl.touched < 4
 					if cl.touched and os.clock() - cl.touched >= 4 then
