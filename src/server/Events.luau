@@ -312,7 +312,7 @@ local function addRewardTag(m, pool, slot: string)
 	if pool.coins > 0 then
 		table.insert(parts, Util.fmt(pool.coins) .. " Coins")
 	end
-	table.insert(parts, pool.gems .. " Gems")
+	table.insert(parts, math.floor(pool.gems * Config.PROGRESSION) .. " Gems")
 	table.insert(parts, pool.souls .. " Souls")
 	local r = Instance.new("TextLabel")
 	r.Name = "Rewards"
@@ -409,7 +409,7 @@ local function payOut(b)
 		local mult = share * k * bonus * bless
 		local text = Game.grant(p, pd, {
 			chiScale = pool.chi * mult, coinScale = pool.coins * mult,
-			gems = math.max(1, math.floor(pool.gems * mult)), souls = math.max(i <= 2 and 1 or 0, math.floor(pool.souls * mult)),
+			gems = math.max(1, math.floor(pool.gems * mult * Config.PROGRESSION)), souls = math.max(i <= 2 and 1 or 0, math.floor(pool.souls * mult)),
 		})
 		Game.addKarma(p, pd, 10)
 		Game.stat(pd, "bossKills", 1)

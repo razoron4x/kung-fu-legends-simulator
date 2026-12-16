@@ -44,6 +44,20 @@ local SPEC = {
 		-- one dragon circles the legs and one circles over the head, so neither crosses the face
 		dragons = { { y = -1.3, sway = 0.6, r = 3.8 }, { phase = math.pi, y = 4.0, sway = 0.6, r = 3.0, c1 = C(120, 225, 255), c2 = C(255, 140, 225) } },
 	},
+	-- v34 auras, each a clear step up from the one before
+	-- a great crescent moon rocks behind the head while starlight gems drift round
+	moonwell = { c1 = C(170, 150, 255), c2 = C(170, 255, 250), moon = true, halo = "gem", atom = 2, orbit = { kind = "star", n = 8, radius = 3.5, speed = 0.9 } },
+	-- black-and-pink void fire: torn void wings, void orbs, and dark flame licking up from the ground ring
+	voidflame = { c1 = C(255, 70, 180), c2 = C(120, 60, 230), wings = "void", wingScale = 1.15, smoke = true, voidfire = true, arcs = 4, orbit = { kind = "void", n = 6, radius = 3.4, speed = 2.2 } },
+	-- a golden lotus throne opens under the feet, with a sunburst, a crown, a floating lotus and orbiting suns
+	sunlotus = { c1 = C(255, 205, 70), c2 = C(255, 175, 205), throne = true, rays = true, halo = "crown", bloom = true, orbit = { kind = "sun", n = 6, radius = 3.8, speed = 1.3 } },
+	-- the strongest aura: two pairs of radiant white-gold wings, the sunburst, a crown, the lotus throne, all nine
+	-- elements in orbit and a sun dragon circling overhead
+	heaven_wings = {
+		c1 = C(255, 215, 90), c2 = C(255, 255, 245), wings = "heaven", wingScale = 1.6, wings2 = 0.95, halo = "crown", rays = true, throne = true, arcs = 4,
+		orbit = { kind = "elem", n = 9, radius = 4.5, speed = 1.4 },
+		dragons = { { y = 4.2, sway = 0.5, r = 3.2, c1 = C(255, 220, 110), c2 = C(255, 255, 255) } },
+	},
 }
 
 -- ============================================================ building blocks
@@ -285,6 +299,28 @@ local ORB = {
 		attach(p, { Size = Vector3.new(0.2, 0.3, 0.4), Color = a.c2, Material = Enum.Material.SmoothPlastic }, CFrame.new(0.38, -0.1, -0.05))
 		return p
 	end,
+	-- a small four-point star
+	star = function(a)
+		local p = newPart({ Size = Vector3.new(0.18, 0.9, 0.18), Color = a.c2 }, a.world, true)
+		attach(p, { Size = Vector3.new(0.9, 0.18, 0.18), Color = a.c2 }, CFrame.identity)
+		attach(p, { Shape = Enum.PartType.Ball, Size = Vector3.one * 0.36, Color = C(255, 255, 255) }, CFrame.identity)
+		return p
+	end,
+	-- a black void orb in a pink ring
+	void = function(a)
+		local p = newPart({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.7, Color = C(12, 6, 24), Material = Enum.Material.SmoothPlastic }, a.world, true)
+		attach(p, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.08, 1.05, 1.05), Color = a.c1, Transparency = 0.1 }, CFrame.Angles(0, 0, math.pi / 2))
+		emitter(p, { Texture = FIRE, Color = ColorSequence.new(a.c1, a.c2), Rate = 10, Lifetime = NumberRange.new(0.25, 0.45), Speed = NumberRange.new(0.3, 1), Size = seq(0, 0.7, 1, 0) })
+		return p
+	end,
+	-- a tiny sun with rays
+	sun = function(a)
+		local p = newPart({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.7, Color = C(255, 245, 200) }, a.world, true)
+		for i = 1, 6 do
+			attach(p, { Size = Vector3.new(0.1, 0.55, 0.1), Color = a.c1 }, CFrame.Angles(0, 0, i / 6 * TAU) * CFrame.new(0, 0.55, 0))
+		end
+		return p
+	end,
 	-- one orb for each of the six elements
 	elem = function(a, i: number)
 		local el = Config.elements[Config.elementOrder[(i - 1) % #Config.elementOrder + 1]]
@@ -337,8 +373,9 @@ local function buildRibbons(a, n: number)
 	end)
 end
 
-local function buildWings(a, torso: BasePart, style: string, scale: number?)
+local function buildWings(a, torso: BasePart, style: string, scale: number?, yOff: number?)
 	local L = scale or 1
+	local Y = yOff or 0.5
 	local wings = {}
 	for _, side in { 1, -1 } do
 		local root = newPart({ Size = Vector3.one * 0.3, Transparency = 1 }, a.body)
@@ -369,6 +406,24 @@ local function buildWings(a, torso: BasePart, style: string, scale: number?)
 				attach(root, { Size = Vector3.new(len * 0.44, wide * 0.58, 0.08), Color = goldc, Material = Enum.Material.SmoothPlastic }, outer)
 				attach(root, { Size = Vector3.new(len * 0.3, wide * 0.3, 0.1), Color = a.c1 }, base * CFrame.new(side * (len * 0.5), 0, -0.03))
 				attach(root, { Size = Vector3.new(len * 0.16, wide * 0.42, 0.1), Color = i % 2 == 0 and C(255, 140, 225) or C(120, 225, 255) }, base * CFrame.new(side * (len + 0.05), 0, 0))
+			elseif style == "void" then
+				-- torn void wings: dark violet membranes with gaps and glowing pink edges
+				local hide = C(30, 10, 50):Lerp(C(90, 30, 140), k * 0.6)
+				attach(root, { Size = Vector3.new(len * 0.6, wide * 0.85, 0.08), Color = hide, Material = Enum.Material.SmoothPlastic, Transparency = 0.15 }, inner)
+				if i % 2 == 1 then
+					attach(root, { Size = Vector3.new(len * 0.44, wide * 0.4, 0.08), Color = hide, Material = Enum.Material.SmoothPlastic, Transparency = 0.15 }, outer)
+				end
+				attach(root, { Size = Vector3.new(len * 0.2, 0.08, 0.1), Color = a.c1 }, base * CFrame.new(side * (len * 0.9), wide * 0.25, 0))
+			elseif style == "heaven" then
+				-- radiant feathers: white at the root, gold at the tip, each tipped with light
+				local feather = C(255, 255, 255):Lerp(a.c1, 0.15 + k * 0.35)
+				attach(root, { Size = Vector3.new(len * 0.6, wide, 0.08), Color = feather, Material = Enum.Material.SmoothPlastic }, inner)
+				attach(root, { Size = Vector3.new(len * 0.44, wide * 0.6, 0.08), Color = a.c1:Lerp(C(255, 255, 255), 0.4 - k * 0.3), Material = Enum.Material.SmoothPlastic }, outer)
+				attach(root, { Size = Vector3.new(len * 0.36, wide * 0.2, 0.1), Color = a.c2 }, base * CFrame.new(side * (len * 0.55), 0, -0.03))
+				local tipPart = attach(root, { Size = Vector3.new(len * 0.14, wide * 0.4, 0.1), Color = a.c1 }, base * CFrame.new(side * (len + 0.05), 0, 0))
+				if i % 3 == 1 then
+					emitter(tipPart, { Color = ColorSequence.new(a.c2, a.c1), Rate = 6, Lifetime = NumberRange.new(0.5, 0.9), Speed = NumberRange.new(0.3, 1), Size = seq(0, 0.5, 1, 0) })
+				end
 			elseif style == "angel" then
 				local white = C(250, 252, 255):Lerp(a.c1, k * 0.25)
 				attach(root, { Size = Vector3.new(len * 0.6, wide, 0.08), Color = white, Material = Enum.Material.SmoothPlastic }, inner)
@@ -389,7 +444,7 @@ local function buildWings(a, torso: BasePart, style: string, scale: number?)
 	table.insert(a.steps, function(clock)
 		for _, w in wings do
 			local flap = 0.32 + math.sin(clock * 2.3) * 0.2
-			w.joint.C0 = CFrame.new(w.side * 0.35, 0.5, 0.6) * CFrame.Angles(0, -w.side * flap, 0)
+			w.joint.C0 = CFrame.new(w.side * 0.35, Y, 0.6) * CFrame.Angles(0, -w.side * flap, 0)
 		end
 	end)
 end
@@ -568,6 +623,58 @@ local function buildDragon(a, o)
 	end)
 end
 
+-- a great crescent moon behind the head that rocks gently, with three stars hanging off its points
+local function buildMoon(a, head: BasePart)
+	local root = newPart({ Size = Vector3.one * 0.3, Transparency = 1 }, a.body)
+	local joint = Instance.new("Weld")
+	joint.Part0, joint.Part1 = head, root
+	joint.Parent = root
+	local n, R = 14, 2.1
+	for i = 0, n - 1 do
+		local u = (i + 0.5) / n
+		local ang = math.rad(-150) + u * math.rad(300)
+		local thick = 0.2 + math.sin(u * math.pi) * 0.5 -- fat in the middle, sharp at the horns
+		attach(root, { Size = Vector3.new(thick, R * math.rad(300) / n * 1.15, 0.12), Color = i % 2 == 0 and a.c2 or a.c2:Lerp(C(255, 255, 255), 0.4) }, CFrame.new(math.cos(ang) * R, math.sin(ang) * R, 0) * CFrame.Angles(0, 0, ang))
+	end
+	for j = 1, 3 do
+		attach(root, { Size = Vector3.new(0.12, 0.6, 0.12), Color = C(255, 255, 255) }, CFrame.new(-0.6 + j * 0.4, -R - 0.4 - (j % 2) * 0.3, 0))
+	end
+	table.insert(a.steps, function(clock)
+		joint.C0 = CFrame.new(0, 0.6, 1.4) * CFrame.Angles(0, 0, math.sin(clock * 0.8) * 0.15)
+	end)
+end
+
+-- dark void flames licking up round the feet
+local function buildVoidfire(a)
+	local list = {}
+	for i = 1, 5 do
+		local p = newPart({ Size = Vector3.one * 0.3, Transparency = 1 }, a.world, true)
+		emitter(p, { Texture = FIRE, Color = ColorSequence.new(a.c1, C(40, 10, 70)), Rate = 14, Lifetime = NumberRange.new(0.5, 0.9), Speed = NumberRange.new(2, 4), Size = seq(0, 1.1, 1, 0), Acceleration = Vector3.new(0, 3, 0), LightEmission = 0.4 })
+		list[i] = { part = p, phase = i / 5 * TAU }
+	end
+	table.insert(a.steps, function(clock, s)
+		for _, it in list do
+			local ang = it.phase + clock * 0.6
+			it.part.CFrame = CFrame.new(s.ground + Vector3.new(math.cos(ang) * 2.4, 0.2, math.sin(ang) * 2.4))
+		end
+	end)
+end
+
+-- an open lotus throne under the feet: two rings of big petals that follow the ground and turn slowly
+local function buildThrone(a)
+	local root = newPart({ Size = Vector3.one * 0.3, Transparency = 1 }, a.world, true)
+	for ring = 1, 2 do
+		local n = ring == 1 and 8 or 10
+		local len = ring == 1 and 1.6 or 2.3
+		for i = 1, n do
+			attach(root, { Size = Vector3.new(0.9, 0.08, len), Color = ring == 1 and a.c2 or a.c1, Transparency = 0.15, Material = Enum.Material.Neon }, CFrame.Angles(0, (i + ring * 0.5) / n * TAU, 0) * CFrame.new(0, 0, -(ring == 1 and 1.0 or 1.7)) * CFrame.Angles(ring == 1 and -0.6 or -0.25, 0, 0) * CFrame.new(0, 0, -len / 2))
+		end
+	end
+	table.insert(a.steps, function(clock, s)
+		root.CFrame = CFrame.new(s.ground + Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, clock * 0.25, 0)
+	end)
+end
+
 -- ============================================================ apply / clear
 local live: { [Model]: any } = {}
 
@@ -619,6 +726,18 @@ function Aura.apply(char: Model, id: string?)
 	end
 	if spec.wings then
 		buildWings(a, torso, spec.wings, spec.wingScale)
+	end
+	if spec.wings2 then
+		buildWings(a, torso, spec.wings, spec.wings2, -0.7) -- a second, lower pair
+	end
+	if spec.moon then
+		buildMoon(a, head)
+	end
+	if spec.voidfire then
+		buildVoidfire(a)
+	end
+	if spec.throne then
+		buildThrone(a)
 	end
 	if spec.horns then
 		buildHorns(a, head)

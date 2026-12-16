@@ -321,6 +321,17 @@ local LATE_STYLE_COLS = {
 	dawn_lotus = { C(255, 220, 160), C(255, 150, 190) }, void_serpent = { C(70, 30, 130), C(255, 80, 170) },
 	golden_crane = { C(255, 215, 80), C(255, 255, 235) }, phoenix_emperor = { C(255, 110, 40), C(255, 230, 120) },
 	eclipse_monk = { C(40, 20, 60), C(255, 200, 90) }, eternal_sun = { C(255, 235, 140), C(255, 255, 255) },
+	-- island 6 styles had been borrowing the old palette; give them the Moonwell's own colours too
+	moonwell_palm = { C(160, 140, 255), C(200, 255, 250) }, starlight_crane = { C(130, 230, 255), C(255, 255, 255) },
+	nebula_fist = { C(220, 90, 240), C(255, 190, 250) }, astral_mantis = { C(100, 160, 255), C(190, 255, 230) },
+	lunar_dragon = { C(200, 200, 255), C(130, 245, 255) }, cosmic_sovereign = { C(255, 120, 245), C(140, 255, 245) },
+}
+-- v34: island 6 and 7 styles each get a signature strike effect (see Vfx styleFx) instead of the shared cycle
+local LATE_STYLE_FX = {
+	moonwell_palm = "moon", starlight_crane = "starfall", nebula_fist = "vortex", astral_mantis = "mantis",
+	lunar_dragon = "dragon", cosmic_sovereign = "nova",
+	dawn_lotus = "lotus", void_serpent = "serpent", golden_crane = "crane", phoenix_emperor = "phoenix",
+	eclipse_monk = "eclipse", eternal_sun = "sun",
 }
 Config.styles = {}
 Config.LATE_STYLE = 1.3
@@ -341,7 +352,7 @@ for i, s in STYLES do
 	Config.styles[i] = {
 		id = s[1], name = s[2], element = s[3], moves = s[4], index = i, island = s[5], tier = s[5],
 		rarity = ladderRarity(s[5], frac, i == #STYLES), needBelt = beltNeed(i, #STYLES, 2, s[5]),
-		c1 = cols[1], c2 = cols[2], fx = STYLE_FX[(i - 1) % #STYLE_FX + 1],
+		c1 = cols[1], c2 = cols[2], fx = LATE_STYLE_FX[s[1]] or STYLE_FX[(i - 1) % #STYLE_FX + 1],
 		chi = chi, mult = chi, price = i == 1 and 0 or sig2(chi * 180 * 1.45 ^ i * late),
 	}
 end
@@ -436,8 +447,8 @@ Config.pets = {
 	{ id = "cosmic_dragon", name = "Cosmic Sovereign Dragon", rarity = 8, boost = 6000, shape = "dragon", c1 = C(255, 120, 245), c2 = C(140, 255, 245) },
 	{ id = "moonwell_spirit", name = "Moonwell Celestial Spirit", rarity = 8, boost = 9000, shape = "wisp", c1 = C(255, 220, 110), c2 = C(255, 120, 245) },
 	-- v34: Island 7 (Lotus Sun Egg) + Transcendent top rarity
-	{ id = "lotus_koi", name = "Golden Lotus Koi", rarity = 6, boost = 700, shape = "wisp", c1 = C(255, 200, 80), c2 = C(255, 250, 230) },
-	{ id = "dawn_crane", name = "Dawn Crane", rarity = 6, boost = 1000, shape = "bird", c1 = C(255, 240, 225), c2 = C(255, 150, 120) },
+	{ id = "lotus_koi", name = "Golden Lotus Koi", rarity = 6, boost = 700, shape = "koi", c1 = C(255, 200, 80), c2 = C(255, 250, 230) },
+	{ id = "dawn_crane", name = "Dawn Crane", rarity = 6, boost = 1000, shape = "crane", c1 = C(255, 240, 225), c2 = C(255, 150, 120) },
 	{ id = "void_panda", name = "Void Lotus Panda", rarity = 7, boost = 3000, shape = "panda", c1 = C(60, 30, 110), c2 = C(255, 100, 190) },
 	{ id = "sun_kirin", name = "Sunfire Qilin", rarity = 7, boost = 4500, shape = "kirin", c1 = C(255, 170, 40), c2 = C(255, 250, 200) },
 	{ id = "eclipse_fox", name = "Eclipse Nine-Tail", rarity = 8, boost = 15000, shape = "fox9", c1 = C(30, 18, 50), c2 = C(255, 200, 80) },
@@ -667,8 +678,52 @@ Config.BOMB_FUSE = 0.7
 Config.BOMB_RADIUS = 26
 Config.AMBIENT_ORBS = 11 -- Chi and Coin orbs lying around each island
 Config.HILL_ISLAND = 3 -- King of the Hill zone: stand on it for passive Chi
+-- v34: overall progression is 20% slower. Might and Chi per strike (and so Coins from selling, and every
+-- chest, wheel, boss and quest reward that scales from income) and earned Gems are multiplied by this.
+-- Robux purchases and codes always pay in full.
+Config.PROGRESSION = 0.8
 Config.PETXP_ISLAND = 4 -- pet training ground: x4 pet XP
 Config.PET_TRAINERS = { [4] = 4, [7] = 6 } -- island -> pet XP multiplier of its training ground (v34: x6 on Golden Lotus Heaven)
 Config.DUEL_HP = 100
+
+-- v34: earned Gems follow Config.PROGRESSION too (chests, wheel, daily calendar, quests, the group reward).
+-- Codes, dev products and Gem prices are left alone. Shown texts are rewritten so they match what is paid.
+do
+	local function commas(n: number): string
+		local s = tostring(n)
+		while true do
+			local k
+			s, k = string.gsub(s, "^(%d+)(%d%d%d)", "%1,%2")
+			if k == 0 then
+				return s
+			end
+		end
+	end
+	local function cut(r, textKey: string?)
+		if r.gems then
+			local old = r.gems
+			r.gems = math.max(1, math.floor(old * Config.PROGRESSION / 5 + 0.5) * 5) -- keep round numbers
+			if textKey and r[textKey] then
+				r[textKey] = string.gsub(r[textKey], commas(old) .. " Gems", commas(r.gems) .. " Gems", 1)
+			end
+		end
+	end
+	for _, c in Config.chests do
+		c.gems = c.gems and math.max(1, math.floor(c.gems * Config.PROGRESSION + 0.5)) or nil
+	end
+	for _, w in Config.wheel do
+		cut(w, "name")
+	end
+	for _, r in Config.daily do
+		cut(r, "text")
+	end
+	for _, r in Config.questBonus do
+		cut(r, "text")
+	end
+	for _, q in Config.quests do
+		cut(q.reward)
+	end
+	cut(Config.GROUP_REWARD)
+end
 
 return Config

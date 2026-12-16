@@ -29,15 +29,35 @@ end
 
 -- ============================================================ models
 -- Returns model, anim table { ears = {weld...}, tail = {weld...}, eyes = {part...}, wings = {...}, root = part }
+-- v34 pets: a signature piece on each one, so no two share a look and the rarer ones carry more
+-- (crowns, halos, sun discs, orbiting stars). Kinds are built at the end of Pets.build.
+local DECOR = {
+	moon_bunny = { "crescent" },
+	spore_owl = { "moonhalo", "spots" },
+	astral_fox = { "startips", "gem" },
+	nebula_kirin = { "nebula", "horn" },
+	starlight_phoenix = { "crest", "orbit" },
+	cosmic_dragon = { "crown", "orbit", "spikes" },
+	moonwell_spirit = { "crescent", "orbit", "halo" },
+	lotus_koi = { "lotus" },
+	dawn_crane = { "sun" },
+	void_panda = { "lotus", "voidring" },
+	sun_kirin = { "sun", "horn" },
+	eclipse_fox = { "eclipse", "startips", "crown" },
+	heaven_phoenix = { "halo", "crest", "sun", "orbit" },
+	sun_emperor_dragon = { "suncrown", "sun", "halo", "orbit", "spikes" },
+}
+
 function Pets.build(def, scale: number?)
-	local s = (scale or 1)
+	-- Divine pets are a little bigger and the Transcendent one bigger still
+	local s = (scale or 1) * ((def.rarity or 1) >= 9 and 1.3 or (def.rarity or 1) >= 8 and 1.12 or 1)
 	local m = Instance.new("Model")
 	m.Name = def.id
 	local c1, c2 = def.c1, def.c2
 	local shape = def.shape
 	local anim = { ears = {}, tails = {}, eyes = {}, wings = {}, bobAmp = 0.35 }
 
-	local rootSize = shape == "wisp" and 1.3 or 1.5
+	local rootSize = (shape == "wisp" or shape == "koi") and 1.3 or 1.5
 	local root = part({ Name = "Root", Shape = Enum.PartType.Ball, Size = Vector3.one * rootSize * s, Color = c1, Anchored = true }, m)
 	m.PrimaryPart = root
 	anim.root = root
@@ -58,7 +78,7 @@ function Pets.build(def, scale: number?)
 	end
 
 	-- head
-	local headSize = shape == "wisp" and 0 or 1.2
+	local headSize = (shape == "wisp" or shape == "koi") and 0 or 1.2
 	local headY = 0.95
 	if headSize > 0 then
 		local head = ball(headSize, Vector3.new(0, headY, -0.12), c1)
@@ -66,11 +86,11 @@ function Pets.build(def, scale: number?)
 	end
 	local face = Vector3.new(0, headY, -0.12)
 	-- belly patch
-	if shape ~= "wisp" then
+	if shape ~= "wisp" and shape ~= "koi" then
 		ball(1.0, Vector3.new(0, -0.1, -0.35), c2).Transparency = 0.05
 	end
 	-- eyes (black bead + shine)
-	if shape ~= "wisp" then
+	if shape ~= "wisp" and shape ~= "koi" then
 		for _, x in { -0.28, 0.28 } do
 			local e = ball(0.28, face + Vector3.new(x, 0.05, -0.5), C(20, 14, 28))
 			ball(0.1, face + Vector3.new(x + 0.05, 0.14, -0.62), C(255, 255, 255), Enum.Material.Neon)
@@ -197,6 +217,127 @@ function Pets.build(def, scale: number?)
 		end
 		anim.glow = true
 		anim.bobAmp = 0.6
+	elseif shape == "koi" then
+		-- a floating koi: long body, flowing tail fin, side fins and whiskers
+		root.Size = Vector3.new(1.1, 1.0, 2.0) * s
+		root.Shape = Enum.PartType.Block
+		ball(1.15, Vector3.new(0, 0, -0.55), c1)
+		for _, x in { -1, 1 } do
+			block(Vector3.new(0.5, 0.06, 0.4), Vector3.new(x * 0.65, -0.25, -0.2), c2, CFrame.Angles(0, 0, x * -0.5), Enum.Material.Neon)
+			block(Vector3.new(0.05, 0.05, 0.7), Vector3.new(x * 0.3, -0.1, -1.4), c2, CFrame.Angles(0.3, x * 0.4, 0), Enum.Material.Neon)
+		end
+		block(Vector3.new(0.08, 0.5, 0.9), Vector3.new(0, 0.6, 0.1), c2, nil, Enum.Material.Neon) -- dorsal fin
+		for i = 1, 3 do
+			local p, wd = block(Vector3.new(0.1, 0.9 - i * 0.15, 0.6), Vector3.new(0, 0, 0.95 + i * 0.32), i % 2 == 0 and c1 or c2, CFrame.Angles(0, 0, 0), Enum.Material.Neon)
+			table.insert(anim.tails, { weld = wd, base = wd.C0, phase = i })
+		end
+		for i = 1, 4 do
+			ball(0.32, Vector3.new((i % 2 == 0 and 0.35 or -0.35), 0.28, -0.3 + i * 0.3), C(255, 120, 60)) -- koi spots
+		end
+		anim.glow = true
+		anim.bobAmp = 0.5
+	elseif shape == "crane" then
+		-- a tall crane: long neck, red crown, wide wings and long legs
+		block(Vector3.new(0.3, 1.1, 0.3), Vector3.new(0, 0.55, -0.35), c1, CFrame.Angles(-0.35, 0, 0))
+		ball(0.4, face + Vector3.new(0, 0.6, -0.1), C(230, 40, 50))
+		block(Vector3.new(0.12, 0.12, 0.8), face + Vector3.new(0, -0.05, -0.85), C(255, 200, 60), nil)
+		for _, x in { -1, 1 } do
+			local p, wd = block(Vector3.new(0.12, 2.0, 1.1), Vector3.new(x * 1.0, 0.25, 0.2), c1, CFrame.Angles(0, 0, x * 0.85))
+			block(Vector3.new(0.14, 0.7, 1.1), Vector3.new(x * 1.7, 0.95, 0.2), C(30, 30, 40), CFrame.Angles(0, 0, x * 0.85))
+			table.insert(anim.wings, { weld = wd, base = wd.C0, side = x })
+			block(Vector3.new(0.1, 1.2, 0.1), Vector3.new(x * 0.25, -1.2, 0), C(60, 50, 50), nil)
+		end
+		for i = 1, 3 do
+			local p, wd = block(Vector3.new(0.14, 0.14, 1.0 + i * 0.2), Vector3.new((i - 2) * 0.22, 0.1, 0.95), c2, CFrame.Angles(0.2, (i - 2) * 0.2, 0), Enum.Material.Neon)
+			table.insert(anim.tails, { weld = wd, base = wd.C0, phase = i })
+		end
+		anim.glow = true
+		anim.bobAmp = 0.55
+	end
+
+	-- ===== signature pieces (v34 pets)
+	local gold, white, neon = C(255, 214, 90), C(255, 255, 255), Enum.Material.Neon
+	local top = Vector3.new(0, headSize > 0 and headY + 0.75 or 0.85, -0.12)
+	local function ringOf(center: Vector3, r: number, n: number, color: Color3, tilt: number?)
+		for i = 1, n do
+			local a = i / n * math.pi * 2
+			block(Vector3.new(0.1, 0.1, r * 6.4 / n), center + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r), color, CFrame.Angles(tilt or 0, -a, 0), neon)
+		end
+	end
+	for _, kind in DECOR[def.id] or {} do
+		if kind == "crescent" then
+			for i = 0, 6 do
+				local a = math.rad(-120) + i / 6 * math.rad(240)
+				block(Vector3.new(0.16 + math.sin(i / 6 * math.pi) * 0.18, 0.3, 0.1), top + Vector3.new(math.cos(a) * 0.5, 0.5 + math.sin(a) * 0.5, 0.25), c2, CFrame.Angles(0, 0, a), neon)
+			end
+		elseif kind == "moonhalo" or kind == "halo" then
+			ringOf(top + Vector3.new(0, 0.35, 0), 0.6, 12, kind == "halo" and gold or c2)
+		elseif kind == "spots" then
+			for i = 1, 6 do
+				local a = i / 6 * math.pi * 2
+				ball(0.22, Vector3.new(math.cos(a) * 0.72, 0.1 + math.sin(a * 2) * 0.2, math.sin(a) * 0.72), c2, neon)
+			end
+		elseif kind == "startips" then
+			for _, t in anim.tails do
+				local p = t.weld.Part1
+				local tip = part({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.32 * s, Color = white, Material = neon }, m)
+				local w = Instance.new("Weld")
+				w.Part0, w.Part1, w.C0 = p, tip, CFrame.new(0, 0, p.Size.Z * 0.5)
+				w.Parent = p
+			end
+		elseif kind == "gem" then
+			block(Vector3.new(0.3, 0.3, 0.3), face + Vector3.new(0, 0.42, -0.55), c2, CFrame.Angles(0.6, 0.6, 0), Enum.Material.Glass)
+		elseif kind == "nebula" then
+			for i = 1, 5 do
+				local p = ball(0.6, Vector3.new(math.sin(i * 1.3) * 0.7, 0.2 + math.cos(i * 1.7) * 0.4, 0.3 + math.cos(i) * 0.4), i % 2 == 0 and c1 or c2, neon)
+				p.Transparency = 0.5
+			end
+		elseif kind == "horn" then
+			block(Vector3.new(0.14, 0.75, 0.14), face + Vector3.new(0, 0.85, -0.25), gold, CFrame.Angles(-0.4, 0, 0), neon)
+		elseif kind == "crest" then
+			for i = -2, 2 do
+				block(Vector3.new(0.1, 0.7 - math.abs(i) * 0.12, 0.1), top + Vector3.new(i * 0.12, 0.1, 0.1), i % 2 == 0 and c2 or gold, CFrame.Angles(-0.4, 0, i * 0.25), neon)
+			end
+		elseif kind == "orbit" then
+			for i = 1, 3 do
+				local a = i / 3 * math.pi * 2
+				local p = ball(0.26, Vector3.new(math.cos(a) * 1.35, 0.4, math.sin(a) * 1.35), i == 1 and white or c2, neon)
+				p.Name = "Orbit"
+			end
+			anim.orbit = true
+		elseif kind == "crown" or kind == "suncrown" then
+			ringOf(top, 0.42, 10, gold)
+			for i = 1, 5 do
+				local a = i / 5 * math.pi * 2
+				block(Vector3.new(0.1, kind == "suncrown" and 0.55 or 0.4, 0.1), top + Vector3.new(math.cos(a) * 0.42, 0.22, math.sin(a) * 0.42), gold, nil, neon)
+			end
+			if kind == "suncrown" then
+				ball(0.3, top + Vector3.new(0, 0.2, -0.42), C(255, 120, 60), neon)
+			end
+		elseif kind == "spikes" then
+			for i = 1, 4 do
+				block(Vector3.new(0.1, 0.5, 0.3), Vector3.new(0, 0.7, 0.1 + i * 0.3), c2, CFrame.Angles(-0.5, 0, 0), neon)
+			end
+		elseif kind == "lotus" then
+			for i = 1, 8 do
+				local a = i / 8 * math.pi * 2
+				block(Vector3.new(0.34, 0.06, 0.6), Vector3.new(math.cos(a) * 0.75, -0.95, math.sin(a) * 0.75), i % 2 == 0 and C(255, 170, 200) or C(255, 236, 160), CFrame.Angles(0, -a + math.pi / 2, 0) * CFrame.Angles(-0.35, 0, 0))
+			end
+		elseif kind == "voidring" then
+			ringOf(Vector3.new(0, 0.1, 0), 1.25, 14, c2, 0.3)
+		elseif kind == "sun" then
+			-- a sun disc with rays behind the body
+			local back = Vector3.new(0, 0.7, 0.9)
+			ball(0.8, back, gold, neon).Transparency = 0.15
+			for i = 1, 10 do
+				local a = i / 10 * math.pi * 2
+				block(Vector3.new(0.08, i % 2 == 0 and 0.55 or 0.35, 0.05), back + Vector3.new(math.cos(a) * 0.65, math.sin(a) * 0.65, 0.05), white, CFrame.Angles(0, 0, a - math.pi / 2), neon)
+			end
+		elseif kind == "eclipse" then
+			local back = Vector3.new(0, 0.8, 0.85)
+			ball(0.95, back, c2, neon).Transparency = 0.1
+			ball(0.8, back + Vector3.new(0, 0, -0.08), C(10, 6, 20))
+		end
 	end
 	return m, anim
 end

@@ -210,7 +210,7 @@ end
 
 function Util.mightGain(data, ringMult, combo, flow): number
 	local sw = Util.byId(Config.swords, data.sword)
-	return (sw and sw.might or 1) * Util.G(data) * Util.strikeMult(data, ringMult, combo, flow)
+	return (sw and sw.might or 1) * Util.G(data) * Util.strikeMult(data, ringMult, combo, flow) * Config.PROGRESSION
 end
 
 function Util.styleLevel(data, styleId: string): number
@@ -241,7 +241,7 @@ end
 
 function Util.chiGain(data, ringMult, combo, flow): number
 	local st = Util.byId(Config.styles, data.style)
-	local m = (st and st.chi or 1) * Util.G(data) * Util.strikeMult(data, ringMult, combo, flow)
+	local m = (st and st.chi or 1) * Util.G(data) * Util.strikeMult(data, ringMult, combo, flow) * Config.PROGRESSION
 	m *= 1 + Util.styleLevel(data, data.style) * 0.1
 	if data.kskills.harmony then
 		m *= 2

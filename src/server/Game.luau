@@ -117,11 +117,13 @@ function Game.addKarma(player, d, n: number)
 end
 
 -- generic reward table: coins, chi, gems, souls, auto (secs), boost + secs, egg, spin, chiScale, coinScale, pets
-function Game.grant(player: Player, d, r, scale: number?): string
+-- exact = a Robux purchase or a code: pays in full, undoing Config.PROGRESSION on the income-scaled parts
+function Game.grant(player: Player, d, r, scale: number?, exact: boolean?): string
 	local parts = {}
 	local k = scale or 1
-	local coins = (r.coins or 0) * k + (r.coinScale or 0) * Util.income(d)
-	local chi = (r.chi or 0) * k + (r.chiScale or 0) * Util.chiIncome(d)
+	local full = exact and 1 / Config.PROGRESSION or 1
+	local coins = (r.coins or 0) * k + (r.coinScale or 0) * Util.income(d) * full
+	local chi = (r.chi or 0) * k + (r.chiScale or 0) * Util.chiIncome(d) * full
 	if coins > 0 then
 		d.coins += coins
 		Game.stat(d, "coins", coins)
@@ -1192,7 +1194,7 @@ function actions.code(player, d, text)
 		return false, "That code has expired"
 	end
 	d.codes[text] = true
-	return true, "Code redeemed! " .. Game.grant(player, d, c)
+	return true, "Code redeemed! " .. Game.grant(player, d, c, nil, true)
 end
 
 -- ===== auto-train switch (timed, from codes, wheel and the Master)
@@ -1234,7 +1236,7 @@ MarketplaceService.ProcessReceipt = function(info)
 	end
 	for _, product in Config.products do
 		if product.productId ~= 0 and product.productId == info.ProductId then
-			Game.notify(player, "Thank you! " .. Game.grant(player, d, product), "good")
+			Game.notify(player, "Thank you! " .. Game.grant(player, d, product, nil, true), "good")
 			Game.sync(player)
 			Data.saveSoon(player, true)
 			return Enum.ProductPurchaseDecision.PurchaseGranted
