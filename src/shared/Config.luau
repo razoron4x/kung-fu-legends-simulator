@@ -10,7 +10,9 @@ Config.VERSION = "Launch drop"
 Config.SAVE_KEY = "KungFuLegends_v2"
 Config.MAX_CPS = 7 -- server cap on strikes per second per player
 Config.RELOCK_ISLANDS = true -- ranking up sends you back to the first island (Permanent Islands pass skips this)
-Config.GROUP_ID = 0 -- set to the Roblox group id to enable the group chest and the group reward
+Config.GROUP_ID = 0 -- set to the Roblox group id to enable the group chest and the group reward.
+-- While it is 0 there is no group: the Group Chest becomes an ordinary Bonus Daily Chest and every
+-- JOIN GROUP button and group chat tip is hidden. Setting the id turns all of it back on.
 Config.GROUP_REWARD = { gems = 500, coinScale = 600, chiScale = 600 } -- one time, for joining the group
 Config.LIKE_GOAL = "1K" -- shown in game: "a new code drops at <goal> likes"
 Config.SUPPORT_CHAT_EVERY = 480 -- seconds between the like / favorite / group reminders in chat
@@ -509,6 +511,12 @@ Config.chests = {
 	{ id = "daily7", name = "Golden Lotus Daily Chest", island = 7, every = 86400, coins = 14000, chi = 14000, gems = 250, souls = 22, col = C(255, 220, 110) },
 	{ id = "sky6", name = "Sky Chest", island = 6, sky = 6, every = 86400, coins = 17000, chi = 17000, gems = 240, souls = 14, col = C(255, 255, 255) },
 }
+if Config.GROUP_ID == 0 then
+	-- no group yet: same pad and save slot ("group"), but a plain daily chest anyone can open
+	local c = Config.chests[2]
+	c.name, c.every, c.group = "Bonus Daily Chest", 86400, nil
+	c.coins, c.chi, c.gems = 400, 400, 20
+end
 Config.chestById = {}
 for _, c in Config.chests do
 	Config.chestById[c.id] = c

@@ -1192,15 +1192,18 @@ function Panels.build(app, ctx)
 	end })
 	local restoreDef = Util.byId(Config.products, "streak_restore")
 	-- support strip: like / favorite / group. Roblox cannot see likes, so only the group join is rewarded.
+	-- with no group (GROUP_ID 0) the group button is hidden and FAVORITE takes the whole right side
+	local hasGroup = Config.GROUP_ID ~= 0
 	local support = Ui.card(daily.body, { Position = UDim2.fromOffset(10, 334), Size = UDim2.new(1, -20, 0, 74) }, C(255, 120, 150))
-	Ui.text(support, { Position = UDim2.fromOffset(14, 6), Size = UDim2.new(0.52, -14, 1, -12), Text = ("Enjoying the game? Hit LIKE and FAVORITE! A new code drops at %s likes. Join our group for %d free Gems."):format(Config.LIKE_GOAL, Config.GROUP_REWARD.gems), TextSize = 15, TextWrapped = true, TextXAlignment = LEFT, Outline = 2 })
-	Ui.button(support, { Name = "FavBtn", Text = "FAVORITE", Color = "yellow", Size = UDim2.new(0.2, -8, 0, 50), Position = UDim2.new(0.52, 4, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), TextSize = 20, TextScaled = true, Click = function()
+	Ui.text(support, { Position = UDim2.fromOffset(14, 6), Size = UDim2.new(hasGroup and 0.52 or 0.66, -14, 1, -12), Text = ("Enjoying the game? Hit LIKE and FAVORITE! A new code drops at %s likes.%s"):format(Config.LIKE_GOAL, hasGroup and (" Join our group for %d free Gems."):format(Config.GROUP_REWARD.gems) or ""), TextSize = 15, TextWrapped = true, TextXAlignment = LEFT, Outline = 2 })
+	Ui.button(support, { Name = "FavBtn", Text = "FAVORITE", Color = "yellow", Size = hasGroup and UDim2.new(0.2, -8, 0, 50) or UDim2.new(0.34, -14, 0, 50), Position = UDim2.new(hasGroup and 0.52 or 0.66, 4, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), TextSize = 20, TextScaled = true, Click = function()
 		Panels.promptFavorite()
 	end })
 	local groupBtn = Ui.button(support, { Name = "GroupBtn", Text = "JOIN GROUP", Color = "green", Size = UDim2.new(0.28, -14, 0, 50), Position = UDim2.new(0.72, 4, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), TextSize = 20, TextScaled = true, Click = function()
 		Panels.joinGroup()
 		daily.refresh()
 	end })
+	groupBtn.Visible = hasGroup
 	function daily.refreshSupport()
 		local d = S()
 		local got = d.flags and d.flags.groupReward
