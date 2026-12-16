@@ -190,7 +190,7 @@ function Hud.build(app, ctx)
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(placeTop)
 	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8) }, boosts)
 	local boostPills = {}
-	for _, b in { { "coins", "x2 COINS", "yellow" }, { "chi", "x2 CHI", "teal" }, { "autosell", "AUTO-SELL", "green" }, { "auto", "AUTO-TRAIN", "blue" } } do
+	for _, b in { { "coins", "x2 COINS", "yellow" }, { "chi", "x2 CHI", "teal" }, { "autosell", "AUTO-SELL", "green" }, { "auto", "AUTO-TRAIN", "blue" }, { "luck", "x2 LUCK", "purple" } } do
 		local pill = new("Frame", { Size = UDim2.fromOffset(142, 28), Visible = false, BackgroundColor3 = Ui.WHITE }, boosts)
 		Ui.corner(pill, 14)
 		Ui.stroke(pill, 3, Ui.INK)
@@ -210,6 +210,28 @@ function Hud.build(app, ctx)
 	end
 	player:GetAttributeChangedSignal("friends"):Connect(drawFriends)
 	drawFriends()
+	-- v35 Season Pass button: always on, shows the tier and lights up when a reward is waiting
+	local seasonBtn = Ui.button(boosts, { Name = "Season", Text = "SEASON", Color = "teal", Size = UDim2.fromOffset(150, 28), LayoutOrder = 10, Radius = 14, TextSize = 14, TextScaled = true, Click = function()
+		ctx.open("season")
+	end })
+	local function drawSeason()
+		local d = ctx.state
+		if not d or not d.season then
+			return
+		end
+		local xp = player:GetAttribute("sxp") or d.season.xp or 0
+		local tier = math.min(math.floor(xp / Config.SEASON.tierXp), #Config.SEASON.rewards)
+		local waiting = false
+		for t = 1, tier do
+			local free, prem = Util.seasonClaimable(d, t)
+			if free or prem then
+				waiting = true
+				break
+			end
+		end
+		seasonBtn.setText(("SEASON  T%d%s"):format(tier, waiting and "  !" or ""))
+		seasonBtn.setColor(waiting and "green" or "teal")
+	end
 	local serverOffset = 0
 	function hud.setClock(serverTime)
 		serverOffset = serverTime - os.time()
@@ -231,6 +253,7 @@ function Hud.build(app, ctx)
 					p.label.Text = p.name .. "  " .. Util.time(left)
 				end
 			end
+			drawSeason()
 			task.wait(1)
 		end
 	end)

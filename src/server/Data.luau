@@ -31,9 +31,10 @@ local function defaults()
 		swords = { bokken = true }, belts = { white = true }, styles = { wanderer = true }, auras = {},
 		skills = { jump = 1, speed = 1 }, kskills = {}, elements = {}, styleXp = {},
 		pets = {}, equipped = {}, nextUid = 1,
-		boosts = { coins = 0, chi = 0, autosell = 0 }, auto = 300, chests = {}, streak = 0,
+		boosts = { coins = 0, chi = 0, autosell = 0, luck = 0 }, auto = 300, chests = {}, streak = 0,
 		spinDay = 0, spinsUsed = 0, extraSpins = 0, dailyDay = 0, dailyLast = 0,
 		friendsOn = 0, quests = {}, questDay = 0, questStreak = 0, questLast = 0,
+		season = { id = 0, xp = 0, premium = false, free = {}, prem = {}, base = {}, day = 0, dayXp = 0, extra = 0 },
 		skin = nil, skins = {}, codes = {}, lastSeen = 0, tut = 1, auraHide = false, flags = {}, testFlags = {},
 		stats = { might = 0, coins = 0, chi = 0, bossHits = 0, bossKills = 0, duels = 0, clones = 0, hatched = 0, evolves = 0, jump = 0, strikes = 0, time = 0, sold = 0 },
 	}

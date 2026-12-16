@@ -98,19 +98,38 @@ function Util.harmony(data): number
 end
 
 -- ===== pets
-function Util.petPower(pet): number
+-- the highest island a player has discovered
+function Util.topIsland(data): number
+	local top = 1
+	for k, v in (data and data.found) or {} do
+		local n = tonumber(k)
+		if v and n and n > top then
+			top = n
+		end
+	end
+	return top
+end
+-- a pet's base power. Season pets (islandBoost) grow with the highest island their owner has discovered.
+function Util.petBase(def, data): number
+	if def.islandBoost then
+		local list = def.islandBoost
+		return list[math.clamp(data and Util.topIsland(data) or #list, 1, #list)]
+	end
+	return def.boost
+end
+function Util.petPower(pet, data): number
 	local def = Config.petById[pet.id]
 	if not def then
 		return 0
 	end
-	return def.boost * Config.EVOS[pet.evo or 0].mult * (1 + ((pet.lvl or 1) - 1) * 0.02)
+	return Util.petBase(def, data) * Config.EVOS[pet.evo or 0].mult * (1 + ((pet.lvl or 1) - 1) * 0.02)
 end
 function Util.petBoost(data): number
 	local total = 0
 	for _, uid in data.equipped do
 		for _, p in data.pets do
 			if p.uid == uid then
-				total += Util.petPower(p)
+				total += Util.petPower(p, data)
 			end
 		end
 	end
@@ -180,6 +199,102 @@ function Util.questBonusState(data, nowSecs: number)
 		streak = chain, day = (nextStreak - 1) % #Config.questBonus + 1,
 		claimed = claimedToday, ready = all and not claimedToday,
 	}
+end
+
+-- ===== v35 Season Pass. data.season = { id, xp, premium, free = { ["3"] = true }, premium claims in prem, base,
+-- day, dayXp, extra (bonus chests claimed) }
+function Util.seasonActive(nowSecs: number): boolean
+	return nowSecs >= Config.SEASON.starts and nowSecs < Config.SEASON.ends
+end
+-- tiers reached (0 .. #rewards) and bonus chests earned past the last tier
+function Util.seasonTier(data): (number, number)
+	local s = data.season
+	if not s or s.id ~= Config.SEASON.id then
+		return 0, 0
+	end
+	local filled = math.floor((s.xp or 0) / Config.SEASON.tierXp)
+	local max = #Config.SEASON.rewards
+	return math.min(filled, max), math.max(0, filled - max)
+end
+function Util.seasonPremium(data): boolean
+	local s = data.season
+	return s ~= nil and s.id == Config.SEASON.id and s.premium == true
+end
+-- what can still be claimed on one tier: free?, premium?
+function Util.seasonClaimable(data, tier: number): (boolean, boolean)
+	local s = data.season
+	if not s or s.id ~= Config.SEASON.id or tier > (Util.seasonTier(data)) then
+		return false, false
+	end
+	local k = tostring(tier)
+	return not (s.free and s.free[k]), Util.seasonPremium(data) and not (s.prem and s.prem[k])
+end
+-- short text for a reward table (the server's grant text is only known after claiming)
+local BOOST_NAME = { coins = "x2 Coins", chi = "x2 Chi", autosell = "Auto-Sell", luck = "x2 Luck" }
+local function dur(secs: number): string
+	if secs >= 3600 then
+		local h = math.floor(secs / 360 + 0.5) / 10
+		return (h == math.floor(h) and tostring(math.floor(h)) or tostring(h)) .. (h == 1 and " hour" or " hours")
+	end
+	return secs // 60 .. " min"
+end
+function Util.rewardText(r): string
+	local parts = {}
+	if r.pets then
+		for _, id in r.pets do
+			local def = Config.petById[id]
+			table.insert(parts, (def and def.name or id) .. " pet")
+		end
+	end
+	if r.skin then
+		local def = Util.byId(Config.skins, r.skin)
+		table.insert(parts, (def and def.name or r.skin) .. " outfit")
+	end
+	if r.gems then
+		table.insert(parts, Util.fmt(r.gems) .. " Gems")
+	end
+	if r.souls then
+		table.insert(parts, r.souls .. " Souls")
+	end
+	if r.eggBest then
+		table.insert(parts, ((r.eggCount or 1) > 1 and (r.eggCount .. " best eggs") or "Best egg"))
+	end
+	if r.spin then
+		table.insert(parts, r.spin .. " wheel spin" .. (r.spin == 1 and "" or "s"))
+	end
+	if r.auto then
+		table.insert(parts, dur(r.auto) .. " Auto-Train")
+	end
+	if r.boost then
+		table.insert(parts, dur(r.secs) .. " " .. BOOST_NAME[r.boost])
+	end
+	if r.boosts then
+		for k, secs in r.boosts do
+			table.insert(parts, dur(secs) .. " " .. BOOST_NAME[k])
+		end
+	end
+	local function size(n)
+		return n >= 20000 and "Huge " or n >= 5000 and "Big " or ""
+	end
+	if r.coinScale then
+		table.insert(parts, size(r.coinScale) .. "Coin bag")
+	end
+	if r.chiScale then
+		table.insert(parts, size(r.chiScale) .. "Chi burst")
+	end
+	return table.concat(parts, ", ")
+end
+
+-- egg luck: 1 normally, +1 with the Lucky Hatch pass, +1 while a Lucky Potion runs
+function Util.luck(data): number
+	local l = 1
+	if Util.has(data, "lucky") then
+		l += 1
+	end
+	if ((data.boosts and data.boosts.luck) or 0) > os.time() then
+		l += 1
+	end
+	return l
 end
 
 -- Friend Boost: the server sets data.friendsOn to the number of Roblox friends in the same server

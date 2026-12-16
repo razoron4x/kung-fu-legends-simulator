@@ -397,6 +397,9 @@ Config.skins = {
 	{ id = "soul_warden", name = "Soul Warden", island = 5, rarity = 6, cur = "souls", price = 300, desc = "Teal spirit armour with wings, a halo and orbiting soul shards." },
 	{ id = "oni_warlord", name = "Oni Warlord", island = 1, rarity = 6, product = "skin_oni_warlord", desc = "Dark red armour, a horned oni mask and rising embers." },
 	{ id = "void_emperor", name = "Void Emperor", island = 1, rarity = 7, product = "skin_void_emperor", desc = "Black and violet armour, a floating crown and void lightning." },
+	-- v35 Season Pass outfits: earned on the season track, never sold
+	{ id = "winter_wanderer", name = "Winter Wanderer", island = 1, rarity = 5, season = 1, desc = "A snow-white travelling coat, fur-trimmed straw hat, jade scarf and drifting snow." },
+	{ id = "frostjade_emperor", name = "Frostjade Emperor", island = 1, rarity = 7, season = 1, desc = "Jade and ice armour, dragon horns, a frost cape and orbiting ice shards." },
 }
 
 -- ===== pets: small helpers. boost adds to your pet multiplier (Might and Chi). shape drives the model.
@@ -449,6 +452,11 @@ Config.pets = {
 	{ id = "nebula_owl", name = "Nebula Owl", rarity = 4, boost = 6, shape = "owl", c1 = C(120, 60, 200), c2 = C(255, 130, 220) },
 	{ id = "celestial_dragon", name = "Celestial Dragon", rarity = 5, boost = 15, shape = "dragon", c1 = C(150, 120, 255), c2 = C(255, 235, 140) },
 	{ id = "galaxy_kirin", name = "Galaxy Kirin", rarity = 5, boost = 30, shape = "kirin", c1 = C(60, 40, 140), c2 = C(140, 255, 250) },
+	-- v35 Season Pass pets: never in an egg. islandBoost = their power on each island (the highest island you
+	-- have discovered counts), so a season pet stays useful the whole way up. boost = the top value, for sorting.
+	{ id = "snow_lantern_fox", name = "Snow Lantern Fox", rarity = 5, boost = 1200, islandBoost = { 1, 6, 10, 30, 120, 400, 1200 }, season = 1, shape = "fox", c1 = C(240, 248, 255), c2 = C(90, 220, 170) },
+	{ id = "frostjade_owl", name = "Frostjade Owl", rarity = 6, boost = 1800, islandBoost = { 1.5, 8, 15, 45, 160, 600, 1800 }, season = 1, shape = "owl", c1 = C(160, 230, 255), c2 = C(40, 170, 120) },
+	{ id = "winter_jade_dragon", name = "Winter Jade Dragon", rarity = 7, boost = 6000, islandBoost = { 4, 20, 40, 120, 400, 1800, 6000 }, season = 1, shape = "dragon", c1 = C(60, 200, 150), c2 = C(225, 245, 255) },
 }
 Config.petById = {}
 for _, p in Config.pets do
@@ -575,6 +583,8 @@ Config.passes = {
 	{ id = "clones", name = "x3 Pet Clones", desc = "Every clone makes three pets.", robux = 1499, passId = 2120363131 },
 	{ id = "islands", name = "Permanent Islands", desc = "Keep your islands when you rank up.", robux = 499, passId = 2121377106 },
 	{ id = "vip", name = "VIP", desc = "x1.2 everything, +1 pet slot and +1 daily wheel spin, forever. Same perks as Roblox Premium.", robux = 349, passId = 2121652919 },
+	-- v35: placeholder id (0) until Aaron creates the pass on Roblox; the store says "opens at launch" until then
+	{ id = "lucky", name = "Lucky Hatch", desc = "x2 chance for the rare pets in every egg, forever. Stacks with Lucky Potions.", robux = 399, passId = 0 },
 }
 Config.products = {
 	{ id = "gems_s", name = "400 Gems", robux = 49, productId = 3744652342, gems = 400 },
@@ -588,7 +598,73 @@ Config.products = {
 	{ id = "streak_restore", name = "Restore Daily Streak", robux = 39, productId = 3744654531, restore = true, hidden = true },
 	{ id = "skin_oni_warlord", name = "Oni Warlord Skin", robux = 299, productId = 3744654609, skin = "oni_warlord", hidden = true },
 	{ id = "skin_void_emperor", name = "Void Emperor Skin", robux = 499, productId = 3744654698, skin = "void_emperor", hidden = true },
+	-- v35: placeholder ids (0) until Aaron creates the products on Roblox
+	{ id = "lucky_potion", name = "Lucky Potion", robux = 49, productId = 0, boost = "luck", secs = 1800, desc = "30 min of x2 chance for the rare pets in every egg. Stacks with the Lucky Hatch pass." },
+	{ id = "power_hour", name = "Power Hour", robux = 99, productId = 0, boosts = { coins = 3600, chi = 3600 }, desc = "1 hour of x2 Coins AND x2 Chi at the same time." },
+	-- season pass products (shown in the SEASON window). The pass is a product, not a game pass, because it
+	-- has to be bought again each season.
+	{ id = "season_premium", name = "Season Pass", robux = 399, productId = 0, seasonPremium = true, hidden = true },
+	{ id = "season_plus", name = "Season Pass + 10 Tiers", robux = 899, productId = 0, seasonPremium = true, seasonTiers = 10, hidden = true },
+	{ id = "season_tiers5", name = "+5 Season Tiers", robux = 149, productId = 0, seasonTiers = 5, hidden = true },
 }
+-- ===== v35 Season Pass: a free track and a premium track (bought per season with the season_premium product).
+-- Season XP comes from play (strikes, selling, hatching, boss hits, time trained, capped per day) and from Daily
+-- Quests (not capped). Every tierXp fills a tier; after the last tier every tierXp more fills a bonus chest.
+-- New season: bump id, set starts/ends (unix seconds, UTC) and write new rewards. Old progress resets by itself.
+Config.SEASON = {
+	id = 1,
+	name = "Season 1: Winter Jade",
+	starts = 1797379200, -- 16 Dec 2026 00:00 UTC
+	ends = 1801440000, -- 1 Feb 2027 00:00 UTC
+	tierXp = 1500,
+	dayCap = 2500, -- play XP per day (quests are on top)
+	questXp = 150, -- each claimed daily quest
+	bonusXp = 300, -- the daily quest streak bonus
+	-- stat in data.stats -> every `per` of it gives `xp`
+	play = {
+		strikes = { per = 25, xp = 1 },
+		sold = { per = 1, xp = 10 },
+		hatched = { per = 1, xp = 15 },
+		bossHits = { per = 1, xp = 3 },
+		time = { per = 15, xp = 1 },
+	},
+	extra = { free = { gems = 100 }, premium = { gems = 300, eggBest = true } },
+	-- one entry per tier. Rewards use the same keys as every other reward table (see Game.grant).
+	rewards = {
+		{ free = { gems = 100 }, premium = { gems = 250, boost = "chi", secs = 1800 } },
+		{ free = { chiScale = 1500 }, premium = { auto = 1800, coinScale = 3000 } },
+		{ free = { spin = 1 }, premium = { gems = 400 } },
+		{ free = { gems = 150 }, premium = { boost = "luck", secs = 1800, souls = 5 } },
+		{ free = { eggBest = true }, premium = { eggBest = true, eggCount = 3, gems = 300 } },
+		{ free = { coinScale = 2000 }, premium = { souls = 10, spin = 1 } },
+		{ free = { auto = 900 }, premium = { gems = 500 } },
+		{ free = { gems = 200 }, premium = { spin = 2, boost = "coins", secs = 3600 } },
+		{ free = { souls = 5 }, premium = { chiScale = 8000, gems = 300 } },
+		{ free = { gems = 250, boost = "chi", secs = 1800 }, premium = { pets = { "frostjade_owl" }, gems = 500 } },
+		{ free = { chiScale = 3000 }, premium = { auto = 3600 } },
+		{ free = { spin = 1 }, premium = { gems = 600 } },
+		{ free = { gems = 250 }, premium = { boost = "luck", secs = 3600, eggBest = true } },
+		{ free = { eggBest = true }, premium = { souls = 15 } },
+		{ free = { coinScale = 4000, auto = 900 }, premium = { gems = 800, spin = 2 } },
+		{ free = { gems = 300 }, premium = { coinScale = 12000, chiScale = 12000 } },
+		{ free = { souls = 5 }, premium = { eggBest = true, eggCount = 3 } },
+		{ free = { spin = 1, boost = "coins", secs = 1800 }, premium = { gems = 900 } },
+		{ free = { gems = 300 }, premium = { auto = 5400, souls = 10 } },
+		{ free = { skin = "winter_wanderer", gems = 300 }, premium = { gems = 1200, boost = "luck", secs = 3600 } },
+		{ free = { chiScale = 6000 }, premium = { spin = 3 } },
+		{ free = { gems = 350 }, premium = { souls = 20 } },
+		{ free = { eggBest = true, eggCount = 2 }, premium = { gems = 1200 } },
+		{ free = { auto = 1800 }, premium = { eggBest = true, eggCount = 5 } },
+		{ free = { gems = 400, souls = 5 }, premium = { skin = "frostjade_emperor", gems = 1000 } },
+		{ free = { coinScale = 8000 }, premium = { coinScale = 25000, chiScale = 25000 } },
+		{ free = { spin = 2 }, premium = { gems = 1500, souls = 20 } },
+		{ free = { gems = 500 }, premium = { boost = "luck", secs = 7200, spin = 3 } },
+		{ free = { eggBest = true, eggCount = 3, souls = 10 }, premium = { gems = 2500 } },
+		{ free = { pets = { "snow_lantern_fox" }, gems = 1000 }, premium = { pets = { "winter_jade_dragon" }, gems = 3000, souls = 30 } },
+	},
+}
+Config.LUCK_RARE_WEIGHT = 10 -- egg pool entries lighter than this count as "rare" for Lucky Hatch and Lucky Potions
+
 -- ===== daily rewards: a seven day calendar, free every day. Miss a day and it starts again from day 1,
 -- unless the streak is restored (Robux). Day 7 loops back to day 1.
 Config.daily = {
