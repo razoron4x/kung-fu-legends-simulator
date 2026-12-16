@@ -52,10 +52,25 @@ function Hud.build(app, ctx)
 	local root = new("Frame", { Name = "Hud", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, app)
 	hud.root = root
 
+	-- phones and small windows get a compact layout; PC stays as it was
+	local UIS = game:GetService("UserInputService")
+	local camV = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+	local compact = (UIS.TouchEnabled and not UIS.KeyboardEnabled) or camV.Y < 520
+	hud.compact = compact
+	local function shrink(inst, s)
+		if compact then
+			new("UIScale", { Scale = s }, inst)
+		end
+	end
+
 	-- ===== left: stat stack
 	local blocks = {}
 	local stack = new("Frame", { Name = "Stats", Position = UDim2.new(0, 12, 0.5, -150), Size = UDim2.fromOffset(230, 300), BackgroundTransparency = 1 }, root)
 	new("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }, stack)
+	shrink(stack, 1.1)
+	if compact then
+		stack.Position = UDim2.new(0, 2, 0.5, -170) -- hard against the left edge
+	end
 	for i, s in STATS do
 		local b = new("Frame", { Name = s.key, Size = UDim2.fromOffset(i == 1 and 230 or 200, i == 1 and 58 or 46), LayoutOrder = i, BackgroundColor3 = Ui.WHITE }, stack)
 		Ui.corner(b, 14)
@@ -109,6 +124,10 @@ function Hud.build(app, ctx)
 	local menu = new("Frame", { Name = "Menu", Position = UDim2.new(1, -12, 0.5, -36), AnchorPoint = Vector2.new(1, 0.5), Size = UDim2.fromOffset(170, 430), BackgroundTransparency = 1 }, root)
 	new("UIGridLayout", { CellSize = UDim2.fromOffset(78, 78), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Right }, menu)
 	hud.menu = {}
+	shrink(menu, 1.15)
+	if compact then
+		menu.Position = UDim2.new(1, -2, 0.5, -56) -- hard against the right edge
+	end
 	for i, m in MENU do
 		local b = Ui.button(menu, { Name = m[1], Text = "", Color = m[3], LayoutOrder = i, Radius = 18, Click = function()
 			ctx.open(m[1])
@@ -123,6 +142,7 @@ function Hud.build(app, ctx)
 	local rank = Ui.button(root, { Name = "Rank", Text = "", Color = "navy", Size = UDim2.fromOffset(270, 42), Position = UDim2.new(0.5, 0, 0, 6), AnchorPoint = Vector2.new(0.5, 0), Radius = 13, Click = function()
 		ctx.open("shop", "ranks")
 	end })
+	shrink(rank.inst, 1.25)
 	local rankName = Ui.text(rank.inst, { Position = UDim2.fromOffset(12, 1), Size = UDim2.new(1, -24, 0, 22), Text = "", TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 2 })
 	local rankMult = Ui.text(rank.inst, { Position = UDim2.fromOffset(12, 1), Size = UDim2.new(1, -24, 0, 22), Text = "", TextSize = 14, TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = Ui.GOLD, ZIndex = 2 })
 	local rbar = new("Frame", { Position = UDim2.new(0, 12, 1, -19), Size = UDim2.new(1, -24, 0, 11), BackgroundColor3 = Ui.INK, ZIndex = 2 }, rank.inst)
@@ -155,14 +175,62 @@ function Hud.build(app, ctx)
 
 	-- boost timers under the rank banner
 	local boosts = new("Frame", { Name = "Boosts", Position = UDim2.new(0.5, 0, 0, 53), AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(600, 30), BackgroundTransparency = 1 }, root)
+	shrink(boosts, 1.1)
+	-- phones: the rank bar and the zone tag sit at the very top of the screen, pulled up over Roblox's top bar strip
+	-- (the top-left buttons are far to the left of the centred bar)
+	local function placeTop()
+		if not compact then
+			return
+		end
+		local inset = game:GetService("GuiService"):GetGuiInset().Y / math.max(0.01, scale.Scale)
+		rank.inst.Position = UDim2.new(0.5, 0, 0, 2 - inset)
+		boosts.Position = UDim2.new(0.5, 0, 0, 2 - inset + 57)
+	end
+	placeTop()
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(placeTop)
 	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8) }, boosts)
 	local boostPills = {}
-	for _, b in { { "coins", "x2 COINS", "yellow" }, { "chi", "x2 CHI", "teal" }, { "autosell", "AUTO-SELL", "green" }, { "auto", "AUTO-TRAIN", "blue" } } do
+	for _, b in { { "coins", "x2 COINS", "yellow" }, { "chi", "x2 CHI", "teal" }, { "autosell", "AUTO-SELL", "green" }, { "auto", "AUTO-TRAIN", "blue" }, { "luck", "x2 LUCK", "purple" } } do
 		local pill = new("Frame", { Size = UDim2.fromOffset(142, 28), Visible = false, BackgroundColor3 = Ui.WHITE }, boosts)
 		Ui.corner(pill, 14)
 		Ui.stroke(pill, 3, Ui.INK)
 		Ui.fill(pill, b[3], true)
 		boostPills[b[1]] = { pill = pill, label = Ui.text(pill, { Size = UDim2.fromScale(1, 0.86), Text = "", TextSize = 14 }), name = b[2] }
+	end
+	-- Friend Boost pill: shows while Roblox friends share the server
+	local friendPill = new("Frame", { Name = "FriendBoost", LayoutOrder = 5, Size = UDim2.fromOffset(150, 28), Visible = false, BackgroundColor3 = Ui.WHITE }, boosts)
+	Ui.corner(friendPill, 14)
+	Ui.stroke(friendPill, 3, Ui.INK)
+	Ui.fill(friendPill, "pink", true)
+	local friendText = Ui.text(friendPill, { Size = UDim2.fromScale(1, 0.86), Text = "", TextSize = 14 })
+	local function drawFriends()
+		local n = math.min(player:GetAttribute("friends") or 0, Config.FRIEND_MAX)
+		friendPill.Visible = n > 0
+		friendText.Text = ("FRIENDS +%d%%"):format(math.floor(n * Config.FRIEND_BOOST * 100 + 0.5))
+	end
+	player:GetAttributeChangedSignal("friends"):Connect(drawFriends)
+	drawFriends()
+	-- v35 Season Pass button: always on, shows the tier and lights up when a reward is waiting
+	local seasonBtn = Ui.button(boosts, { Name = "Season", Text = "SEASON", Color = "teal", Size = UDim2.fromOffset(150, 28), LayoutOrder = 10, Radius = 14, TextSize = 14, TextScaled = true, Click = function()
+		ctx.open("season")
+	end })
+	local function drawSeason()
+		local d = ctx.state
+		if not d or not d.season then
+			return
+		end
+		local xp = player:GetAttribute("sxp") or d.season.xp or 0
+		local tier = math.min(math.floor(xp / Config.SEASON.tierXp), #Config.SEASON.rewards)
+		local waiting = false
+		for t = 1, tier do
+			local free, prem = Util.seasonClaimable(d, t)
+			if free or prem then
+				waiting = true
+				break
+			end
+		end
+		seasonBtn.setText(("SEASON  T%d%s"):format(tier, waiting and "  !" or ""))
+		seasonBtn.setColor(waiting and "green" or "teal")
 	end
 	local serverOffset = 0
 	function hud.setClock(serverTime)
@@ -185,6 +253,7 @@ function Hud.build(app, ctx)
 					p.label.Text = p.name .. "  " .. Util.time(left)
 				end
 			end
+			drawSeason()
 			task.wait(1)
 		end
 	end)
@@ -193,6 +262,7 @@ function Hud.build(app, ctx)
 	-- Hotbar: slot 1 is the blade, slot 2 the Kung Fu style. Press the key (or click) to take it out, press it
 	-- again to put it away. Small AUTO and AURA toggles sit either side; touch screens also get a STRIKE button.
 	local bar = new("Frame", { Name = "Actions", Position = UDim2.new(0.5, 0, 1, -12), AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(420, 84), BackgroundTransparency = 1 }, root)
+	shrink(bar, 1.3)
 	local slots = {}
 	for i, s in { { "blade", "sword", "orange" }, { "fist", "style", "teal" } } do
 		local b = Ui.button(bar, { Text = "", Color = "navy", Size = UDim2.fromOffset(76, 76), Position = UDim2.fromOffset(i == 1 and 128 or 216, 4), Radius = 16, Click = function()
@@ -267,6 +337,11 @@ function Hud.build(app, ctx)
 	local touch = game:GetService("UserInputService").TouchEnabled
 	hud.strike = Ui.button(root, { Text = "STRIKE!", Color = "red", Size = UDim2.fromOffset(130, 130), Position = UDim2.new(1, -210, 1, -150), AnchorPoint = Vector2.new(1, 1), TextSize = 24, Radius = 65 })
 	hud.strike.inst.Visible = touch
+	if compact then
+		-- keep it left of Roblox's jump button and clear of the menu column
+		hud.strike.inst.Size = UDim2.fromOffset(120, 120)
+		hud.strike.inst.Position = UDim2.new(1, -250, 1, -24)
+	end
 	function hud.setMode(m)
 		for key, s in slots do
 			local on = key == m
@@ -342,6 +417,7 @@ function Hud.build(app, ctx)
 	drawSell()
 
 	local combo = new("Frame", { Position = UDim2.new(0.5, 0, 1, -116), AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(360, 56), BackgroundTransparency = 1, Visible = false }, root)
+	shrink(combo, 1.0)
 	local comboText = Ui.text(combo, { Size = UDim2.new(1, 0, 0, 34), Text = "", TextSize = 30, TextColor3 = Ui.GOLD, Outline = 3 })
 	local comboScale = new("UIScale", {}, comboText)
 	local cbar = new("Frame", { Position = UDim2.new(0.5, 0, 0, 38), AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(260, 14), BackgroundColor3 = Ui.INK }, combo)
@@ -395,6 +471,7 @@ function Hud.build(app, ctx)
 
 	-- ===== toasts
 	local toasts = new("Frame", { Name = "Toasts", Position = UDim2.new(0.5, 0, 0, 86), AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(640, 200), BackgroundTransparency = 1, ZIndex = 40 }, app)
+	shrink(toasts, 0.95)
 	new("UIListLayout", { Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder }, toasts)
 	local toastN = 0
 	function hud.toast(text, kind)

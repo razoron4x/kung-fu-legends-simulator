@@ -285,17 +285,59 @@ end
 -- Rewards follow damage share exactly (1% of the damage = 1% of the pool); the top two get a bonus on top.
 local bosses = {}
 local lastWarn = {}
+-- v34: boss Gems cut by about a third (were 150 / 1600 / 60)
 local POOLS = {
-	low = { chi = 12000, coins = 12000, gems = 150, souls = 6, life = 200, hp = 160 },
-	high = { chi = 160000, coins = 160000, gems = 1600, souls = 60, life = 320, hp = 1300 },
-	isle = { chi = 9000, coins = 0, gems = 60, souls = 4, life = 150, hp = 120 },
+	low = { chi = 12000, coins = 12000, gems = 100, souls = 6, life = 200, hp = 160 },
+	high = { chi = 160000, coins = 160000, gems = 1000, souls = 60, life = 320, hp = 1300 },
+	isle = { chi = 9000, coins = 0, gems = 40, souls = 4, life = 150, hp = 120 },
 }
+
+-- a reward line under the boss's health bar, so players know what the fight pays before they start
+local function addRewardTag(m, pool, slot: string)
+	local core = m.PrimaryPart
+	local bb = core and core:FindFirstChildOfClass("BillboardGui")
+	if not bb then
+		return
+	end
+	bb.Size = UDim2.fromOffset(340, 100)
+	for _, ch in bb:GetChildren() do
+		if ch:IsA("TextLabel") then
+			ch.Size = UDim2.fromScale(1, 0.34)
+		elseif ch:IsA("Frame") then
+			ch.Position = UDim2.fromScale(0.05, 0.4)
+			ch.Size = UDim2.fromScale(0.9, 0.16)
+		end
+	end
+	local parts = { Util.fmt(pool.chi) .. " Chi" }
+	if pool.coins > 0 then
+		table.insert(parts, Util.fmt(pool.coins) .. " Coins")
+	end
+	table.insert(parts, math.floor(pool.gems * Config.PROGRESSION) .. " Gems")
+	table.insert(parts, pool.souls .. " Souls")
+	local r = Instance.new("TextLabel")
+	r.Name = "Rewards"
+	r.BackgroundTransparency = 1
+	r.Position = UDim2.fromScale(0, 0.6)
+	r.Size = UDim2.fromScale(1, 0.4)
+	r.Font = Enum.Font.FredokaOne
+	r.TextScaled = true
+	r.TextWrapped = true
+	r.RichText = true
+	r.Text = ("<font color='#FFE066'>Rewards:</font> %s\nTop damage x3 + free egg%s"):format(table.concat(parts, "  "), slot == "high" and "s" or "")
+	r.TextColor3 = C(255, 255, 255)
+	r.Parent = bb
+	local st = Instance.new("UIStroke")
+	st.Thickness = 2
+	st.Color = C(24, 30, 66)
+	st.Parent = r
+end
 
 local function spawn(slot: string, def)
 	if bosses[slot] then
 		return
 	end
 	local m, base, fill = buildBoss(def)
+	addRewardTag(m, POOLS[slot], slot)
 	if def.bossScale then
 		m:ScaleTo(def.bossScale)
 	end
@@ -367,19 +409,22 @@ local function payOut(b)
 		local mult = share * k * bonus * bless
 		local text = Game.grant(p, pd, {
 			chiScale = pool.chi * mult, coinScale = pool.coins * mult,
-			gems = math.max(1, math.floor(pool.gems * mult)), souls = math.max(i <= 2 and 1 or 0, math.floor(pool.souls * mult)),
+			gems = math.max(1, math.floor(pool.gems * mult * Config.PROGRESSION)), souls = math.max(i <= 2 and 1 or 0, math.floor(pool.souls * mult)),
 		})
 		Game.addKarma(p, pd, 10)
 		Game.stat(pd, "bossKills", 1)
 		local place = i == 1 and "TOP DAMAGE! x3 bonus. " or i == 2 and "2nd place! x1.75 bonus. " or ""
-		Game.notify(p, ("%s defeated! %sYou dealt %d%% of the damage: %s"):format(b.title, place, math.floor(share * 100 + 0.5), text), "good")
 		-- eggs: the top damage dealer always hatches one (two from the Warlord); second place usually does
 		local eggs = i == 1 and (b.slot == "high" and 2 or 1) or (i == 2 and rng:NextNumber() < 0.6 and 1 or 0)
+		local hatched = 0
 		for _ = 1, eggs do
 			if #pd.pets < Util.petStorage(pd) then
 				Game.hatch(p, pd, bestEgg(pd, b.slot == "isle" and b.def.id or nil))
+				hatched += 1
 			end
 		end
+		-- the toast lists everything earned: Chi, Coins, Gems, Souls and any eggs
+		Game.notify(p, ("%s defeated! %sYou dealt %d%% of the damage. You earned: %s%s"):format(b.title, place, math.floor(share * 100 + 0.5), text, hatched > 0 and (", " .. hatched .. " pet egg" .. (hatched > 1 and "s" or "")) or ""), "good")
 		Game.sync(p)
 		if i <= 3 then
 			table.insert(names, ("%s %d%%"):format(p.DisplayName, math.floor(share * 100 + 0.5)))

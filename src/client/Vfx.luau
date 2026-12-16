@@ -18,6 +18,7 @@ local C = Color3.fromRGB
 local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
 local rng = Random.new()
 local localPlayer = Players.LocalPlayer
+Vfx.musicVol = 0.3 -- music slider in the menu, 0 to 1
 Vfx.soundOn = not RunService:IsStudio() -- Studio test runs are silent unless a clip session turns sound on
 
 local fx = Instance.new("Folder")
@@ -343,6 +344,72 @@ local function styleFx(st, at: CFrame, hrp: BasePart, heavy: boolean)
 		Vfx.pillar(Vector3.new(at.Position.X, feet.Y, at.Position.Z), c1, c2, 12 * s, 1.4)
 	elseif k == "spikes" then
 		Vfx.spikes(Vector3.new(at.Position.X, feet.Y, at.Position.Z), c1, c2, 5, 2.2 * s)
+	-- ===== v34 signature strikes for the island 6 and 7 styles (bigger and busier the higher the island)
+	elseif k == "moon" then
+		Vfx.crescent(hrp.CFrame * CFrame.new(0, 0.6, -1.5), 3.8 * s, math.rad(160), 1.5, c1, c2, 0.4, 16)
+		Vfx.ring(CFrame.new(feet), c2, 1, 8 * s, 0.35, 0.2)
+	elseif k == "starfall" then
+		for i = 1, 4 do
+			local a = i / 4 * math.pi * 2
+			task.delay(i * 0.04, function()
+				Vfx.pillar(Vector3.new(at.Position.X + math.cos(a) * 3, feet.Y, at.Position.Z + math.sin(a) * 3), c1, c2, 9 * s, 0.7)
+			end)
+		end
+		Vfx.burst(at.Position, c2, c1, math.floor(10 * s), 22, 0.8)
+	elseif k == "vortex" then
+		for i = 1, 4 do
+			task.delay(i * 0.04, function()
+				Vfx.ring(CFrame.new(feet + Vector3.new(0, i * 1.3, 0)) * CFrame.Angles(0, 0, (i % 2 == 0 and 0.25 or -0.25)), i % 2 == 0 and c1 or c2, 1, (4 + i * 1.5) * s, 0.3, 0.18)
+			end)
+		end
+		Vfx.burst(at.Position, c1, c2, math.floor(14 * s), 18, 1)
+	elseif k == "mantis" then
+		Vfx.crescent(hrp.CFrame * CFrame.new(-0.8, 0.8, -1.4) * CFrame.Angles(0, 0, 0.6), 3 * s, math.rad(110), 1.1, c1, c2, 0.3, 12)
+		Vfx.crescent(hrp.CFrame * CFrame.new(0.8, 0.8, -1.4) * CFrame.Angles(0, 0, -0.6), 3 * s, math.rad(110), 1.1, c2, c1, 0.3, 12)
+	elseif k == "dragon" then
+		Vfx.pillar(Vector3.new(at.Position.X, feet.Y, at.Position.Z), c1, c2, 14 * s, 1.6)
+		for i = 1, 3 do
+			task.delay(i * 0.06, function()
+				Vfx.ring(CFrame.new(feet + Vector3.new(0, i * 2.2, 0)), c2, 2, 5 * s, 0.3, 0.2)
+			end)
+		end
+	elseif k == "nova" then
+		Vfx.impact(at, c1, c2, 1.3 * s)
+		Vfx.ring(CFrame.new(feet), c1, 2, 13 * s, 0.4, 0.3)
+		Vfx.burst(at.Position, c2, c1, math.floor(22 * s), 30, 1.2)
+	elseif k == "lotus" then
+		Vfx.spikes(Vector3.new(at.Position.X, feet.Y, at.Position.Z), c2, c1, 8, 2.6 * s)
+		Vfx.ring(CFrame.new(feet), c1, 1, 10 * s, 0.35, 0.25)
+		Vfx.burst(at.Position, c2, c1, math.floor(10 * s), 14, 0.9)
+	elseif k == "serpent" then
+		for i = 1, 5 do
+			task.delay(i * 0.035, function()
+				local side = i % 2 == 0 and 1 or -1
+				Vfx.burst((hrp.CFrame * CFrame.new(side * 0.9, 0.4, -1.2 - i * 1.1)).Position, c1, c2, 5, 10, 0.7)
+			end)
+		end
+		Vfx.crescent(hrp.CFrame * CFrame.new(0, 0.4, -2) * CFrame.Angles(0, 0, math.pi / 2), 2.6 * s, math.rad(140), 1, c2, c1, 0.35, 14)
+	elseif k == "crane" then
+		for _, side in { -1, 1 } do
+			Vfx.crescent(hrp.CFrame * CFrame.new(side * 1.2, 1.4, -0.8) * CFrame.Angles(0, 0, side * 1.1), 4 * s, math.rad(130), 1.4, c1, c2, 0.4, 10)
+		end
+		Vfx.ring(CFrame.new(feet), c2, 2, 11 * s, 0.35, 0.2)
+	elseif k == "phoenix" then
+		Vfx.pillar(Vector3.new(at.Position.X, feet.Y, at.Position.Z), c1, c2, 16 * s, 2)
+		Vfx.crescent(hrp.CFrame * CFrame.new(0, 1.5, -1.2), 4.5 * s, math.rad(170), 1.6, c2, c1, 0.4, 12)
+		Vfx.burst(at.Position, c1, c2, math.floor(18 * s), 26, 1.2)
+	elseif k == "eclipse" then
+		Vfx.ring(CFrame.new(at.Position) * CFrame.Angles(math.pi / 2, 0, 0), c1, 1, 7 * s, 0.4, 0.5)
+		Vfx.ring(CFrame.new(at.Position) * CFrame.Angles(math.pi / 2, 0, 0), c2, 2, 9 * s, 0.35, 0.18)
+		Vfx.ring(CFrame.new(feet), c2, 2, 14 * s, 0.4, 0.25)
+		Vfx.burst(at.Position, c2, c1, math.floor(20 * s), 28, 1.1)
+	elseif k == "sun" then
+		-- the last style in the game: a pillar of sunlight, a ring of spikes, a shockwave and a crescent sweep at once
+		Vfx.pillar(Vector3.new(at.Position.X, feet.Y, at.Position.Z), c1, c2, 20 * s, 2.4)
+		Vfx.spikes(Vector3.new(at.Position.X, feet.Y, at.Position.Z), c1, c2, 10, 3.2 * s)
+		Vfx.ring(CFrame.new(feet), c1, 2, 16 * s, 0.45, 0.35)
+		Vfx.crescent(hrp.CFrame * CFrame.new(0, 0.8, -1.6), 4.5 * s, math.rad(200), 1.7, c2, c1, 0.4, 16)
+		Vfx.burst(at.Position, c2, c1, math.floor(26 * s), 34, 1.3)
 	elseif k == "twin" then
 		Vfx.ring(CFrame.new(feet), c1, 2, 12 * s, 0.35, 0.2)
 		Vfx.ring(CFrame.new(feet + Vector3.new(0, 0.1, 0)), c2, 1, 7 * s, 0.3, 0.2)

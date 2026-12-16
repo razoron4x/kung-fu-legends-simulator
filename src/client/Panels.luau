@@ -147,6 +147,70 @@ function Panels.build(app, ctx)
 		end
 		return ok, msg
 	end
+	-- ===== like / favorite / group support (likes cannot be detected or rewarded, so they are only asked for)
+	function Panels.promptFavorite()
+		if game.PlaceId == 0 then
+			toast("Favorite works in the live game", "bad")
+			return
+		end
+		local ok = pcall(function()
+			game:GetService("AvatarEditorService"):PromptSetFavorite(game.PlaceId, Enum.AvatarItemType.Asset, true)
+		end)
+		if not ok then
+			toast("Tap the star on the game page to favorite!", "good")
+		end
+	end
+	function Panels.joinGroup()
+		if Config.GROUP_ID == 0 then
+			toast("Our group opens soon. Check back!", "bad")
+			return
+		end
+		local d = S()
+		if d.flags and d.flags.groupReward then
+			toast("You already got the group reward. Thanks for joining!", "good")
+			return
+		end
+		local inGroup = select(2, pcall(player.IsInGroup, player, Config.GROUP_ID)) == true
+		if not inGroup then
+			-- PromptJoinAsync yields until the prompt closes and returns how it went
+			local ok, status = pcall(function()
+				return game:GetService("GroupService"):PromptJoinAsync(Config.GROUP_ID)
+			end)
+			if not ok then
+				toast("Could not open the group prompt. Try again soon.", "bad")
+				return
+			elseif status == Enum.GroupMembershipStatus.JoinRequestPending then
+				toast("Join request sent! Claim your Gems here once you are accepted.", "good")
+				return
+			elseif status ~= Enum.GroupMembershipStatus.Joined and status ~= Enum.GroupMembershipStatus.AlreadyMember then
+				return -- closed the prompt without joining
+			end
+		end
+		act("group_reward")
+	end
+	task.spawn(function()
+		local tips = {
+			("Enjoying Kung Fu Legends? Press LIKE and FAVORITE! A new code drops at %s likes."):format(Config.LIKE_GOAL),
+			("Join our Roblox group for %d free Gems and the Group Chest! Find it in Rewards > Daily Rewards."):format(Config.GROUP_REWARD.gems),
+			"New codes drop in our videos and at every like goal. Type them in REWARDS.",
+		}
+		if Config.GROUP_ID == 0 then
+			table.remove(tips, 2) -- no group yet
+		end
+		local i = 0
+		task.wait(90)
+		while true do
+			i = i % #tips + 1
+			pcall(function()
+				local tcs = game:GetService("TextChatService")
+				local channel = tcs:FindFirstChild("TextChannels") and tcs.TextChannels:FindFirstChild("RBXGeneral")
+				if channel then
+					channel:DisplaySystemMessage('<font color="#FFD23C"><b>[Kung Fu Legends]</b></font> ' .. tips[i])
+				end
+			end)
+			task.wait(Config.SUPPORT_CHAT_EVERY)
+		end
+	end)
 	local function found(island)
 		return S().found[tostring(island)] == true
 	end
@@ -244,7 +308,13 @@ function Panels.build(app, ctx)
 					if it.rim and it.r >= 5 then
 						it.rim.Transparency = 0.1 + (math.sin(now * (2 + it.r * 0.5)) * 0.5 + 0.5) * 0.55
 					end
-					if it.r >= 7 then
+					if it.r >= 9 then
+						-- Transcendent: a slow sweep of molten gold into white
+						local k = math.sin(now * 1.6) * 0.5 + 0.5
+						local c = Color3.fromRGB(255, 196, 60):Lerp(Color3.fromRGB(255, 120, 60), k * 0.4)
+						it.grad.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, c), ColorSequenceKeypoint.new(0.5, Ui.WHITE), ColorSequenceKeypoint.new(1, c:Lerp(Ui.WHITE, 0.3)) })
+						it.rim.Color = Color3.fromRGB(255, 240, 170):Lerp(c, k)
+					elseif it.r >= 7 then
 						local c = Color3.fromHSV((now * 0.25) % 1, 0.55, 1)
 						it.grad.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, c:Lerp(Ui.WHITE, 0.6)), ColorSequenceKeypoint.new(0.5, Ui.WHITE), ColorSequenceKeypoint.new(1, c) })
 						it.rim.Color = c
@@ -489,6 +559,8 @@ function Panels.build(app, ctx)
 				return { tag = "OWNED", state = "owned" }
 			elseif e.product then
 				return { tag = Util.byId(Config.products, e.product).robux .. " R$", tagColor = C(150, 255, 150) }
+			elseif e.season then
+				return { tag = "SEASON", tagColor = C(150, 255, 220) }
 			elseif not found(e.island) then
 				return { tag = Config.islands[e.island].name, state = "locked" }
 			end
@@ -498,7 +570,7 @@ function Panels.build(app, ctx)
 			local d = S()
 			local rar = Config.rarity[e.rarity]
 			D.title(e.name)
-			D.sub(rar.name .. " outfit" .. (e.product and "   Premium" or ("   " .. Config.islands[e.island].name .. " shop")), rar.color)
+			D.sub(rar.name .. " outfit" .. (e.product and "   Premium" or e.season and "   Season Pass" or ("   " .. Config.islands[e.island].name .. " shop")), rar.color)
 			D.art(skinArt(e), 120)
 			D.note(e.desc)
 			D.note("Clothes change your look for everyone to see. Your aura, blade and belt still show.")
@@ -513,6 +585,16 @@ function Panels.build(app, ctx)
 			elseif e.product then
 				D.button(Util.byId(Config.products, e.product).robux .. " R$", "green", function()
 					act("buy_skin", e.id)
+				end)
+			elseif e.season then
+				for t, r in Config.SEASON.rewards do
+					local track = (r.free.skin == e.id and "free") or (r.premium.skin == e.id and "premium") or nil
+					if track then
+						D.note(("Earned on the Season Pass: tier %d, %s track."):format(t, track))
+					end
+				end
+				D.button("SEASON PASS", "purple", function()
+					ctx.open("season")
 				end)
 			elseif not found(e.island) then
 				D.note("Climb to " .. Config.islands[e.island].name .. " to buy this outfit.")
@@ -529,8 +611,9 @@ function Panels.build(app, ctx)
 	-- ===================================================================== SHOP (blades, belts, skills, ranks)
 	local shop = window("shop", "SHOP", UDim2.fromOffset(900, 560), "blue")
 	local shopTab = "blades"
+	local shopAuraCat
 	local shopPages = {}
-	for _, id in { "blades", "belts", "kungfu", "clothes", "skills", "ranks" } do
+	for _, id in { "blades", "belts", "kungfu", "clothes", "auras", "skills", "ranks" } do
 		shopPages[id] = new("Frame", { Position = UDim2.fromOffset(0, 52), Size = UDim2.new(1, 0, 1, -52), BackgroundTransparency = 1, Visible = false }, shop.body)
 	end
 	local function gearCatalog(page, kind)
@@ -680,13 +763,17 @@ function Panels.build(app, ctx)
 			kungfuCat.refresh()
 		elseif shopTab == "clothes" then
 			clothesCat.refresh()
+		elseif shopTab == "auras" then
+			if shopAuraCat then
+				shopAuraCat.refresh()
+			end
 		elseif shopTab == "skills" then
 			drawSkills()
 		else
 			drawRanks()
 		end
 	end
-	shopSelect = Ui.tabs(shop.body, { { "blades", "BLADES", 112 }, { "belts", "BELTS", 104 }, { "kungfu", "KUNG FU", 128 }, { "clothes", "CLOTHES", 128 }, { "skills", "SKILLS", 112 }, { "ranks", "RANKS", 104 } }, function(id)
+	shopSelect = Ui.tabs(shop.body, { { "blades", "BLADES", 100 }, { "belts", "BELTS", 92 }, { "kungfu", "KUNG FU", 110 }, { "clothes", "CLOTHES", 112 }, { "auras", "AURAS", 92 }, { "skills", "SKILLS", 100 }, { "ranks", "RANKS", 92 } }, function(id)
 		shopTab = id
 		for pid, page in shopPages do
 			page.Visible = pid == id
@@ -710,7 +797,7 @@ function Panels.build(app, ctx)
 	}
 	local auraTab = "auras"
 	local skinCat = catalog(auraPages.skins, skinSpec)
-	local auraCat = catalog(auraPages.auras, {
+	local auraSpec = {
 		list = function()
 			return Config.auras
 		end,
@@ -772,7 +859,9 @@ function Panels.build(app, ctx)
 				end)
 			end
 		end,
-	})
+	}
+	local auraCat = catalog(auraPages.auras, auraSpec)
+	shopAuraCat = catalog(shopPages.auras, auraSpec)
 	function auras.refresh()
 		if auraTab == "auras" then
 			auraCat.refresh()
@@ -810,7 +899,7 @@ function Panels.build(app, ctx)
 			if (eq[a.uid] or false) ~= (eq[b.uid] or false) then
 				return eq[a.uid] == true
 			end
-			local pa, pb = Util.petPower(a), Util.petPower(b)
+			local pa, pb = Util.petPower(a, S()), Util.petPower(b, S())
 			if pa ~= pb then
 				return pa > pb
 			end
@@ -831,7 +920,7 @@ function Panels.build(app, ctx)
 		cell = function(p)
 			local def = Config.petById[p.id]
 			local equipped = table.find(S().equipped, p.uid) ~= nil
-			return { tag = "Lv " .. p.lvl .. "  +" .. Util.fmt(Util.petPower(p) * 100) .. "%", state = equipped and "equipped" or "none", tagColor = Config.rarity[def.rarity].color, back = Config.rarity[def.rarity].color:Lerp(Ui.WHITE, 0.55) }
+			return { tag = "Lv " .. p.lvl .. "  +" .. Util.fmt(Util.petPower(p, S()) * 100) .. "%", state = equipped and "equipped" or "none", tagColor = Config.rarity[def.rarity].color, back = Config.rarity[def.rarity].color:Lerp(Ui.WHITE, 0.55) }
 		end,
 		detail = function(p, D)
 			local d = S()
@@ -841,7 +930,10 @@ function Panels.build(app, ctx)
 			D.title(Util.petName(p), evo > 0 and Config.EVOS[evo].col or Ui.WHITE)
 			D.sub(rar.name, rar.color)
 			D.art(Art.pet(def, 0.9, evo), 126)
-			D.line("Power", "+" .. Util.fmt(Util.petPower(p) * 100) .. "% Might and Chi", C(150, 255, 150))
+			D.line("Power", "+" .. Util.fmt(Util.petPower(p, d) * 100) .. "% Might and Chi", C(150, 255, 150))
+			if def.islandBoost then
+				D.note("Season pet: grows stronger with every new island you discover.")
+			end
 			D.line("Level " .. p.lvl, p.lvl >= Config.PET_MAX_LEVEL and "MAX" or (math.floor(p.xp) .. " / " .. Config.petXpNeed(p.lvl) .. " XP"))
 			local equipped = table.find(d.equipped, p.uid) ~= nil
 			D.button(equipped and "PUT AWAY" or "EQUIP", equipped and "orange" or "blue", function()
@@ -935,8 +1027,8 @@ function Panels.build(app, ctx)
 		local list = {}
 		for _, isl in Config.islands do
 			local here = d.island == isl.id
-			local known = found(isl.id)
-			local rankOk = d.rank >= isl.rank
+			local known = isl.id == 1 or found(isl.id) -- discovered by climbing there; no rank needed
+			local rankOk = true
 			local need = {}
 			if not rankOk then
 				table.insert(need, "Rank " .. Config.ranks[isl.rank].name)
@@ -1054,8 +1146,11 @@ function Panels.build(app, ctx)
 	local streakText = Ui.text(codeCard, { Position = UDim2.fromOffset(14, 226), Size = UDim2.new(1, -28, 0, 60), Text = "", TextSize = 16, TextWrapped = true, Outline = 2 })
 	local giftArt = Icons.image("reward_gift")
 	if giftArt then
-		new("ImageLabel", { Position = UDim2.new(0.5, 0, 0, 292), AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.new(1, -28, 1, -364), BackgroundTransparency = 1, Image = giftArt, ScaleType = Enum.ScaleType.Fit }, codeCard)
+		new("ImageLabel", { Position = UDim2.new(0.5, 0, 0, 292), AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.new(1, -28, 1, -420), BackgroundTransparency = 1, Image = giftArt, ScaleType = Enum.ScaleType.Fit }, codeCard)
 	end
+	Ui.button(codeCard, { Name = "QuestBtn", Text = "DAILY QUESTS", Color = "green", Size = UDim2.new(1, -28, 0, 48), Position = UDim2.new(0, 14, 1, -116), TextSize = 20, TextScaled = true, Click = function()
+		ctx.open("quests")
+	end })
 	Ui.button(codeCard, { Name = "DailyBtn", Text = "DAILY REWARDS", Color = "purple", Size = UDim2.new(1, -28, 0, 48), Position = UDim2.new(0, 14, 1, -60), TextSize = 20, TextScaled = true, Click = function()
 		ctx.open("daily")
 	end })
@@ -1099,7 +1194,7 @@ function Panels.build(app, ctx)
 	end
 
 	-- ===================================================================== DAILY REWARDS (seven day calendar)
-	local daily = window("daily", "DAILY REWARDS", UDim2.fromOffset(940, 500), "yellow")
+	local daily = window("daily", "DAILY REWARDS", UDim2.fromOffset(940, 580), "yellow")
 	local dayHolder = new("Frame", { Size = UDim2.new(1, 0, 0, 270), BackgroundTransparency = 1 }, daily.body)
 	local dailyInfo = Ui.text(daily.body, { Position = UDim2.new(0, 10, 0, 276), Size = UDim2.new(1, -20, 0, 52), Text = "", TextSize = 18, TextWrapped = true, Outline = 2 })
 	local claimBtn = Ui.button(daily.body, { Text = "CLAIM", Color = "green", Size = UDim2.fromOffset(280, 58), Position = UDim2.new(0.5, 0, 1, -64), AnchorPoint = Vector2.new(0.5, 0), TextSize = 26, Click = function()
@@ -1111,7 +1206,27 @@ function Panels.build(app, ctx)
 		act("daily_restore")
 	end })
 	local restoreDef = Util.byId(Config.products, "streak_restore")
+	-- support strip: like / favorite / group. Roblox cannot see likes, so only the group join is rewarded.
+	-- with no group (GROUP_ID 0) the group button is hidden and FAVORITE takes the whole right side
+	local hasGroup = Config.GROUP_ID ~= 0
+	local support = Ui.card(daily.body, { Position = UDim2.fromOffset(10, 334), Size = UDim2.new(1, -20, 0, 74) }, C(255, 120, 150))
+	Ui.text(support, { Position = UDim2.fromOffset(14, 6), Size = UDim2.new(hasGroup and 0.52 or 0.66, -14, 1, -12), Text = ("Enjoying the game? Hit LIKE and FAVORITE! A new code drops at %s likes.%s"):format(Config.LIKE_GOAL, hasGroup and (" Join our group for %d free Gems."):format(Config.GROUP_REWARD.gems) or ""), TextSize = 15, TextWrapped = true, TextXAlignment = LEFT, Outline = 2 })
+	Ui.button(support, { Name = "FavBtn", Text = "FAVORITE", Color = "yellow", Size = hasGroup and UDim2.new(0.2, -8, 0, 50) or UDim2.new(0.34, -14, 0, 50), Position = UDim2.new(hasGroup and 0.52 or 0.66, 4, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), TextSize = 20, TextScaled = true, Click = function()
+		Panels.promptFavorite()
+	end })
+	local groupBtn = Ui.button(support, { Name = "GroupBtn", Text = "JOIN GROUP", Color = "green", Size = UDim2.new(0.28, -14, 0, 50), Position = UDim2.new(0.72, 4, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), TextSize = 20, TextScaled = true, Click = function()
+		Panels.joinGroup()
+		daily.refresh()
+	end })
+	groupBtn.Visible = hasGroup
+	function daily.refreshSupport()
+		local d = S()
+		local got = d.flags and d.flags.groupReward
+		groupBtn.setColor((Config.GROUP_ID == 0 or got) and "grey" or "green")
+		groupBtn.setText(Config.GROUP_ID == 0 and "GROUP SOON" or got and "GROUP REWARD CLAIMED" or ("JOIN GROUP: %d GEMS"):format(Config.GROUP_REWARD.gems))
+	end
 	function daily.refresh()
+		daily.refreshSupport()
 		local d = S()
 		local s = Util.dailyState(d, ctx.now())
 		local n = #Config.daily
@@ -1157,6 +1272,203 @@ function Panels.build(app, ctx)
 			ctx.open("daily")
 		end
 	end)
+
+	-- ===================================================================== DAILY QUESTS (three a day + streak bonus)
+	local quests = window("quests", "DAILY QUESTS", UDim2.fromOffset(720, 470), "green")
+	local questRows = rows(quests.body, { Size = UDim2.fromScale(1, 1) })
+	local QUEST_ICON = { strikes = "fist", sold = "coins", hatched = "paw", boss = "crown", time = "clock" }
+	local openQuests = quests.onOpen
+	quests.onOpen = function()
+		openQuests()
+		-- the server rolls today's quests (and syncs, which refreshes this window)
+		task.spawn(ctx.call, "quests")
+	end
+	function quests.refresh()
+		local d = S()
+		local today = ctx.now() // 86400
+		local list = {}
+		if (d.questDay or 0) ~= today then
+			table.insert(list, { art = Art.icon("clock"), height = 70, title = "New quests are on the way...", sub = "" })
+		else
+			for i, q in d.quests or {} do
+				local def = Util.questDef(q.id)
+				if def then
+					local p, g = Util.questProgress(d, q)
+					local done = p >= g
+					table.insert(list, {
+						art = Art.icon(QUEST_ICON[q.id] or "star"), height = 78,
+						title = def.text, sub = ("%s / %s\nReward: %d Gems + more"):format(Util.fmt(p), Util.fmt(g), def.reward.gems or 0),
+						subColor = done and C(170, 255, 170) or nil,
+						button = { q.claimed and "CLAIMED" or done and "CLAIM" or "GO!", q.claimed and "grey" or done and "green" or "blue", function()
+							if not q.claimed and done then
+								act("quest_claim", i)
+							elseif not q.claimed then
+								quests.close()
+							end
+						end },
+					})
+				end
+			end
+		end
+		local s = Util.questBonusState(d, ctx.now())
+		local bonus = Config.questBonus[s.day]
+		table.insert(list, {
+			art = Art.pic(Icons.chest("sanctum"), Art.icon("chest")), height = 96, color = C(170, 100, 240),
+			title = ("STREAK BONUS: DAY %d of 7"):format(s.day),
+			sub = (s.claimed and ("Claimed! Streak: %d day%s. New quests in %s.\n"):format(s.streak, s.streak == 1 and "" or "s", Util.time((today + 1) * 86400 - ctx.now())) or "Finish all three quests:\n") .. bonus.text,
+			button = { s.claimed and "CLAIMED" or "CLAIM", s.ready and "green" or "grey", function()
+				act("quest_bonus")
+			end },
+		})
+		-- support line: likes cannot be detected, so only the group join is rewarded
+		local groupOpen = Config.GROUP_ID ~= 0 and not (d.flags and d.flags.groupReward)
+		table.insert(list, {
+			art = Art.pic(Icons.chest("group"), Art.icon("star")), height = 70, color = C(255, 120, 150),
+			title = "Enjoying the game? LIKE and FAVORITE!",
+			sub = ("A new code drops at %s likes.%s"):format(Config.LIKE_GOAL, groupOpen and (" Join our group for %d free Gems!"):format(Config.GROUP_REWARD.gems) or ""),
+			button = { groupOpen and "JOIN GROUP" or "FAVORITE", groupOpen and "green" or "yellow", function()
+				if groupOpen then
+					Panels.joinGroup()
+					quests.refresh()
+				else
+					Panels.promptFavorite()
+				end
+			end },
+		})
+		questRows.set(list)
+	end
+
+	-- ===================================================================== SEASON PASS (v35)
+	local season = window("season", "SEASON PASS", UDim2.fromOffset(820, 560), "green")
+	local sHead = Ui.card(season.body, { Size = UDim2.new(1, 0, 0, 128) }, C(40, 150, 120))
+	local sArt = new("Frame", { Position = UDim2.fromOffset(8, 8), Size = UDim2.fromOffset(112, 112), BackgroundTransparency = 1 }, sHead)
+	Art.image("product", "season_premium", Art.icon("crown"))(sArt)
+	local sTitle = Ui.text(sHead, { Position = UDim2.fromOffset(130, 6), Size = UDim2.new(1, -330, 0, 30), Text = Config.SEASON.name, TextSize = 24, TextXAlignment = LEFT, TextColor3 = Ui.GOLD })
+	local sInfo = Ui.text(sHead, { Position = UDim2.fromOffset(130, 36), Size = UDim2.new(1, -330, 0, 40), Text = "", TextSize = 15, TextWrapped = true, TextXAlignment = LEFT, TextYAlignment = TOP, Outline = 2 })
+	local sBar = new("Frame", { Position = UDim2.fromOffset(130, 84), Size = UDim2.new(1, -330, 0, 26), BackgroundColor3 = Ui.INK }, sHead)
+	Ui.corner(sBar, 10)
+	local sFill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = C(120, 255, 200) }, sBar)
+	Ui.corner(sFill, 10)
+	local sBarText = Ui.text(sBar, { Size = UDim2.fromScale(1, 1), Text = "", TextSize = 15, ZIndex = 3, Outline = 2 })
+	local sPremBtn = Ui.button(sHead, { Text = "", Color = "yellow", Size = UDim2.fromOffset(186, 52), Position = UDim2.new(1, -194, 0, 8), TextSize = 18, TextScaled = true, Click = function()
+		if not Util.seasonPremium(S()) then
+			act("store", "season_premium")
+		end
+	end })
+	local sPlusBtn = Ui.button(sHead, { Text = "", Color = "purple", Size = UDim2.fromOffset(90, 52), Position = UDim2.new(1, -194, 0, 68), TextSize = 15, TextScaled = true, Click = function()
+		act("store", Util.seasonPremium(S()) and "season_tiers5" or "season_plus")
+	end })
+	Ui.button(sHead, { Text = "CLAIM ALL", Color = "green", Size = UDim2.fromOffset(90, 52), Position = UDim2.new(1, -98, 0, 68), TextSize = 15, TextScaled = true, Click = function()
+		act("season_claim_all")
+	end })
+	local seasonRows = rows(season.body, { Position = UDim2.fromOffset(0, 136), Size = UDim2.new(1, 0, 1, -136) })
+	local function productPrice(id)
+		local pr = Util.byId(Config.products, id)
+		return pr and (pr.robux .. " R$") or ""
+	end
+	-- the header bar follows the live XP attribute; the rows only change on a sync
+	local function drawSeasonHead()
+		local d = S()
+		local xp = player:GetAttribute("sxp") or (d.season and d.season.xp) or 0
+		local tierXp = Config.SEASON.tierXp
+		local max = #Config.SEASON.rewards
+		local filled = math.floor(xp / tierXp)
+		local now = ctx.now()
+		local timeText
+		if now < Config.SEASON.starts then
+			timeText = "Starts in " .. Util.time(Config.SEASON.starts - now)
+		elseif now < Config.SEASON.ends then
+			local left = Config.SEASON.ends - now
+			timeText = left > 86400 and ("Ends in " .. left // 86400 .. " days") or ("Ends in " .. Util.time(left))
+		else
+			timeText = "Season over. Claim what you earned!"
+		end
+		local dayLeft = math.max(0, Config.SEASON.dayCap - ((d.season and d.season.day == now // 86400 and d.season.dayXp) or 0))
+		sInfo.Text = ("%s   Tier %d / %d\nEarn XP by training, selling, hatching and hitting bosses (%s left today), and from every Daily Quest."):format(timeText, math.min(filled, max), max, Util.fmt(dayLeft))
+		if filled >= max then
+			sFill.Size = UDim2.fromScale((xp % tierXp) / tierXp, 1)
+			sBarText.Text = ("BONUS CHEST  %s / %s XP"):format(Util.fmt(xp % tierXp), Util.fmt(tierXp))
+		else
+			sFill.Size = UDim2.fromScale((xp % tierXp) / tierXp, 1)
+			sBarText.Text = ("TIER %d  %s / %s XP"):format(filled + 1, Util.fmt(xp % tierXp), Util.fmt(tierXp))
+		end
+		local prem = Util.seasonPremium(d)
+		sPremBtn.setText(prem and "PREMIUM ACTIVE" or ("UNLOCK PREMIUM  " .. productPrice("season_premium")))
+		sPremBtn.setColor(prem and "blue" or "yellow")
+		sPlusBtn.setText(prem and ("+5 TIERS " .. productPrice("season_tiers5")) or ("PASS +10 TIERS " .. productPrice("season_plus")))
+	end
+	player:GetAttributeChangedSignal("sxp"):Connect(function()
+		if season.root.Visible then
+			drawSeasonHead()
+		end
+	end)
+	local openSeason = season.onOpen
+	season.onOpen = function()
+		openSeason()
+		task.spawn(ctx.call, "season")
+	end
+	local function rewardArt(r)
+		if r.pets then
+			return Art.pet(Config.petById[r.pets[1]], 0.6, 0)
+		elseif r.skin then
+			local sp = Skins.SPEC[r.skin]
+			return Art.image("skin", r.skin, Art.orb(sp.cloth, sp.glow))
+		elseif r.eggBest then
+			return Art.pic(ArtIds.egg_cosmic, Art.icon("paw"))
+		end
+		return Art.icon(r.gems and "gems" or r.souls and "souls" or r.spin and "star" or r.auto and "clock" or r.boost == "luck" and "star" or r.chiScale and "chi" or "coins")
+	end
+	function season.refresh()
+		local d = S()
+		drawSeasonHead()
+		local tier, extra = Util.seasonTier(d)
+		local prem = Util.seasonPremium(d)
+		local list = {}
+		local max = #Config.SEASON.rewards
+		if tier >= max then
+			local ready = extra - ((d.season and d.season.extra) or 0)
+			local r = prem and Config.SEASON.extra.premium or Config.SEASON.extra.free
+			table.insert(list, {
+				art = Art.pic(Icons.chest("sanctum"), Art.icon("chest")), height = 78, color = C(170, 100, 240),
+				title = "BONUS CHEST" .. (ready > 0 and ("  x" .. ready) or ""),
+				sub = "Every " .. Util.fmt(Config.SEASON.tierXp) .. " XP past the last tier: " .. Util.rewardText(r) .. (prem and "" or "  (Premium gets more)"),
+				button = { ready > 0 and "CLAIM" or "FILL THE BAR", ready > 0 and "green" or "grey", function()
+					act("season_extra")
+				end },
+			})
+		end
+		for t, r in Config.SEASON.rewards do
+			local free, premLeft = Util.seasonClaimable(d, t)
+			local reached = t <= tier
+			local freeDone = d.season and d.season.free and d.season.free[tostring(t)]
+			local premDone = d.season and d.season.prem and d.season.prem[tostring(t)]
+			local special = r.premium.pets or r.premium.skin or r.free.pets or r.free.skin
+			local label, color
+			if free or premLeft then
+				label, color = "CLAIM", "green"
+			elseif reached and not prem then
+				label, color = "UNLOCK", "yellow"
+			elseif reached then
+				label, color = "CLAIMED", "grey"
+			else
+				label, color = "TIER " .. t, "grey"
+			end
+			table.insert(list, {
+				art = rewardArt(special and (r.premium.pets or r.premium.skin) and r.premium or r.free), height = 86,
+				color = special and C(255, 190, 70) or (reached and C(60, 200, 150) or C(96, 150, 232)),
+				title = "TIER " .. t .. (special and "   EXCLUSIVE" or ""),
+				sub = ("FREE: %s%s\nPREMIUM: %s%s"):format(Util.rewardText(r.free), freeDone and "  (claimed)" or "", Util.rewardText(r.premium), premDone and "  (claimed)" or (prem and "" or "  (locked)")),
+				button = { label, color, function()
+					if label == "CLAIM" then
+						act("season_claim", t)
+					elseif label == "UNLOCK" then
+						act("store", "season_premium")
+					end
+				end },
+			})
+		end
+		seasonRows.set(list)
+	end
 
 	-- ===================================================================== KARMA
 	local karma = window("karma", "KARMA SHRINE", UDim2.fromOffset(720, 520), "pink")
@@ -1247,12 +1559,21 @@ function Panels.build(app, ctx)
 				end },
 			})
 		end
+		-- the Season Pass sits at the top of the products
+		table.insert(list, {
+			art = Art.image("product", "season_premium", Art.icon("crown")), height = 78, color = C(60, 200, 150),
+			title = Config.SEASON.name, sub = Util.seasonPremium(d) and "Premium Pass active! Claim your rewards." or "30 tiers of rewards: free track for everyone, Premium track with exclusive pets and outfits.",
+			button = { "OPEN", "purple", function()
+				ctx.open("season")
+			end },
+		})
 		for _, p in Config.products do
 			if p.hidden then
 				continue
 			end
+			local fallback = (p.pets or p.eggBest or p.egg) and Art.pic(ArtIds.egg_cosmic, Art.icon("paw")) or Art.icon(p.boost == "luck" and "star" or p.boosts and "clock" or p.gems and "gems" or p.chiScale and "chi" or p.coinScale and "coins" or "paw")
 			table.insert(list, {
-				art = (p.pets or p.eggBest or p.egg) and Art.pic(ArtIds.egg_cosmic, Art.icon("paw")) or Art.icon(p.gems and "gems" or p.chiScale and "chi" or p.coinScale and "coins" or "paw"), height = 70, title = p.name .. (p.limited and "   LIMITED" or ""),
+				art = Art.image("product", p.id, fallback), height = 70, title = p.name .. (p.limited and "   LIMITED" or ""),
 				sub = p.desc or (p.pets and "Three exclusive launch pets." or p.gems and "Gems for clones, the Old Master and auras." or "Scales with your power."),
 				button = { p.robux .. " R$", "green", function()
 					act("store", p.id)
@@ -1328,8 +1649,51 @@ function Panels.build(app, ctx)
 	end
 
 	-- ===================================================================== SETTINGS
-	local settings = window("settings", "MENU", UDim2.fromOffset(460, 420), "blue")
-	local setRows = rows(settings.body, { Size = UDim2.fromScale(1, 1) })
+	local settings = window("settings", "MENU", UDim2.fromOffset(460, 500), "blue")
+	local setRows = rows(settings.body, { Size = UDim2.new(1, 0, 1, -84) })
+	-- music volume slider (mouse and touch). 50% by default, 100% = the loudest the music gets
+	do
+		local UIS = game:GetService("UserInputService")
+		local VfxM = require(script.Parent.Vfx)
+		local mus = new("Frame", { Position = UDim2.new(0, 0, 1, -78), Size = UDim2.new(1, 0, 0, 74), BackgroundTransparency = 1 }, settings.body)
+		local label = Ui.text(mus, { Position = UDim2.fromOffset(8, 0), Size = UDim2.new(1, -16, 0, 28), Text = "", TextSize = 18, Outline = 2 })
+		local hit = new("TextButton", { Position = UDim2.fromOffset(12, 32), Size = UDim2.new(1, -24, 0, 40), BackgroundTransparency = 1, Text = "", AutoButtonColor = false }, mus)
+		local bar = new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0), Size = UDim2.new(1, 0, 0, 12), BackgroundColor3 = C(24, 32, 60), BorderSizePixel = 0 }, hit)
+		new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, bar)
+		local fill = new("Frame", { Size = UDim2.fromScale(0.5, 1), BackgroundColor3 = C(255, 200, 70), BorderSizePixel = 0 }, bar)
+		new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, fill)
+		local knob = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0), Size = UDim2.fromOffset(30, 30), BackgroundColor3 = C(255, 255, 255), BorderSizePixel = 0 }, bar)
+		new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, knob)
+		local function show()
+			local v = VfxM.musicVol
+			fill.Size = UDim2.fromScale(v, 1)
+			knob.Position = UDim2.new(v, 0, 0.5, 0)
+			label.Text = ("Music volume: %d%%"):format(math.floor(v * 100 + 0.5))
+		end
+		local function setFrom(x)
+			local w = math.max(1, bar.AbsoluteSize.X)
+			VfxM.musicVol = math.clamp((x - bar.AbsolutePosition.X) / w, 0, 1)
+			show()
+		end
+		local dragging = false
+		hit.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				dragging = true
+				setFrom(input.Position.X)
+			end
+		end)
+		UIS.InputChanged:Connect(function(input)
+			if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+				setFrom(input.Position.X)
+			end
+		end)
+		UIS.InputEnded:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				dragging = false
+			end
+		end)
+		show()
+	end
 	function settings.refresh()
 		local Vfx = require(script.Parent.Vfx)
 		local function toggle(title, sub, on, fn)
@@ -1754,7 +2118,7 @@ function Panels.build(app, ctx)
 		Art.pet(def, 1.4, evo)(box)
 		Ui.text(stage, { Position = UDim2.fromOffset(0, 0), Size = UDim2.new(1, 0, 0, 46), Text = source == "evolve" and "EVOLVED!" or source == "clone" and "CLONED!" or "YOU HATCHED", TextSize = 38, TextColor3 = Ui.GOLD, Outline = 4, ZIndex = 63 })
 		Ui.text(stage, { Position = UDim2.new(0, 0, 1, -104), Size = UDim2.new(1, 0, 0, 48), Text = Util.petName({ id = petId, evo = evo or 0 }) .. ((n or 1) > 1 and ("  x" .. n) or ""), TextSize = 40, TextColor3 = (evo or 0) > 0 and Config.EVOS[evo].col or Ui.WHITE, Outline = 4, ZIndex = 63 })
-		Ui.text(stage, { Position = UDim2.new(0, 0, 1, -54), Size = UDim2.new(1, 0, 0, 34), Text = rar.name:upper() .. "   +" .. Util.fmt(def.boost * Config.EVOS[evo or 0].mult * 100) .. "% power", TextSize = 26, TextColor3 = rar.color, Outline = 3, ZIndex = 63 })
+		Ui.text(stage, { Position = UDim2.new(0, 0, 1, -54), Size = UDim2.new(1, 0, 0, 34), Text = rar.name:upper() .. "   +" .. Util.fmt(Util.petBase(def, S()) * Config.EVOS[evo or 0].mult * 100) .. "% power", TextSize = 26, TextColor3 = rar.color, Outline = 3, ZIndex = 63 })
 		local t0 = os.clock()
 		skip = false
 		while os.clock() - t0 < (skipAll and 0.9 or 2.4 + (hype >= 5 and 2 or hype >= 4 and 1 or 0)) and not skip do

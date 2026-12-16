@@ -30,6 +30,9 @@ local SPEC = {
 	celestial_sage = { cloth = C(252, 250, 244), trim = C(255, 212, 110), glow = C(255, 240, 170), robe = true, sash = C(255, 212, 110), cape = C(246, 206, 120), capeLen = 4, halo = true, beads = C(255, 226, 130), wings = true, emblem = true, orbit = { n = 6, r = 2.8, y = 1.6, size = Vector3.one * 0.28, speed = 0.7, ball = true }, fx = "stars" },
 	oni_warlord = { cloth = C(104, 14, 22), trim = C(26, 20, 24), glow = C(255, 96, 40), plate = true, pads = true, spikes = true, skirt = true, bracers = true, greaves = true, mask = true, oni = true, horns = "oni", cape = C(44, 10, 16), capeLen = 4, emblem = true, fx = "embers", hideHair = true },
 	void_emperor = { cloth = C(18, 12, 36), trim = C(96, 44, 180), glow = C(80, 255, 235), plate = true, pads = true, spikes = true, skirt = true, bracers = true, greaves = true, hood = true, cape = C(36, 16, 74), capeLen = 5, crown = true, runes = true, emblem = true, orbit = { n = 7, r = 3, y = 0.6, size = Vector3.new(0.24, 0.8, 0.24), speed = -1.1 }, fx = "void", hideHair = true },
+	-- v35 Season Pass outfits
+	winter_wanderer = { cloth = C(240, 246, 252), trim = C(120, 90, 70), glow = C(150, 255, 210), kasa = C(226, 206, 150), sash = C(40, 170, 120), wraps = true, bracers = true, scarf = C(40, 170, 120), cape = C(210, 225, 240), capeLen = 3, emblem = true, fx = "frost" },
+	frostjade_emperor = { cloth = C(26, 120, 92), trim = C(225, 245, 255), glow = C(140, 255, 220), plate = true, pads = true, skirt = true, bracers = true, greaves = true, horns = "dragon", scales = true, crystals = true, cape = C(170, 220, 245), capeLen = 5, crown = true, emblem = true, orbit = { n = 6, r = 2.9, y = 0.8, size = Vector3.new(0.28, 0.9, 0.28), speed = 1, glass = true }, fx = "frost", hideHair = true },
 }
 Skins.SPEC = SPEC
 

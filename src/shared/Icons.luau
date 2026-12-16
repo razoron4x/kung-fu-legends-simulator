@@ -103,9 +103,9 @@ function Icons.rarityBg(rarity: number): string?
 end
 
 -- chest art by rarity (common .. legendary). The daily chest grows with your streak; the rest are fixed per chest.
-local CHEST_TIER = { daily = 1, group = 2, forge = 2, frost = 3, storm = 4, light = 4, dark = 4, sanctum = 5, daily2 = 2, daily3 = 3, daily4 = 4, daily5 = 5, sky1 = 2, sky2 = 3, sky3 = 4, sky4 = 5 }
+local CHEST_TIER = { daily = 1, group = 2, forge = 2, frost = 3, storm = 4, light = 4, dark = 4, sanctum = 5, daily2 = 2, daily3 = 3, daily4 = 4, daily5 = 5, daily6 = 5, daily7 = 5, moonwell = 5, sunvault = 5, sky1 = 2, sky2 = 3, sky3 = 4, sky4 = 5, sky5 = 5, sky6 = 5 }
 -- chests with their own picture instead of a rarity one
-local CHEST_ART = { frost = "chest_monk_chi", sky1 = "chest_sky", sky2 = "chest_sky", sky3 = "chest_sky", sky4 = "chest_sky" } -- Monk's Chi Chest
+local CHEST_ART = { frost = "chest_monk_chi", sky1 = "chest_sky", sky2 = "chest_sky", sky3 = "chest_sky", sky4 = "chest_sky", sky5 = "chest_sky", sky6 = "chest_sky6", sunvault = "chest_sunvault", daily7 = "chest_daily7" } -- Monk's Chi Chest
 local TIER_KEY = { "chest_common", "chest_uncommon", "chest_rare", "chest_epic", "chest_legendary" }
 function Icons.chest(id: string, streak: number?): string?
 	local tier = CHEST_TIER[id] or 1

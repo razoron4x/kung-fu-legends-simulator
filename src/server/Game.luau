@@ -3,6 +3,7 @@
 -- Everything the client shows is decided here.
 local MarketplaceService = game:GetService("MarketplaceService")
 local PolicyService = game:GetService("PolicyService")
+local GroupService = game:GetService("GroupService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -116,11 +117,13 @@ function Game.addKarma(player, d, n: number)
 end
 
 -- generic reward table: coins, chi, gems, souls, auto (secs), boost + secs, egg, spin, chiScale, coinScale, pets
-function Game.grant(player: Player, d, r, scale: number?): string
+-- exact = a Robux purchase or a code: pays in full, undoing Config.PROGRESSION on the income-scaled parts
+function Game.grant(player: Player, d, r, scale: number?, exact: boolean?): string
 	local parts = {}
 	local k = scale or 1
-	local coins = (r.coins or 0) * k + (r.coinScale or 0) * Util.income(d)
-	local chi = (r.chi or 0) * k + (r.chiScale or 0) * Util.chiIncome(d)
+	local full = exact and 1 / Config.PROGRESSION or 1
+	local coins = (r.coins or 0) * k + (r.coinScale or 0) * Util.income(d) * full
+	local chi = (r.chi or 0) * k + (r.chiScale or 0) * Util.chiIncome(d) * full
 	if coins > 0 then
 		d.coins += coins
 		Game.stat(d, "coins", coins)
@@ -142,9 +145,28 @@ function Game.grant(player: Player, d, r, scale: number?): string
 		d.auto += r.auto
 		table.insert(parts, "+" .. r.auto // 60 .. " min Auto-Train")
 	end
+	local BOOST_NAME = { coins = "x2 Coins", chi = "x2 Chi", autosell = "Auto-Sell", luck = "x2 Luck" }
 	if r.boost then
 		d.boosts[r.boost] = math.max(d.boosts[r.boost] or 0, os.time()) + r.secs
-		table.insert(parts, ({ coins = "x2 Coins", chi = "x2 Chi", autosell = "Auto-Sell" })[r.boost] .. " for " .. r.secs // 60 .. " min")
+		table.insert(parts, BOOST_NAME[r.boost] .. " for " .. r.secs // 60 .. " min")
+	end
+	if r.boosts then
+		-- several timed boosts at once (Power Hour)
+		for key, secs in r.boosts do
+			d.boosts[key] = math.max(d.boosts[key] or 0, os.time()) + secs
+			table.insert(parts, BOOST_NAME[key] .. " for " .. secs // 60 .. " min")
+		end
+	end
+	if r.seasonPremium or r.seasonTiers then
+		Game.seasonCheck(player, d)
+	end
+	if r.seasonPremium then
+		d.season.premium = true
+		table.insert(parts, Config.SEASON.name .. " Premium Pass")
+	end
+	if r.seasonTiers then
+		Game.seasonAdd(player, d, r.seasonTiers * Config.SEASON.tierXp, true)
+		table.insert(parts, "+" .. r.seasonTiers .. " season tiers")
 	end
 	if r.spin then
 		d.extraSpins += r.spin
@@ -159,7 +181,9 @@ function Game.grant(player: Player, d, r, scale: number?): string
 		end
 	end
 	if eggDef then
-		Game.hatch(player, d, eggDef)
+		for _ = 1, r.eggCount or 1 do
+			Game.hatch(player, d, eggDef)
+		end
 		table.insert(parts, eggDef.name)
 	end
 	if r.restore then
@@ -340,7 +364,7 @@ R.Train.OnServerEvent:Connect(function(player: Player, kind: any, isAuto: any)
 		end
 	end
 	Game.stat(d, "strikes", 1)
-	petXp(player, d, st.petZone and 4 or 1)
+	petXp(player, d, st.petZone or 1) -- petZone is the training ground's multiplier (x4, x6)
 
 	-- pick the move (cycles through the style's three attacks / blade slashes)
 	local style = Util.byId(Config.styles, d.style)
@@ -393,6 +417,32 @@ local function pay(d, cur: string, cost: number)
 	end
 	d[cur] -= cost
 	return true
+end
+
+-- group membership. Player:IsInGroup is cached for about a minute on the server, so a player who just joined
+-- through the in-game prompt still reads as "not in group". When it says no, ask GroupService:GetGroupsAsync,
+-- which is not cached (limited to once every 5 seconds per player so CLAIM spam cannot flood the web API).
+local groupChecked = setmetatable({}, { __mode = "k" })
+local function inGroup(player: Player): (boolean, boolean)
+	local ok, member = pcall(player.IsInGroup, player, Config.GROUP_ID)
+	if ok and member then
+		return true, true
+	end
+	local last = groupChecked[player]
+	if last and os.clock() - last < 5 then
+		return ok, false
+	end
+	groupChecked[player] = os.clock()
+	local ok2, groups = pcall(GroupService.GetGroupsAsync, GroupService, player.UserId)
+	if ok2 and type(groups) == "table" then
+		for _, g in groups do
+			if g.Id == Config.GROUP_ID then
+				return true, true
+			end
+		end
+		return true, false
+	end
+	return ok, false
 end
 
 local function found(d, island: number): boolean
@@ -575,6 +625,9 @@ function actions.buy_skin(player, d, id)
 	if def.product then
 		return actions.store(player, d, def.product)
 	end
+	if def.season then
+		return false, "Earn this outfit on the Season Pass"
+	end
 	if not d.found[tostring(def.island)] then
 		return false, "Reach " .. Config.islands[def.island].name .. " to buy this"
 	end
@@ -664,13 +717,9 @@ function Game.teleport(player: Player, id: number, force: boolean?)
 	if not d or not def then
 		return false, "No such island"
 	end
-	if not force then
-		if d.rank < def.rank then
-			return false, ("Reach rank %s to enter %s"):format(Config.ranks[def.rank].name, def.name)
-		end
-		if not found(d, id) then
-			return false, "Climb to " .. def.name .. " once to unlock travel"
-		end
+	-- no rank requirement, but an island must be discovered (climbed to) before you can travel to it
+	if not force and id ~= 1 and not found(d, id) then
+		return false, "Climb the sky path to discover " .. def.name .. " first"
 	end
 	local c = player.Character
 	if not c then
@@ -726,7 +775,7 @@ end
 function actions.equip_best(player, d)
 	local sorted = table.clone(d.pets)
 	table.sort(sorted, function(a, b)
-		return Util.petPower(a) > Util.petPower(b)
+		return Util.petPower(a, d) > Util.petPower(b, d)
 	end)
 	d.equipped = {}
 	for i = 1, math.min(Util.petSlots(d), #sorted) do
@@ -748,14 +797,19 @@ function actions.delete_pet(player, d, uid)
 	return true, "Released"
 end
 
-local function rollEgg(egg)
+-- luck multiplies the weight of the rare entries in the pool (lighter than Config.LUCK_RARE_WEIGHT)
+local function rollEgg(egg, luck: number?)
+	local l = luck or 1
+	local function weight(w)
+		return w < Config.LUCK_RARE_WEIGHT and w * l or w
+	end
 	local total = 0
 	for _, w in egg.pool do
-		total += w
+		total += weight(w)
 	end
 	local r = rng:NextNumber(0, total)
 	for id, w in egg.pool do
-		r -= w
+		r -= weight(w)
 		if r <= 0 then
 			return id
 		end
@@ -764,7 +818,7 @@ local function rollEgg(egg)
 end
 
 function Game.hatch(player, d, egg)
-	local id = rollEgg(egg)
+	local id = rollEgg(egg, Util.luck(d))
 	local evo = Util.hasElementPerk(d, "hatchEvo") and 1 or 0
 	local uid = Game.addPet(d, id, evo)
 	local n = 1
@@ -886,8 +940,8 @@ function actions.chest(player, d, id)
 		if Config.GROUP_ID == 0 then
 			return false, "The group chest opens when our group launches"
 		end
-		local ok, inGroup = pcall(player.IsInGroup, player, Config.GROUP_ID)
-		if not ok or not inGroup then
+		local _, member = inGroup(player)
+		if not member then
 			return false, "Join the group to open this chest"
 		end
 	end
@@ -932,6 +986,220 @@ function actions.daily_restore(player, d)
 		return false, "Your streak is not broken"
 	end
 	return actions.store(player, d, "streak_restore")
+end
+
+-- ===== daily quests: three a day, the same three for a player all day (seeded by day and UserId)
+function Game.rollQuests(player: Player, d)
+	local today = os.time() // 86400
+	if d.questDay == today and type(d.quests) == "table" and #d.quests > 0 then
+		return false
+	end
+	local pool = table.clone(Config.quests)
+	local rng = Random.new(today * 7919 + player.UserId % 100000)
+	for i = #pool, 2, -1 do
+		local j = rng:NextInteger(1, i)
+		pool[i], pool[j] = pool[j], pool[i]
+	end
+	d.quests = {}
+	for i = 1, math.min(Config.QUESTS_PER_DAY, #pool) do
+		local def = pool[i]
+		table.insert(d.quests, { id = def.id, base = d.stats[def.stat] or 0, claimed = false })
+	end
+	d.questDay = today
+	return true
+end
+function actions.quests(player, d)
+	Game.rollQuests(player, d)
+	return true
+end
+function actions.quest_claim(player, d, i)
+	Game.rollQuests(player, d)
+	local q = type(i) == "number" and d.quests[i]
+	if not q then
+		return false, "No such quest"
+	end
+	if q.claimed then
+		return false, "Already claimed"
+	end
+	local p, g = Util.questProgress(d, q)
+	if p < g then
+		return false, ("Not done yet: %d / %d"):format(p, g)
+	end
+	q.claimed = true
+	local def = Util.questDef(q.id)
+	R.Fx:FireClient(player, "chest", "daily")
+	local text = Game.grant(player, d, def.reward)
+	Game.seasonAdd(player, d, Config.SEASON.questXp)
+	return true, ("Quest done! %s, +%d Season XP"):format(text, Config.SEASON.questXp)
+end
+function actions.quest_bonus(player, d)
+	Game.rollQuests(player, d)
+	local s = Util.questBonusState(d, os.time())
+	if s.claimed then
+		return false, "Today's bonus is claimed. New quests tomorrow!"
+	elseif not s.ready then
+		return false, "Finish all three quests first"
+	end
+	local reward = Config.questBonus[s.day]
+	d.questStreak = s.streak + 1
+	d.questLast = os.time() // 86400
+	R.Fx:FireClient(player, "chest", "daily")
+	local text = Game.grant(player, d, reward)
+	Game.seasonAdd(player, d, Config.SEASON.bonusXp)
+	return true, ("Quest streak day %d: %s, +%d Season XP"):format(d.questStreak, text, Config.SEASON.bonusXp)
+end
+
+-- ===== v35 Season Pass: XP from play and Daily Quests fills tiers on a free and a premium track
+-- a new season (Config.SEASON.id changed) starts everyone again at tier 0; the stat snapshot means only play
+-- from now on counts
+local function seasonFresh(d)
+	local base = {}
+	for stat in Config.SEASON.play do
+		base[stat] = d.stats[stat] or 0
+	end
+	return { id = Config.SEASON.id, xp = 0, premium = false, free = {}, prem = {}, base = base, day = 0, dayXp = 0, extra = 0 }
+end
+function Game.seasonCheck(player: Player, d)
+	if type(d.season) ~= "table" or d.season.id ~= Config.SEASON.id then
+		d.season = seasonFresh(d)
+		return true
+	end
+	return false
+end
+-- add Season XP (only while the season runs, unless force: bought tiers always land) and announce new tiers
+function Game.seasonAdd(player: Player, d, n: number, force: boolean?)
+	Game.seasonCheck(player, d)
+	if n <= 0 or not (force or Util.seasonActive(os.time())) then
+		return 0
+	end
+	local before, extraBefore = Util.seasonTier(d)
+	d.season.xp += n
+	player:SetAttribute("sxp", d.season.xp)
+	local after, extraAfter = Util.seasonTier(d)
+	if after > before then
+		Game.notify(player, ("Season tier %d reached! Claim it in SEASON."):format(after), "good")
+		R.Fx:FireClient(player, "chest", "daily")
+		Game.sync(player)
+	elseif extraAfter > extraBefore then
+		Game.notify(player, "Season bonus chest ready! Claim it in SEASON.", "good")
+		Game.sync(player)
+	end
+	return n
+end
+-- once a second: turn stat growth into Season XP, up to the daily play cap
+function Game.seasonTick(player: Player, d)
+	Game.seasonCheck(player, d)
+	local s = d.season
+	local today = os.time() // 86400
+	if s.day ~= today then
+		s.day = today
+		s.dayXp = 0
+	end
+	local gain = 0
+	for stat, rule in Config.SEASON.play do
+		local cur = d.stats[stat] or 0
+		local base = s.base[stat]
+		if base == nil or base > cur then
+			s.base[stat] = cur
+		else
+			local units = (cur - base) // rule.per
+			if units > 0 then
+				s.base[stat] = base + units * rule.per
+				gain += units * rule.xp
+			end
+		end
+	end
+	gain = math.min(gain, math.max(0, Config.SEASON.dayCap - s.dayXp))
+	if gain > 0 and Util.seasonActive(os.time()) then
+		s.dayXp += gain
+		Game.seasonAdd(player, d, gain)
+	end
+end
+local function seasonGrant(player, d, tier: number): (number, { string })
+	local free, prem = Util.seasonClaimable(d, tier)
+	local def = Config.SEASON.rewards[tier]
+	local got, parts = 0, {}
+	local k = tostring(tier)
+	if free then
+		d.season.free[k] = true
+		table.insert(parts, Game.grant(player, d, def.free))
+		got += 1
+	end
+	if prem then
+		d.season.prem[k] = true
+		table.insert(parts, Game.grant(player, d, def.premium))
+		got += 1
+	end
+	return got, parts
+end
+function actions.season(player, d)
+	Game.seasonCheck(player, d)
+	player:SetAttribute("sxp", d.season.xp)
+	return true
+end
+function actions.season_claim(player, d, tier)
+	Game.seasonCheck(player, d)
+	tier = type(tier) == "number" and math.floor(tier) or 0
+	if not Config.SEASON.rewards[tier] then
+		return false, "No such tier"
+	end
+	if tier > (Util.seasonTier(d)) then
+		return false, "Reach tier " .. tier .. " first"
+	end
+	local got, parts = seasonGrant(player, d, tier)
+	if got == 0 then
+		return false, Util.seasonPremium(d) and "Already claimed" or "Unlock the Premium Pass for this reward"
+	end
+	R.Fx:FireClient(player, "chest", "daily")
+	return true, ("Tier %d: %s"):format(tier, table.concat(parts, ", "))
+end
+function actions.season_claim_all(player, d)
+	Game.seasonCheck(player, d)
+	local tier = Util.seasonTier(d)
+	local total = 0
+	for t = 1, tier do
+		total += (seasonGrant(player, d, t))
+	end
+	if total == 0 then
+		return false, "Nothing to claim yet. Keep training!"
+	end
+	R.Fx:FireClient(player, "chest", "daily")
+	return true, ("Claimed %d season reward%s!"):format(total, total == 1 and "" or "s")
+end
+function actions.season_extra(player, d)
+	Game.seasonCheck(player, d)
+	local _, earned = Util.seasonTier(d)
+	local n = earned - (d.season.extra or 0)
+	if n <= 0 then
+		return false, "Fill the bar again for another bonus chest"
+	end
+	d.season.extra = earned
+	local r = Util.seasonPremium(d) and Config.SEASON.extra.premium or Config.SEASON.extra.free
+	local parts = {}
+	for _ = 1, n do
+		table.insert(parts, Game.grant(player, d, r))
+	end
+	R.Fx:FireClient(player, "chest", "daily")
+	return true, ("Bonus chest%s: %s"):format(n == 1 and "" or (" x" .. n), table.concat(parts, ", "))
+end
+
+-- ===== one-time reward for joining the game's Roblox group (Roblox cannot see likes, so likes are never rewarded)
+function actions.group_reward(player, d)
+	if Config.GROUP_ID == 0 then
+		return false, "Our group opens soon. Check back!"
+	end
+	if d.flags.groupReward then
+		return false, "You already got the group reward. Thanks for joining!"
+	end
+	local ok, member = inGroup(player)
+	if not ok then
+		return false, "Could not check the group right now. Try again soon."
+	elseif not member then
+		return false, "Join the group first, then press JOIN GROUP again"
+	end
+	d.flags.groupReward = true
+	R.Fx:FireClient(player, "chest", "group")
+	return true, "Thanks for joining! " .. Game.grant(player, d, Config.GROUP_REWARD)
 end
 
 -- ===== boss arena pads
@@ -1067,6 +1335,8 @@ function actions.code(player, d, text)
 		end
 		for _, p in Config.passes do d.testFlags[p.id] = true end
 		Game.refreshFlags(player, d)
+		Game.seasonCheck(player, d)
+		d.season.premium = true
 		d.coins, d.chi, d.gems, d.souls = 1e30, 1e30, 1e9, 1e6
 		d.auto = math.max(d.auto, 86400)
 		-- strongest pets at the top evolution, one per slot
@@ -1091,7 +1361,7 @@ function actions.code(player, d, text)
 		return false, "That code has expired"
 	end
 	d.codes[text] = true
-	return true, "Code redeemed! " .. Game.grant(player, d, c)
+	return true, "Code redeemed! " .. Game.grant(player, d, c, nil, true)
 end
 
 -- ===== auto-train switch (timed, from codes, wheel and the Master)
@@ -1119,6 +1389,16 @@ function actions.store(player, d, id)
 		if product.productId == 0 then
 			return false, "The store opens when the game launches"
 		end
+		if product.seasonPremium or product.seasonTiers then
+			Game.seasonCheck(player, d)
+			if not Util.seasonActive(os.time()) then
+				return false, "This season is over. A new one starts soon!"
+			elseif product.seasonPremium and Util.seasonPremium(d) then
+				return false, "You already have this season's Premium Pass"
+			elseif product.seasonTiers and not product.seasonPremium and (Util.seasonTier(d)) >= #Config.SEASON.rewards then
+				return false, "You have every tier already!"
+			end
+		end
 		MarketplaceService:PromptProductPurchase(player, product.productId)
 		return true, ""
 	end
@@ -1133,8 +1413,9 @@ MarketplaceService.ProcessReceipt = function(info)
 	end
 	for _, product in Config.products do
 		if product.productId ~= 0 and product.productId == info.ProductId then
-			Game.notify(player, "Thank you! " .. Game.grant(player, d, product), "good")
+			Game.notify(player, "Thank you! " .. Game.grant(player, d, product, nil, true), "good")
 			Game.sync(player)
+			Data.saveSoon(player, true)
 			return Enum.ProductPurchaseDecision.PurchaseGranted
 		end
 	end
@@ -1186,6 +1467,9 @@ R.Do.OnServerInvoke = function(player: Player, action: any, arg: any)
 	end
 	local ok, msg = fn(player, d, arg)
 	Game.sync(player)
+	if ok and action ~= "auto" and action ~= "boards" and action ~= "arena_tp" and action ~= "travel" and action ~= "sell_tp" and action ~= "store" then
+		Data.saveSoon(player, action == "rankup" or action == "element" or action == "code")
+	end
 	return ok, msg
 end
 
@@ -1223,11 +1507,13 @@ end
 
 function Game.join(player: Player)
 	local d = Data.load(player)
-	if not player.Parent then
+	if not d or not player.Parent then
 		return
 	end
 	state[player] = { tokens = 3, tokenT = now(), lastT = 0, combo = 0, moveI = 0, lastKind = nil, starT = 0, fullT = 0, auto = false }
 	Game.refreshFlags(player, d)
+	Game.seasonCheck(player, d)
+	player:SetAttribute("sxp", d.season.xp)
 	if d.rank > #Config.ranks then
 		d.rank = #Config.ranks
 	end
@@ -1237,6 +1523,9 @@ function Game.join(player: Player)
 		Game.offline(player, d, os.time() - d.lastSeen, 6)
 	end
 	Game.sync(player)
+	if Data.didFailLoad(player) then
+		Game.notify(player, "Cloud save failed to load. Rejoin before playing so your saved rank stays safe.", "bad")
+	end
 	player.CharacterAdded:Connect(function(c)
 		onChar(player, c)
 	end)
@@ -1263,7 +1552,7 @@ task.spawn(function()
 				local pos = h.Position
 				local isl = World.islandAt(pos)
 				if isl and isl.id ~= d.island and not st.duel then
-					if d.rank < isl.rank then
+					if false then
 						Game.notify(p, ("%s needs rank %s"):format(isl.name, Config.ranks[isl.rank].name), "bad")
 						Game.teleport(p, d.island, true)
 					else
@@ -1288,8 +1577,8 @@ task.spawn(function()
 					Game.teleport(p, 1, true)
 				end
 				-- zones
-				local zone = World.zoneAt(pos)
-				st.petZone = zone == "petxp"
+				local zone, zoneMult = World.zoneAt(pos)
+				st.petZone = zone == "petxp" and (zoneMult or 4) or nil
 				if zone == "hill" then
 					local gain = Util.chiIncome(d) * 4
 					d.chi += gain
@@ -1297,7 +1586,7 @@ task.spawn(function()
 					p:SetAttribute("chi", d.chi)
 					R.Fx:FireClient(p, "hill", gain)
 				elseif zone == "petxp" then
-					petXp(p, d, 6)
+					petXp(p, d, (zoneMult or 4) * 1.5) -- standing still: x4 ground gives 6 a tick, x6 gives 9
 				end
 				if World.sellAt(pos) and d.might > 0 then
 					Game.sell(p, d)
@@ -1312,6 +1601,21 @@ task.spawn(function()
 				end
 				d.stats.time = (d.stats.time or 0) + 1
 				d.stats.jump = math.max(d.stats.jump or 0, math.floor(pos.Y - here.pos.Y))
+				Game.seasonTick(p, d)
+				-- daily quests: roll at midnight, and say so the moment one is finished
+				if Game.rollQuests(p, d) then
+					Game.sync(p)
+				end
+				for _, q in d.quests do
+					if not q.claimed and not q.told then
+						local prog, goal = Util.questProgress(d, q)
+						if prog >= goal then
+							q.told = true
+							Game.notify(p, "Quest done: " .. Util.questDef(q.id).text .. "! Claim it in REWARDS > QUESTS.", "good")
+							Game.sync(p)
+						end
+					end
+				end
 			end
 		end
 	end
