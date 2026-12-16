@@ -559,6 +559,8 @@ function Panels.build(app, ctx)
 				return { tag = "OWNED", state = "owned" }
 			elseif e.product then
 				return { tag = Util.byId(Config.products, e.product).robux .. " R$", tagColor = C(150, 255, 150) }
+			elseif e.season then
+				return { tag = "SEASON", tagColor = C(150, 255, 220) }
 			elseif not found(e.island) then
 				return { tag = Config.islands[e.island].name, state = "locked" }
 			end
@@ -568,7 +570,7 @@ function Panels.build(app, ctx)
 			local d = S()
 			local rar = Config.rarity[e.rarity]
 			D.title(e.name)
-			D.sub(rar.name .. " outfit" .. (e.product and "   Premium" or ("   " .. Config.islands[e.island].name .. " shop")), rar.color)
+			D.sub(rar.name .. " outfit" .. (e.product and "   Premium" or e.season and "   Season Pass" or ("   " .. Config.islands[e.island].name .. " shop")), rar.color)
 			D.art(skinArt(e), 120)
 			D.note(e.desc)
 			D.note("Clothes change your look for everyone to see. Your aura, blade and belt still show.")
@@ -583,6 +585,16 @@ function Panels.build(app, ctx)
 			elseif e.product then
 				D.button(Util.byId(Config.products, e.product).robux .. " R$", "green", function()
 					act("buy_skin", e.id)
+				end)
+			elseif e.season then
+				for t, r in Config.SEASON.rewards do
+					local track = (r.free.skin == e.id and "free") or (r.premium.skin == e.id and "premium") or nil
+					if track then
+						D.note(("Earned on the Season Pass: tier %d, %s track."):format(t, track))
+					end
+				end
+				D.button("SEASON PASS", "purple", function()
+					ctx.open("season")
 				end)
 			elseif not found(e.island) then
 				D.note("Climb to " .. Config.islands[e.island].name .. " to buy this outfit.")
@@ -887,7 +899,7 @@ function Panels.build(app, ctx)
 			if (eq[a.uid] or false) ~= (eq[b.uid] or false) then
 				return eq[a.uid] == true
 			end
-			local pa, pb = Util.petPower(a), Util.petPower(b)
+			local pa, pb = Util.petPower(a, S()), Util.petPower(b, S())
 			if pa ~= pb then
 				return pa > pb
 			end
@@ -908,7 +920,7 @@ function Panels.build(app, ctx)
 		cell = function(p)
 			local def = Config.petById[p.id]
 			local equipped = table.find(S().equipped, p.uid) ~= nil
-			return { tag = "Lv " .. p.lvl .. "  +" .. Util.fmt(Util.petPower(p) * 100) .. "%", state = equipped and "equipped" or "none", tagColor = Config.rarity[def.rarity].color, back = Config.rarity[def.rarity].color:Lerp(Ui.WHITE, 0.55) }
+			return { tag = "Lv " .. p.lvl .. "  +" .. Util.fmt(Util.petPower(p, S()) * 100) .. "%", state = equipped and "equipped" or "none", tagColor = Config.rarity[def.rarity].color, back = Config.rarity[def.rarity].color:Lerp(Ui.WHITE, 0.55) }
 		end,
 		detail = function(p, D)
 			local d = S()
@@ -918,7 +930,10 @@ function Panels.build(app, ctx)
 			D.title(Util.petName(p), evo > 0 and Config.EVOS[evo].col or Ui.WHITE)
 			D.sub(rar.name, rar.color)
 			D.art(Art.pet(def, 0.9, evo), 126)
-			D.line("Power", "+" .. Util.fmt(Util.petPower(p) * 100) .. "% Might and Chi", C(150, 255, 150))
+			D.line("Power", "+" .. Util.fmt(Util.petPower(p, d) * 100) .. "% Might and Chi", C(150, 255, 150))
+			if def.islandBoost then
+				D.note("Season pet: grows stronger with every new island you discover.")
+			end
 			D.line("Level " .. p.lvl, p.lvl >= Config.PET_MAX_LEVEL and "MAX" or (math.floor(p.xp) .. " / " .. Config.petXpNeed(p.lvl) .. " XP"))
 			local equipped = table.find(d.equipped, p.uid) ~= nil
 			D.button(equipped and "PUT AWAY" or "EQUIP", equipped and "orange" or "blue", function()
@@ -1323,6 +1338,138 @@ function Panels.build(app, ctx)
 		questRows.set(list)
 	end
 
+	-- ===================================================================== SEASON PASS (v35)
+	local season = window("season", "SEASON PASS", UDim2.fromOffset(820, 560), "green")
+	local sHead = Ui.card(season.body, { Size = UDim2.new(1, 0, 0, 128) }, C(40, 150, 120))
+	local sArt = new("Frame", { Position = UDim2.fromOffset(8, 8), Size = UDim2.fromOffset(112, 112), BackgroundTransparency = 1 }, sHead)
+	Art.image("product", "season_premium", Art.icon("crown"))(sArt)
+	local sTitle = Ui.text(sHead, { Position = UDim2.fromOffset(130, 6), Size = UDim2.new(1, -330, 0, 30), Text = Config.SEASON.name, TextSize = 24, TextXAlignment = LEFT, TextColor3 = Ui.GOLD })
+	local sInfo = Ui.text(sHead, { Position = UDim2.fromOffset(130, 36), Size = UDim2.new(1, -330, 0, 40), Text = "", TextSize = 15, TextWrapped = true, TextXAlignment = LEFT, TextYAlignment = TOP, Outline = 2 })
+	local sBar = new("Frame", { Position = UDim2.fromOffset(130, 84), Size = UDim2.new(1, -330, 0, 26), BackgroundColor3 = Ui.INK }, sHead)
+	Ui.corner(sBar, 10)
+	local sFill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = C(120, 255, 200) }, sBar)
+	Ui.corner(sFill, 10)
+	local sBarText = Ui.text(sBar, { Size = UDim2.fromScale(1, 1), Text = "", TextSize = 15, ZIndex = 3, Outline = 2 })
+	local sPremBtn = Ui.button(sHead, { Text = "", Color = "yellow", Size = UDim2.fromOffset(186, 52), Position = UDim2.new(1, -194, 0, 8), TextSize = 18, TextScaled = true, Click = function()
+		if not Util.seasonPremium(S()) then
+			act("store", "season_premium")
+		end
+	end })
+	local sPlusBtn = Ui.button(sHead, { Text = "", Color = "purple", Size = UDim2.fromOffset(90, 52), Position = UDim2.new(1, -194, 0, 68), TextSize = 15, TextScaled = true, Click = function()
+		act("store", Util.seasonPremium(S()) and "season_tiers5" or "season_plus")
+	end })
+	Ui.button(sHead, { Text = "CLAIM ALL", Color = "green", Size = UDim2.fromOffset(90, 52), Position = UDim2.new(1, -98, 0, 68), TextSize = 15, TextScaled = true, Click = function()
+		act("season_claim_all")
+	end })
+	local seasonRows = rows(season.body, { Position = UDim2.fromOffset(0, 136), Size = UDim2.new(1, 0, 1, -136) })
+	local function productPrice(id)
+		local pr = Util.byId(Config.products, id)
+		return pr and (pr.robux .. " R$") or ""
+	end
+	-- the header bar follows the live XP attribute; the rows only change on a sync
+	local function drawSeasonHead()
+		local d = S()
+		local xp = player:GetAttribute("sxp") or (d.season and d.season.xp) or 0
+		local tierXp = Config.SEASON.tierXp
+		local max = #Config.SEASON.rewards
+		local filled = math.floor(xp / tierXp)
+		local now = ctx.now()
+		local timeText
+		if now < Config.SEASON.starts then
+			timeText = "Starts in " .. Util.time(Config.SEASON.starts - now)
+		elseif now < Config.SEASON.ends then
+			local left = Config.SEASON.ends - now
+			timeText = left > 86400 and ("Ends in " .. left // 86400 .. " days") or ("Ends in " .. Util.time(left))
+		else
+			timeText = "Season over. Claim what you earned!"
+		end
+		local dayLeft = math.max(0, Config.SEASON.dayCap - ((d.season and d.season.day == now // 86400 and d.season.dayXp) or 0))
+		sInfo.Text = ("%s   Tier %d / %d\nEarn XP by training, selling, hatching and hitting bosses (%s left today), and from every Daily Quest."):format(timeText, math.min(filled, max), max, Util.fmt(dayLeft))
+		if filled >= max then
+			sFill.Size = UDim2.fromScale((xp % tierXp) / tierXp, 1)
+			sBarText.Text = ("BONUS CHEST  %s / %s XP"):format(Util.fmt(xp % tierXp), Util.fmt(tierXp))
+		else
+			sFill.Size = UDim2.fromScale((xp % tierXp) / tierXp, 1)
+			sBarText.Text = ("TIER %d  %s / %s XP"):format(filled + 1, Util.fmt(xp % tierXp), Util.fmt(tierXp))
+		end
+		local prem = Util.seasonPremium(d)
+		sPremBtn.setText(prem and "PREMIUM ACTIVE" or ("UNLOCK PREMIUM  " .. productPrice("season_premium")))
+		sPremBtn.setColor(prem and "blue" or "yellow")
+		sPlusBtn.setText(prem and ("+5 TIERS " .. productPrice("season_tiers5")) or ("PASS +10 TIERS " .. productPrice("season_plus")))
+	end
+	player:GetAttributeChangedSignal("sxp"):Connect(function()
+		if season.root.Visible then
+			drawSeasonHead()
+		end
+	end)
+	local openSeason = season.onOpen
+	season.onOpen = function()
+		openSeason()
+		task.spawn(ctx.call, "season")
+	end
+	local function rewardArt(r)
+		if r.pets then
+			return Art.pet(Config.petById[r.pets[1]], 0.6, 0)
+		elseif r.skin then
+			local sp = Skins.SPEC[r.skin]
+			return Art.image("skin", r.skin, Art.orb(sp.cloth, sp.glow))
+		elseif r.eggBest then
+			return Art.pic(ArtIds.egg_cosmic, Art.icon("paw"))
+		end
+		return Art.icon(r.gems and "gems" or r.souls and "souls" or r.spin and "star" or r.auto and "clock" or r.boost == "luck" and "star" or r.chiScale and "chi" or "coins")
+	end
+	function season.refresh()
+		local d = S()
+		drawSeasonHead()
+		local tier, extra = Util.seasonTier(d)
+		local prem = Util.seasonPremium(d)
+		local list = {}
+		local max = #Config.SEASON.rewards
+		if tier >= max then
+			local ready = extra - ((d.season and d.season.extra) or 0)
+			local r = prem and Config.SEASON.extra.premium or Config.SEASON.extra.free
+			table.insert(list, {
+				art = Art.pic(Icons.chest("sanctum"), Art.icon("chest")), height = 78, color = C(170, 100, 240),
+				title = "BONUS CHEST" .. (ready > 0 and ("  x" .. ready) or ""),
+				sub = "Every " .. Util.fmt(Config.SEASON.tierXp) .. " XP past the last tier: " .. Util.rewardText(r) .. (prem and "" or "  (Premium gets more)"),
+				button = { ready > 0 and "CLAIM" or "FILL THE BAR", ready > 0 and "green" or "grey", function()
+					act("season_extra")
+				end },
+			})
+		end
+		for t, r in Config.SEASON.rewards do
+			local free, premLeft = Util.seasonClaimable(d, t)
+			local reached = t <= tier
+			local freeDone = d.season and d.season.free and d.season.free[tostring(t)]
+			local premDone = d.season and d.season.prem and d.season.prem[tostring(t)]
+			local special = r.premium.pets or r.premium.skin or r.free.pets or r.free.skin
+			local label, color
+			if free or premLeft then
+				label, color = "CLAIM", "green"
+			elseif reached and not prem then
+				label, color = "UNLOCK", "yellow"
+			elseif reached then
+				label, color = "CLAIMED", "grey"
+			else
+				label, color = "TIER " .. t, "grey"
+			end
+			table.insert(list, {
+				art = rewardArt(special and (r.premium.pets or r.premium.skin) and r.premium or r.free), height = 86,
+				color = special and C(255, 190, 70) or (reached and C(60, 200, 150) or C(96, 150, 232)),
+				title = "TIER " .. t .. (special and "   EXCLUSIVE" or ""),
+				sub = ("FREE: %s%s\nPREMIUM: %s%s"):format(Util.rewardText(r.free), freeDone and "  (claimed)" or "", Util.rewardText(r.premium), premDone and "  (claimed)" or (prem and "" or "  (locked)")),
+				button = { label, color, function()
+					if label == "CLAIM" then
+						act("season_claim", t)
+					elseif label == "UNLOCK" then
+						act("store", "season_premium")
+					end
+				end },
+			})
+		end
+		seasonRows.set(list)
+	end
+
 	-- ===================================================================== KARMA
 	local karma = window("karma", "KARMA SHRINE", UDim2.fromOffset(720, 520), "pink")
 	local karmaRows = rows(karma.body, { Size = UDim2.fromScale(1, 1) })
@@ -1412,12 +1559,21 @@ function Panels.build(app, ctx)
 				end },
 			})
 		end
+		-- the Season Pass sits at the top of the products
+		table.insert(list, {
+			art = Art.image("product", "season_premium", Art.icon("crown")), height = 78, color = C(60, 200, 150),
+			title = Config.SEASON.name, sub = Util.seasonPremium(d) and "Premium Pass active! Claim your rewards." or "30 tiers of rewards: free track for everyone, Premium track with exclusive pets and outfits.",
+			button = { "OPEN", "purple", function()
+				ctx.open("season")
+			end },
+		})
 		for _, p in Config.products do
 			if p.hidden then
 				continue
 			end
+			local fallback = (p.pets or p.eggBest or p.egg) and Art.pic(ArtIds.egg_cosmic, Art.icon("paw")) or Art.icon(p.boost == "luck" and "star" or p.boosts and "clock" or p.gems and "gems" or p.chiScale and "chi" or p.coinScale and "coins" or "paw")
 			table.insert(list, {
-				art = (p.pets or p.eggBest or p.egg) and Art.pic(ArtIds.egg_cosmic, Art.icon("paw")) or Art.icon(p.gems and "gems" or p.chiScale and "chi" or p.coinScale and "coins" or "paw"), height = 70, title = p.name .. (p.limited and "   LIMITED" or ""),
+				art = Art.image("product", p.id, fallback), height = 70, title = p.name .. (p.limited and "   LIMITED" or ""),
 				sub = p.desc or (p.pets and "Three exclusive launch pets." or p.gems and "Gems for clones, the Old Master and auras." or "Scales with your power."),
 				button = { p.robux .. " R$", "green", function()
 					act("store", p.id)
@@ -1962,7 +2118,7 @@ function Panels.build(app, ctx)
 		Art.pet(def, 1.4, evo)(box)
 		Ui.text(stage, { Position = UDim2.fromOffset(0, 0), Size = UDim2.new(1, 0, 0, 46), Text = source == "evolve" and "EVOLVED!" or source == "clone" and "CLONED!" or "YOU HATCHED", TextSize = 38, TextColor3 = Ui.GOLD, Outline = 4, ZIndex = 63 })
 		Ui.text(stage, { Position = UDim2.new(0, 0, 1, -104), Size = UDim2.new(1, 0, 0, 48), Text = Util.petName({ id = petId, evo = evo or 0 }) .. ((n or 1) > 1 and ("  x" .. n) or ""), TextSize = 40, TextColor3 = (evo or 0) > 0 and Config.EVOS[evo].col or Ui.WHITE, Outline = 4, ZIndex = 63 })
-		Ui.text(stage, { Position = UDim2.new(0, 0, 1, -54), Size = UDim2.new(1, 0, 0, 34), Text = rar.name:upper() .. "   +" .. Util.fmt(def.boost * Config.EVOS[evo or 0].mult * 100) .. "% power", TextSize = 26, TextColor3 = rar.color, Outline = 3, ZIndex = 63 })
+		Ui.text(stage, { Position = UDim2.new(0, 0, 1, -54), Size = UDim2.new(1, 0, 0, 34), Text = rar.name:upper() .. "   +" .. Util.fmt(Util.petBase(def, S()) * Config.EVOS[evo or 0].mult * 100) .. "% power", TextSize = 26, TextColor3 = rar.color, Outline = 3, ZIndex = 63 })
 		local t0 = os.clock()
 		skip = false
 		while os.clock() - t0 < (skipAll and 0.9 or 2.4 + (hype >= 5 and 2 or hype >= 4 and 1 or 0)) and not skip do
