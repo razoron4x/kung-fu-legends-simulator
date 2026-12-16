@@ -285,10 +285,11 @@ end
 -- Rewards follow damage share exactly (1% of the damage = 1% of the pool); the top two get a bonus on top.
 local bosses = {}
 local lastWarn = {}
+-- v34: boss Gems cut by about a third (were 150 / 1600 / 60)
 local POOLS = {
-	low = { chi = 12000, coins = 12000, gems = 150, souls = 6, life = 200, hp = 160 },
-	high = { chi = 160000, coins = 160000, gems = 1600, souls = 60, life = 320, hp = 1300 },
-	isle = { chi = 9000, coins = 0, gems = 60, souls = 4, life = 150, hp = 120 },
+	low = { chi = 12000, coins = 12000, gems = 100, souls = 6, life = 200, hp = 160 },
+	high = { chi = 160000, coins = 160000, gems = 1000, souls = 60, life = 320, hp = 1300 },
+	isle = { chi = 9000, coins = 0, gems = 40, souls = 4, life = 150, hp = 120 },
 }
 
 -- a reward line under the boss's health bar, so players know what the fight pays before they start
