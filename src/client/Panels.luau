@@ -172,9 +172,19 @@ function Panels.build(app, ctx)
 		end
 		local inGroup = select(2, pcall(player.IsInGroup, player, Config.GROUP_ID)) == true
 		if not inGroup then
-			pcall(function()
-				game:GetService("GroupService"):PromptJoinAsync(Config.GROUP_ID)
+			-- PromptJoinAsync yields until the prompt closes and returns how it went
+			local ok, status = pcall(function()
+				return game:GetService("GroupService"):PromptJoinAsync(Config.GROUP_ID)
 			end)
+			if not ok then
+				toast("Could not open the group prompt. Try again soon.", "bad")
+				return
+			elseif status == Enum.GroupMembershipStatus.JoinRequestPending then
+				toast("Join request sent! Claim your Gems here once you are accepted.", "good")
+				return
+			elseif status ~= Enum.GroupMembershipStatus.Joined and status ~= Enum.GroupMembershipStatus.AlreadyMember then
+				return -- closed the prompt without joining
+			end
 		end
 		act("group_reward")
 	end
@@ -1290,6 +1300,21 @@ function Panels.build(app, ctx)
 			sub = (s.claimed and ("Claimed! Streak: %d day%s. New quests in %s.\n"):format(s.streak, s.streak == 1 and "" or "s", Util.time((today + 1) * 86400 - ctx.now())) or "Finish all three quests:\n") .. bonus.text,
 			button = { s.claimed and "CLAIMED" or "CLAIM", s.ready and "green" or "grey", function()
 				act("quest_bonus")
+			end },
+		})
+		-- support line: likes cannot be detected, so only the group join is rewarded
+		local groupOpen = Config.GROUP_ID ~= 0 and not (d.flags and d.flags.groupReward)
+		table.insert(list, {
+			art = Art.pic(Icons.chest("group"), Art.icon("star")), height = 70, color = C(255, 120, 150),
+			title = "Enjoying the game? LIKE and FAVORITE!",
+			sub = ("A new code drops at %s likes.%s"):format(Config.LIKE_GOAL, groupOpen and (" Join our group for %d free Gems!"):format(Config.GROUP_REWARD.gems) or ""),
+			button = { groupOpen and "JOIN GROUP" or "FAVORITE", groupOpen and "green" or "yellow", function()
+				if groupOpen then
+					Panels.joinGroup()
+					quests.refresh()
+				else
+					Panels.promptFavorite()
+				end
 			end },
 		})
 		questRows.set(list)

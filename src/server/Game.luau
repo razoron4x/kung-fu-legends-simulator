@@ -3,6 +3,7 @@
 -- Everything the client shows is decided here.
 local MarketplaceService = game:GetService("MarketplaceService")
 local PolicyService = game:GetService("PolicyService")
+local GroupService = game:GetService("GroupService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -395,6 +396,32 @@ local function pay(d, cur: string, cost: number)
 	end
 	d[cur] -= cost
 	return true
+end
+
+-- group membership. Player:IsInGroup is cached for about a minute on the server, so a player who just joined
+-- through the in-game prompt still reads as "not in group". When it says no, ask GroupService:GetGroupsAsync,
+-- which is not cached (limited to once every 5 seconds per player so CLAIM spam cannot flood the web API).
+local groupChecked = setmetatable({}, { __mode = "k" })
+local function inGroup(player: Player): (boolean, boolean)
+	local ok, member = pcall(player.IsInGroup, player, Config.GROUP_ID)
+	if ok and member then
+		return true, true
+	end
+	local last = groupChecked[player]
+	if last and os.clock() - last < 5 then
+		return ok, false
+	end
+	groupChecked[player] = os.clock()
+	local ok2, groups = pcall(GroupService.GetGroupsAsync, GroupService, player.UserId)
+	if ok2 and type(groups) == "table" then
+		for _, g in groups do
+			if g.Id == Config.GROUP_ID then
+				return true, true
+			end
+		end
+		return true, false
+	end
+	return ok, false
 end
 
 local function found(d, island: number): boolean
@@ -884,8 +911,8 @@ function actions.chest(player, d, id)
 		if Config.GROUP_ID == 0 then
 			return false, "The group chest opens when our group launches"
 		end
-		local ok, inGroup = pcall(player.IsInGroup, player, Config.GROUP_ID)
-		if not ok or not inGroup then
+		local _, member = inGroup(player)
+		if not member then
 			return false, "Join the group to open this chest"
 		end
 	end
@@ -997,11 +1024,11 @@ function actions.group_reward(player, d)
 	if d.flags.groupReward then
 		return false, "You already got the group reward. Thanks for joining!"
 	end
-	local ok, inGroup = pcall(player.IsInGroup, player, Config.GROUP_ID)
+	local ok, member = inGroup(player)
 	if not ok then
 		return false, "Could not check the group right now. Try again soon."
-	elseif not inGroup then
-		return false, "Join the group first, then press CLAIM"
+	elseif not member then
+		return false, "Join the group first, then press JOIN GROUP again"
 	end
 	d.flags.groupReward = true
 	R.Fx:FireClient(player, "chest", "group")
