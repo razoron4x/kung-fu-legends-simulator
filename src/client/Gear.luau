@@ -64,7 +64,17 @@ local FORMS = {
 	thunderfang = "jagged", tempest_glaive = "glaive", skysplitter = "great", dragonedge = "great",
 	shadowfang = "kris", voidreaver = "scythe", sorcerer_staffblade = "staff", demon_king = "great", eclipse_scythe = "scythe",
 	angelic = "wing", legend = "great",
+	-- v34: every blade on islands 6 and 7 has its own build, and each island's last blade is a pair
+	moonwell_katana = "crescent", starfall_rapier = "star_rapier", lunar_glaive = "moon_glaive", nebula_cleaver = "nebula",
+	comet_scythe = "comet_scythe", astral_staffblade = "trident", celestial_halo = "halo", cosmic_eternity = "twin_cosmic",
+	dawnpetal = "petal", lotus_glaive = "lotus_glaive", voidpetal = "shatter", phoenix_plume = "feather",
+	heaven_staffblade = "double_staff", eclipse_crown = "eclipse", sunthrone = "sunburst", eternal_sun = "twin_sun",
 }
+-- dual-wield builds: a copy of the blade goes in the left hand too
+local DUAL = { twin_cosmic = true, twin_sun = true }
+function Gear.isDual(id: string?): boolean
+	return id ~= nil and DUAL[FORMS[id] or ""] == true
+end
 
 function Gear.buildSword(def)
 	local el = Config.elements[def.element]
@@ -94,6 +104,23 @@ function Gear.buildSword(def)
 	local function ring(cf: CFrame, radius: number, n: number, color: Color3)
 		for i = 1, n do
 			add({ Size = Vector3.new(0.1, 0.1, radius * 6.4 / n), Color = color, Material = NEON }, cf * CFrame.Angles(0, i / n * math.pi * 2, 0) * CFrame.new(radius, 0, 0))
+		end
+	end
+	-- an arc of blocks in the local XY plane (crescents, sun discs): angles in radians from +X
+	local function arc(cf: CFrame, radius: number, a0: number, a1: number, n: number, width: number, color: Color3, material)
+		local step = (a1 - a0) / n
+		for i = 0, n - 1 do
+			local a = a0 + (i + 0.5) * step
+			add({ Size = Vector3.new(width, math.abs(step) * radius * 1.15, T + 0.04), Color = color, Material = material or METAL }, cf * CFrame.new(math.cos(a) * radius, math.sin(a) * radius, 0) * CFrame.Angles(0, 0, a))
+		end
+	end
+	-- a sun disc facing +Z with spiky rays round it
+	local function sunDisc(cf: CFrame, radius: number, rays: number)
+		add({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.14, radius * 2, radius * 2), Color = gold, Material = METAL }, cf * CFrame.Angles(0, math.pi / 2, 0))
+		add({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, radius * 1.4, radius * 1.4), Color = def.glow, Material = NEON }, cf * CFrame.Angles(0, math.pi / 2, 0))
+		for i = 1, rays do
+			local a = i / rays * math.pi * 2
+			diamond(cf * CFrame.new(math.cos(a) * radius * 1.15, math.sin(a) * radius * 1.15, 0) * CFrame.Angles(0, 0, a - math.pi / 2), radius * (i % 2 == 0 and 0.55 or 0.4), { Color = i % 2 == 0 and gold or white, Material = NEON, Thick = 0.08 })
 		end
 	end
 	-- a blade of tapered segments along +Y with a glowing fuller and a bright cutting edge. o.edge picks the
@@ -153,7 +180,7 @@ function Gear.buildSword(def)
 	end
 
 	local baseCF, tipCF -- the slash trail runs between these
-	if form == "scythe" then
+	if form == "scythe" or form == "comet_scythe" then
 		-- a real scythe: long shaft, a crescent blade that leaves the head sideways and hooks down
 		local top = def.len * 0.9
 		shaft(top, C(34, 26, 40))
@@ -163,7 +190,14 @@ function Gear.buildSword(def)
 		-- back spike and a collar where the blade meets the shaft
 		diamond(head * CFrame.new(-0.55, 0.15, 0), 0.7, { Color = def.col, Material = METAL })
 		add({ Size = Vector3.new(0.5, 0.5, 0.4), Color = gold, Material = METAL }, head)
-		if def.id == "eclipse_scythe" then
+		if form == "comet_scythe" then
+			-- a blazing comet at the head with its tail streaming back down the shaft, and a second full blade
+			blade(head * CFrame.new(0.2, 0.1, 0) * CFrame.Angles(0, 0, math.pi / 2 - 0.4), def.len * 0.5, W * 1.8, { n = 7, curve = -0.2, taper = 0.9, edge = -1 })
+			add({ Shape = Enum.PartType.Ball, Size = Vector3.one * 1.1, Color = white, Material = NEON }, head * CFrame.new(0, 0.5, 0.15))
+			for j = 1, 6 do
+				add({ Shape = Enum.PartType.Ball, Size = Vector3.one * (0.9 - j * 0.12), Color = def.glow, Material = NEON, Transparency = j * 0.1 }, head * CFrame.new(-0.12 * j, 0.5 - j * 0.42, 0.15 + j * 0.04))
+			end
+		elseif def.id == "eclipse_scythe" then
 			-- the eclipse: a black sun ringed with fire
 			add({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.1, 1.7, 1.7), Color = def.glow, Material = NEON }, head * CFrame.new(0, 0.1, 0) * CFrame.Angles(0, math.pi / 2, 0))
 			add({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.16, 1.25, 1.25), Color = C(12, 8, 20) }, head * CFrame.new(0, 0.1, 0) * CFrame.Angles(0, math.pi / 2, 0))
@@ -191,6 +225,64 @@ function Gear.buildSword(def)
 		tipCF = blade(baseCF, def.len * 0.5, W * 1.3, { both = true, profile = function(k)
 			return 0.5 + 0.6 * math.sin(k * math.pi) - k * 0.2
 		end })
+	elseif form == "moon_glaive" then
+		-- a spear tip over a big crescent-moon axe blade
+		local top = def.len * 0.55
+		shaft(top, C(60, 40, 90))
+		baseCF = CFrame.new(0, top, 0)
+		add({ Size = Vector3.new(0.5, 0.36, 0.4), Color = gold, Material = METAL }, baseCF)
+		tipCF = blade(baseCF * CFrame.new(0, 0.15, 0), def.len * 0.32, W * 1.1, { both = true, taper = 0.8 })
+		local moon = baseCF * CFrame.new(0.55, -0.4, 0)
+		arc(moon, 1.25, -1.3, 1.3, 10, 0.55, def.col)
+		arc(moon, 1.55, -1.25, 1.25, 10, 0.08, white, NEON)
+		arc(moon, 1.05, -1.1, 1.1, 8, 0.12, def.glow, NEON)
+		for _, sy in { -1, 1 } do
+			diamond(moon * CFrame.new(math.cos(1.3 * sy) * 1.3, math.sin(1.3 * sy) * 1.3, 0), 0.45, { Color = def.col, Material = METAL })
+		end
+	elseif form == "trident" then
+		-- three blades over a crossbar, wrapped in an orbit of stars
+		local top = def.len * 0.55
+		shaft(top, C(50, 40, 90))
+		baseCF = CFrame.new(0, top, 0)
+		add({ Size = Vector3.new(1.5, 0.24, 0.32), Color = gold, Material = METAL }, baseCF)
+		tipCF = blade(baseCF * CFrame.new(0, 0.12, 0), def.len * 0.45, W, { both = true, taper = 0.7 })
+		for _, sx in { -1, 1 } do
+			blade(baseCF * CFrame.new(sx * 0.68, 0.08, 0) * CFrame.Angles(0, 0, -sx * 0.32), def.len * 0.27, W * 0.8, { n = 5, curve = -sx * 0.1, taper = 0.75, edge = sx })
+		end
+		ring(CFrame.new(0, top + 0.7, 0) * CFrame.Angles(0.45, 0, 0.2), 1.25, 16, def.glow)
+		for j = 1, 4 do
+			local a = j / 4 * math.pi * 2
+			diamond(CFrame.new(math.cos(a) * 1.25, top + 0.7 + math.sin(a) * 0.5, math.sin(a) * 1.1), 0.3, { Color = white, Material = NEON, Thick = 0.08 })
+		end
+	elseif form == "lotus_glaive" then
+		-- a broad golden blade rising out of an open lotus
+		local top = def.len * 0.52
+		shaft(top, C(120, 70, 40))
+		baseCF = CFrame.new(0, top, 0)
+		add({ Size = Vector3.new(0.55, 0.3, 0.45), Color = gold, Material = METAL }, baseCF)
+		for i = 1, 8 do
+			local pc = i % 2 == 0 and C(255, 170, 200) or C(255, 236, 160)
+			add({ Size = Vector3.new(0.34, 0.95, 0.08), Color = pc, Material = Enum.Material.SmoothPlastic }, baseCF * CFrame.Angles(0, i / 8 * math.pi * 2, 0) * CFrame.new(0, 0, 0.22) * CFrame.Angles(0.7, 0, 0) * CFrame.new(0, 0.45, 0))
+		end
+		tipCF = blade(baseCF * CFrame.new(0, 0.2, 0), def.len * 0.5, W * 1.9, { curve = 0.08, both = true, profile = function(k)
+			return 0.55 + 0.5 * math.sin(k * math.pi) - k * 0.3
+		end })
+	elseif form == "double_staff" then
+		-- held in the middle, with a blade and a halo at both ends
+		local top = def.len * 0.42
+		add({ Size = Vector3.new(0.24, top * 2, 0.24), Color = def.col, Material = Enum.Material.Wood }, CFrame.new(0, 0, 0))
+		for _, f in { -0.85, -0.5, 0.5, 0.85 } do
+			add({ Size = Vector3.new(0.32, 0.12, 0.32), Color = def.glow, Material = NEON }, CFrame.new(0, top * f, 0))
+		end
+		for _, sy in { 1, -1 } do
+			local endCF = CFrame.new(0, sy * top, 0) * CFrame.Angles(0, 0, sy == 1 and 0 or math.pi)
+			add({ Size = Vector3.new(0.5, 0.3, 0.4), Color = gold, Material = METAL }, endCF)
+			ring(endCF * CFrame.new(0, 0.5, 0), 0.7, 12, gold)
+			local tip = blade(endCF * CFrame.new(0, 0.15, 0), def.len * 0.36, W * 1.3, { both = true, taper = 0.6 })
+			if sy == 1 then
+				baseCF, tipCF = endCF, tip
+			end
+		end
 	else
 		-- ===== swords: grip, pommel, guard, blade
 		local wooden = form == "wood" or form == "log" or form == "bamboo"
@@ -277,6 +369,113 @@ function Gear.buildSword(def)
 				add({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.34, Color = C(255, 170, 200) }, CFrame.new(math.cos(a) * 0.3, 0.86 + math.sin(a) * 0.3, 0.14))
 			end
 			add({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.28, Color = C(255, 226, 110), Material = NEON }, CFrame.new(0, 0.86, 0.2))
+		elseif form == "crescent" then
+			-- a crescent-moon guard opening along the edge, a moon-disc pommel and a deep curve
+			arc(CFrame.new(0, 0.86, 0), 0.72, 0.9, math.pi * 2 - 0.9, 12, 0.22, gold)
+			arc(CFrame.new(0, 0.86, 0), 0.5, 1.1, math.pi * 2 - 1.1, 10, 0.08, def.glow, NEON)
+			add({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.16, 0.7, 0.7), Color = white, Material = NEON }, CFrame.new(0, -0.95, 0) * CFrame.Angles(0, math.pi / 2, 0))
+			tipCF = blade(start, def.len, W, { curve = math.max(curve, 0.1) * 0.9, edge = -1 })
+		elseif form == "star_rapier" then
+			-- a five-point star for a guard and a star on the point
+			add({ Size = Vector3.new(0.1, 1.4, 0.1), Color = gold, Material = METAL }, CFrame.new(0.46, 0, 0))
+			for i = 0, 4 do
+				diamond(CFrame.new(0, 0.8, 0.1) * CFrame.Angles(0, 0, i / 5 * math.pi * 2) * CFrame.new(0, 0.42, 0), 0.42, { Color = i % 2 == 0 and gold or def.glow, Material = NEON, Thick = 0.1 })
+			end
+			tipCF = blade(start, def.len, math.max(def.w * 1.2, 0.27), { taper = 0.65, both = true })
+			for i = 0, 4 do
+				diamond(tipCF * CFrame.Angles(0, 0, i / 5 * math.pi * 2) * CFrame.new(0, 0.22, 0), 0.24, { Color = white, Material = NEON, Thick = 0.08 })
+			end
+		elseif form == "nebula" then
+			-- a clear crystal cleaver with glowing nebula clouds swirling inside it
+			tsuba()
+			tipCF = blade(start, def.len, W * 1.4, { n = 5, taper = 0.05, teeth = true, material = Enum.Material.Glass, clear = 0.3 })
+			for j = 1, 6 do
+				add({ Shape = Enum.PartType.Ball, Size = Vector3.one * (0.5 + (j % 3) * 0.15), Color = j % 2 == 0 and def.glow or def.col:Lerp(def.glow, 0.5), Material = NEON, Transparency = 0.35 }, CFrame.new((j % 2 == 0 and 0.18 or -0.18), 0.9 + def.len * j / 7, 0))
+			end
+		elseif form == "halo" then
+			-- a broad holy blade through a great sun-ray halo
+			crossguard(W + 0.6)
+			tipCF = blade(start, def.len, W * 1.25, { taper = 0.25, both = true })
+			local hc = CFrame.new(0, 0.9 + def.len * 0.32, 0)
+			ring(hc * CFrame.Angles(math.pi / 2, 0, 0), 1.15, 20, gold)
+			for i = 1, 10 do
+				local a = i / 10 * math.pi * 2
+				add({ Size = Vector3.new(0.07, 0.55, 0.06), Color = white, Material = NEON }, hc * CFrame.new(math.cos(a) * 1.55, math.sin(a) * 1.55, 0) * CFrame.Angles(0, 0, a - math.pi / 2))
+			end
+		elseif form == "petal" then
+			-- a cherry-blossom guard and petals drifting along the blade
+			for i = 1, 5 do
+				local a = i / 5 * math.pi * 2
+				add({ Shape = Enum.PartType.Ball, Size = Vector3.new(0.5, 0.36, 0.12), Color = C(255, 170, 200), Material = Enum.Material.SmoothPlastic }, CFrame.new(math.cos(a) * 0.38, 0.86 + math.sin(a) * 0.38, 0) * CFrame.Angles(0, 0, a))
+			end
+			add({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.3, Color = C(255, 226, 110), Material = NEON }, CFrame.new(0, 0.86, 0.1))
+			tipCF = blade(start, def.len, W, { curve = math.max(curve, 0.06) * 0.7, edge = -1 })
+			for j = 1, 5 do
+				diamond(CFrame.new((j % 2 == 0 and 1 or -1) * (0.5 + j * 0.05), 0.9 + def.len * j / 6, 0.2), 0.26, { Color = C(255, 190, 215), Material = NEON, Thick = 0.05 })
+			end
+		elseif form == "shatter" then
+			-- a long nodachi broken into floating shards held together by void orbs
+			tsuba()
+			local len = def.len * 1.15
+			local cf = blade(start, len * 0.4, W, { n = 4, taper = 0.12, noTip = true, edge = -1 })
+			for piece = 1, 2 do
+				local orb = cf * CFrame.new(0, 0.17, 0)
+				add({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.38, Color = C(10, 6, 20) }, orb)
+				ring(orb * CFrame.Angles(math.pi / 2, 0, 0), 0.32, 8, def.glow)
+				cf = cf * CFrame.new(piece == 1 and 0.06 or -0.06, 0.34, 0)
+				if piece == 1 then
+					cf = blade(cf, len * 0.3, W * 0.88, { n = 3, taper = 0.12, noTip = true, edge = -1 })
+				else
+					tipCF = blade(cf, len * 0.3, W * 0.76, { n = 3, taper = 0.5, edge = -1 })
+				end
+			end
+		elseif form == "feather" then
+			-- a phoenix feather: flame barbs sweep up both edges
+			for _, sx in { -1, 1 } do
+				for j = 0, 2 do
+					add({ Size = Vector3.new(0.24, 0.9 - j * 0.2, 0.06), Color = def.col:Lerp(def.glow, j / 2), Material = NEON }, CFrame.new(sx * (0.3 + j * 0.16), 0.9, 0) * CFrame.Angles(0, 0, -sx * (0.7 + j * 0.3)) * CFrame.new(0, 0.4, 0))
+				end
+			end
+			tipCF = blade(start, def.len, W * 1.3, { both = true, profile = function(k)
+				return 0.45 + 0.65 * math.sin(k * math.pi * 0.85) - k * 0.2
+			end })
+			for i = 1, 8 do
+				local f = i / 9
+				for _, sx in { -1, 1 } do
+					add({ Size = Vector3.new(0.08, 0.7, 0.05), Color = def.col:Lerp(def.glow, f), Material = NEON }, CFrame.new(sx * W * 0.62, 0.9 + def.len * f, 0) * CFrame.Angles(0, 0, -sx * 0.9) * CFrame.new(0, 0.3, 0))
+				end
+			end
+		elseif form == "eclipse" then
+			-- an odachi with an eclipse for a guard (a black sun ringed with fire) and a crown of spikes
+			add({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.1, 1.5, 1.5), Color = def.glow, Material = NEON }, CFrame.new(0, 0.86, 0) * CFrame.Angles(0, math.pi / 2, 0))
+			add({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.18, 1.1, 1.1), Color = C(12, 8, 20) }, CFrame.new(0, 0.86, 0) * CFrame.Angles(0, math.pi / 2, 0))
+			for i = -2, 2 do
+				diamond(CFrame.new(math.sin(i * 0.45) * 0.8, 0.86 + math.cos(i * 0.45) * 0.8, 0) * CFrame.Angles(0, 0, -i * 0.45), 0.36, { Color = gold, Material = METAL })
+			end
+			tipCF = blade(start, def.len * 1.12, W, { n = 9, curve = math.max(curve, 0.05) * 0.6, edge = -1 })
+		elseif form == "sunburst" then
+			-- a throne-sized cleaver with a blazing sun for a guard and a toothed golden spine
+			sunDisc(CFrame.new(0, 0.95, 0), 0.75, 12)
+			tipCF = blade(start, def.len, W * 1.8, { n = 6, taper = 0.02, edge = 1 })
+			for j = 1, 5 do
+				diamond(CFrame.new(-W * 0.9 - 0.05, 0.9 + def.len * j / 6, 0) * CFrame.Angles(0, 0, 0.35), 0.4, { Color = gold, Material = METAL })
+			end
+		elseif form == "twin_cosmic" then
+			-- one of a pair: a slim curved blade with a guard of stars and a galaxy ring orbiting it
+			for i = 1, 8 do
+				local a = i / 8 * math.pi * 2
+				diamond(CFrame.new(math.cos(a) * 0.45, 0.86 + math.sin(a) * 0.45, 0), 0.26, { Color = i % 2 == 0 and white or def.glow, Material = NEON, Thick = 0.08 })
+			end
+			add({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.4, Color = def.col, Material = METAL }, CFrame.new(0, 0.86, 0))
+			tipCF = blade(start, def.len * 0.92, W * 0.9, { curve = math.max(curve, 0.06), edge = -1 })
+			ring(CFrame.new(0, 0.9 + def.len * 0.45, 0) * CFrame.Angles(0.3, 0, 0.5), 0.75, 14, def.glow)
+		elseif form == "twin_sun" then
+			-- one of a pair: a broad double-edged sunblade on a sun-disc guard, crowned with a halo
+			sunDisc(CFrame.new(0, 0.95, 0), 0.6, 8)
+			tipCF = blade(start, def.len * 0.92, W * 1.3, { taper = 0.3, both = true, profile = function(k)
+				return 0.85 + 0.3 * math.sin(k * math.pi) - k * 0.55
+			end })
+			ring(tipCF * CFrame.new(0, 0.6, 0), 0.55, 12, gold)
 		else
 			tsuba()
 			tipCF = blade(start, def.len, W, { curve = curve * 0.6, edge = -1 })
@@ -351,9 +550,11 @@ local function hand(char)
 end
 
 function Gear.applySword(char: Model, id: string?)
-	local old = char:FindFirstChild("BladeGear")
-	if old then
-		old:Destroy()
+	for _, n in { "BladeGear", "BladeGearOff" } do
+		local old = char:FindFirstChild(n)
+		if old then
+			old:Destroy()
+		end
 	end
 	local def = id and Util.byId(Config.swords, id)
 	local h = hand(char)
@@ -373,6 +574,21 @@ function Gear.applySword(char: Model, id: string?)
 	w:SetAttribute("HandC0", w.C0)
 	w.Parent = m.PrimaryPart
 	m.Parent = char
+	-- dual-wield blades: a matching copy in the left hand
+	local lh = char:FindFirstChild("LeftHand") or char:FindFirstChild("Left Arm")
+	if Gear.isDual(id) and lh then
+		local off = Gear.buildSword(def)
+		off.Name = "BladeGearOff"
+		local lgrip = lh:FindFirstChild("LeftGripAttachment")
+		local lw = Instance.new("Weld")
+		lw.Name = "GripWeld"
+		lw.Part0 = lh
+		lw.Part1 = off.PrimaryPart
+		lw.C0 = (lgrip and lgrip.CFrame or CFrame.new(0, -1, 0) * CFrame.Angles(math.rad(-90), 0, 0)) * CFrame.Angles(math.rad(18), 0, 0) * CFrame.new(0, 0.25, 0)
+		lw:SetAttribute("HandC0", lw.C0)
+		lw.Parent = off.PrimaryPart
+		off.Parent = char
+	end
 	if char:GetAttribute("Sheathed") then
 		char:SetAttribute("Sheathed", nil)
 		Gear.sheath(char, true)
@@ -409,13 +625,28 @@ function Gear.sheath(char: Model, on: boolean, now: boolean?)
 		w.Part0 = h
 		w.C0 = w:GetAttribute("HandC0")
 	end
+	-- the left-hand twin crosses it on the back: grip over the left shoulder
+	local off = char:FindFirstChild("BladeGearOff")
+	local ow = off and off.PrimaryPart and off.PrimaryPart:FindFirstChild("GripWeld")
+	local lh = char:FindFirstChild("LeftHand") or char:FindFirstChild("Left Arm")
+	if ow and lh then
+		if on then
+			ow.Part0 = back
+			ow.C0 = CFrame.new(-1.5, 1.1, 0.68) * CFrame.Angles(0, 0, math.rad(-120))
+		else
+			ow.Part0 = lh
+			ow.C0 = ow:GetAttribute("HandC0")
+		end
+	end
 end
 
 function Gear.swingTrail(char: Model, on: boolean)
-	local m = char:FindFirstChild("BladeGear")
-	local t = m and m.PrimaryPart and m.PrimaryPart:FindFirstChild("SlashTrail")
-	if t then
-		t.Enabled = on
+	for _, n in { "BladeGear", "BladeGearOff" } do
+		local m = char:FindFirstChild(n)
+		local t = m and m.PrimaryPart and m.PrimaryPart:FindFirstChild("SlashTrail")
+		if t then
+			t.Enabled = on
+		end
 	end
 end
 

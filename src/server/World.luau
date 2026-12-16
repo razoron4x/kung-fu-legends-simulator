@@ -753,16 +753,19 @@ function stations.hill(m, cf)
 	emitter(top, { Color = ColorSequence.new(C(90, 230, 255), C(255, 255, 255)), Rate = 20, Lifetime = NumberRange.new(1.5, 2.5), Speed = NumberRange.new(4, 8), EmissionDirection = Enum.NormalId.Right, Size = NumberSequence.new(1.2, 0), Shape = Enum.ParticleEmitterShape.Cylinder })
 	sign(m, cf.Position + Vector3.new(0, 26, 0), "King of the Hill", "Stand on top for free Chi", C(150, 240, 255), 190, 95)
 end
-function stations.petxp(m, cf)
-	local ring = disc(m, cf.Position + Vector3.new(0, 0.3, 0), 30, 0.4, C(255, 150, 210), { Material = Enum.Material.Neon, Transparency = 0.2 })
-	disc(m, cf.Position + Vector3.new(0, 0.4, 0), 26, 0.4, C(255, 236, 246))
+function stations.petxp(m, cf, mult)
+	mult = mult or 4
+	-- the x4 ground is pink; the higher ones are gold
+	local col = mult > 4 and C(255, 200, 70) or C(255, 150, 210)
+	local ring = disc(m, cf.Position + Vector3.new(0, 0.3, 0), 30, 0.4, col, { Material = Enum.Material.Neon, Transparency = 0.2 })
+	disc(m, cf.Position + Vector3.new(0, 0.4, 0), 26, 0.4, col:Lerp(C(255, 255, 255), 0.85))
 	for i = 0, 3 do
 		local a = i / 4 * math.pi + 0.4
-		disc(m, cf.Position + Vector3.new(math.cos(a) * 7, 0.6, -math.sin(a) * 7), 4, 0.4, C(255, 150, 210))
+		disc(m, cf.Position + Vector3.new(math.cos(a) * 7, 0.6, -math.sin(a) * 7), 4, 0.4, col)
 	end
-	disc(m, cf.Position + Vector3.new(0, 0.6, 3), 9, 0.4, C(255, 150, 210))
-	emitter(ring, { Color = ColorSequence.new(C(255, 150, 210), C(255, 255, 255)), Rate = 14, Lifetime = NumberRange.new(1.5, 2.5), Speed = NumberRange.new(3, 6), EmissionDirection = Enum.NormalId.Right, Size = NumberSequence.new(1, 0), Shape = Enum.ParticleEmitterShape.Cylinder })
-	sign(m, cf.Position + Vector3.new(0, 16, 0), "Pet Training Ground", "x4 pet XP", C(255, 190, 230), 190, 95)
+	disc(m, cf.Position + Vector3.new(0, 0.6, 3), 9, 0.4, col)
+	emitter(ring, { Color = ColorSequence.new(col, C(255, 255, 255)), Rate = 14 + (mult - 4) * 4, Lifetime = NumberRange.new(1.5, 2.5), Speed = NumberRange.new(3, 6), EmissionDirection = Enum.NormalId.Right, Size = NumberSequence.new(1, 0), Shape = Enum.ParticleEmitterShape.Cylinder })
+	sign(m, cf.Position + Vector3.new(0, 16, 0), mult > 4 and "Lotus Pet Training Ground" or "Pet Training Ground", ("x%d pet XP"):format(mult), col:Lerp(C(255, 255, 255), 0.3), 190, 95)
 end
 
 local function chestStand(parent, cf: CFrame, chest)
@@ -957,15 +960,15 @@ local function buildIsland(world, def)
 	table.insert(blocked, { at(math.pi * 0.5, 74), 22 })
 
 	-- stations in the gaps between paths and cardinals
-	local function station(kind, k, dist)
+	local function station(kind, k, dist, mult)
 		local a = math.pi / 8 + k * math.pi / 4
 		if angDist(a, pa) < 0.35 then
 			a += (angDist(a + 0.1, pa) > angDist(a, pa)) and 0.25 or -0.25
 		end
-		stations[kind](m, facing(a, dist))
+		stations[kind](m, facing(a, dist), mult)
 		table.insert(blocked, { at(a, dist), 20 })
 		if kind == "hill" or kind == "petxp" then
-			table.insert(zones, { kind = kind, pos = at(a, dist) + Vector3.new(0, kind == "hill" and 12 or 0, 0), r = kind == "hill" and 7 or 14 })
+			table.insert(zones, { kind = kind, pos = at(a, dist) + Vector3.new(0, kind == "hill" and 12 or 0, 0), r = kind == "hill" and 7 or 14, mult = mult })
 		end
 	end
 	if def.id == 1 then
@@ -982,8 +985,8 @@ local function buildIsland(world, def)
 	if def.id == Config.HILL_ISLAND then
 		station("hill", 3, 58)
 	end
-	if def.id == Config.PETXP_ISLAND then
-		station("petxp", 3, 58)
+	if Config.PET_TRAINERS[def.id] then
+		station("petxp", 3, 58, Config.PET_TRAINERS[def.id])
 	end
 
 	-- mountains on the rim (cardinal directions that are not the sky path's), with a waterfall pond
@@ -1805,7 +1808,7 @@ end
 function World.zoneAt(pos: Vector3): string?
 	for _, z in zones do
 		if (Vector3.new(pos.X, z.pos.Y, pos.Z) - z.pos).Magnitude < z.r and pos.Y > z.pos.Y - 2 and pos.Y < z.pos.Y + 14 then
-			return z.kind
+			return z.kind, z.mult
 		end
 	end
 	return nil

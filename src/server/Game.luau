@@ -343,7 +343,7 @@ R.Train.OnServerEvent:Connect(function(player: Player, kind: any, isAuto: any)
 		end
 	end
 	Game.stat(d, "strikes", 1)
-	petXp(player, d, st.petZone and 4 or 1)
+	petXp(player, d, st.petZone or 1) -- petZone is the training ground's multiplier (x4, x6)
 
 	-- pick the move (cycles through the style's three attacks / blade slashes)
 	local style = Util.byId(Config.styles, d.style)
@@ -1396,8 +1396,8 @@ task.spawn(function()
 					Game.teleport(p, 1, true)
 				end
 				-- zones
-				local zone = World.zoneAt(pos)
-				st.petZone = zone == "petxp"
+				local zone, zoneMult = World.zoneAt(pos)
+				st.petZone = zone == "petxp" and (zoneMult or 4) or nil
 				if zone == "hill" then
 					local gain = Util.chiIncome(d) * 4
 					d.chi += gain
@@ -1405,7 +1405,7 @@ task.spawn(function()
 					p:SetAttribute("chi", d.chi)
 					R.Fx:FireClient(p, "hill", gain)
 				elseif zone == "petxp" then
-					petXp(p, d, 6)
+					petXp(p, d, (zoneMult or 4) * 1.5) -- standing still: x4 ground gives 6 a tick, x6 gives 9
 				end
 				if World.sellAt(pos) and d.might > 0 then
 					Game.sell(p, d)

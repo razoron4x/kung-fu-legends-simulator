@@ -668,6 +668,7 @@ Config.BOMB_RADIUS = 26
 Config.AMBIENT_ORBS = 11 -- Chi and Coin orbs lying around each island
 Config.HILL_ISLAND = 3 -- King of the Hill zone: stand on it for passive Chi
 Config.PETXP_ISLAND = 4 -- pet training ground: x4 pet XP
+Config.PET_TRAINERS = { [4] = 4, [7] = 6 } -- island -> pet XP multiplier of its training ground (v34: x6 on Golden Lotus Heaven)
 Config.DUEL_HP = 100
 
 return Config
