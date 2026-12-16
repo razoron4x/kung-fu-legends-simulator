@@ -12,6 +12,7 @@ local Game = require(script.Parent.Game)
 local Data = require(script.Parent.Data)
 require(script.Parent.Trade)
 require(script.Parent.Social)
+require(script.Parent.Friends)
 local Events = require(script.Parent.Events)
 local Boards = require(script.Parent.Boards)
 

@@ -660,14 +660,14 @@ function stations.altar(m, cf)
 	disc(m, cf.Position + Vector3.new(0, 1.3, 0), 20, 0.4, C(60, 60, 90))
 	for i, id in Config.elementOrder do
 		local el = Config.elements[id]
-		local a = i / 6 * math.pi * 2
+		local a = i / #Config.elementOrder * math.pi * 2
 		local p = cf.Position + Vector3.new(math.cos(a) * 9.5, 0, math.sin(a) * 9.5)
 		P({ Size = Vector3.new(2, 9, 2), Position = p + Vector3.new(0, 5.7, 0), Color = STONE, CanCollide = true }, m)
 		local orb = P({ Shape = Enum.PartType.Ball, Size = Vector3.one * 3, Position = p + Vector3.new(0, 12, 0), Color = el.c1, Material = Enum.Material.Neon }, m)
 		emitter(orb, { Color = ColorSequence.new(el.c1, el.c2), Rate = 8, Lifetime = NumberRange.new(0.8, 1.3), Speed = NumberRange.new(1, 3), Size = NumberSequence.new(1, 0), SpreadAngle = Vector2.new(180, 180) })
 	end
 	crystal(m, cf.Position + Vector3.new(0, 1.2, 0), C(255, 255, 255), 1.1)
-	sign(m, cf.Position + Vector3.new(0, 22, 0), "Altar of Elements", "Master the six elements", C(160, 255, 220), 190, 95)
+	sign(m, cf.Position + Vector3.new(0, 22, 0), "Altar of Elements", "Master the nine elements", C(160, 255, 220), 190, 95)
 	padAt(m, (cf * CFrame.new(0, 0, -19)).Position, C(160, 255, 220), "altar")
 end
 function stations.wheel(m, cf)
@@ -1170,10 +1170,15 @@ local function buildIsland(world, def)
 end
 
 -- ===== sky paths: a climb of clouds from each island up to the next, all the way round the tower.
--- Cloud kinds: normal, moving, vanishing, ash (sinks under you), bomb.
+-- Cloud kinds: normal, moving, moving_fade (moves and fades in/out), vanish, ash (sinks under you), bomb.
 local clouds = {}
 local function cloud(parent, pos: Vector3, size: number, kind: string)
-	local col = kind == "bomb" and C(255, 196, 140) or kind == "ash" and C(96, 92, 110) or kind == "vanish" and C(255, 214, 236) or kind == "moving" and C(190, 232, 255) or C(255, 255, 255)
+	local col = kind == "bomb" and C(255, 130, 75)
+		or kind == "ash" and C(96, 92, 110)
+		or kind == "vanish" and C(255, 214, 236)
+		or kind == "moving_fade" and C(175, 195, 255)
+		or kind == "moving" and C(190, 232, 255)
+		or C(255, 255, 255)
 	local p = disc(parent, pos, size, 1.6, col, { CanCollide = true, CanTouch = true, Name = "Cloud" })
 	-- one-way platform: every client lets its own character rise through it from below (see Main.client)
 	p:SetAttribute("TopOff", 0.8)
@@ -1249,7 +1254,7 @@ local function skyPaths(world)
 		local dir = Vector3.new(1, 0, 0)
 		local gcf = CFrame.lookAt(def.pos + dir * (RA - 16), def.pos + dir * RA)
 		torii(m, gcf, C(240, 64, 64), 16)
-		sign(m, (gcf * CFrame.new(0, 27, 0)).Position, "Sky Path to " .. nxt.name, ("Rank %s  +  x%d Jump"):format(Config.ranks[nxt.rank].name, nxt.jumps), C(255, 230, 90), 340, 220)
+		sign(m, (gcf * CFrame.new(0, 27, 0)).Position, "Sky Path to " .. nxt.name, ("Open to everyone  +  x%d Jump"):format(nxt.jumps), C(255, 230, 90), 340, 220)
 		local skyChest = Config.chestById["sky" .. i]
 
 		-- layer plan: how many N-jump and (N-1)-jump layers add up to the rise exactly
@@ -1375,6 +1380,11 @@ local function skyPaths(world)
 		end
 
 		local function smallTree(pos: Vector3)
+			if th.tree == "mushroom" then
+				P({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(5, 1.4, 1.4), CFrame = CFrame.new(pos + Vector3.new(0, 2.5, 0)) * CFrame.Angles(0, 0, math.pi / 2), Color = C(240, 235, 255), CanCollide = false }, m)
+				P({ Shape = Enum.PartType.Ball, Size = Vector3.new(6.5, 3, 6.5), Position = pos + Vector3.new(0, 5.2, 0), Color = rng:NextNumber() < 0.5 and th.leaf or th.leaf2, Material = Enum.Material.Neon, Transparency = 0.1, CanCollide = false }, m)
+				return
+			end
 			P({ Size = Vector3.new(1.2, 6, 1.2), Position = pos + Vector3.new(0, 3, 0), Color = C(110, 74, 60), CanCollide = false }, m)
 			if th.tree == "pine" then
 				for t = 0, 1 do
@@ -1446,7 +1456,8 @@ local function skyPaths(world)
 				isles[rng:NextInteger(1, #layerNodes)] = 24
 				isles[rng:NextInteger(1, #layerNodes)] = 24
 			end
-			local steady = L <= (i == 1 and 3 or 1) or L >= K - 1 or ks[L + 1] == N
+			local steady = L <= (i == 1 and 3 or 1) or L >= K - 1 or L == GATE
+			local hardStep = ks[L + 1] == N
 			for j, n in layerNodes do
 				if isles[j] then
 					miniIsle(n.p, isles[j], L == GATE):SetAttribute("Row", L)
@@ -1454,14 +1465,22 @@ local function skyPaths(world)
 					local kind = "normal"
 					local roll = rng:NextNumber()
 					if not steady then
-						if roll < 0.08 then
+						-- v34: the climbs to Moonwell Sanctum (5) and Golden Lotus Heaven (6) are the most dangerous
+						local moveR = ({ 0.08, 0.14, 0.16, 0.18, 0.18, 0.19 })[i] or 0.19
+						local fadeMoveR = ({ 0.04, 0.08, 0.10, 0.12, 0.14, 0.15 })[i] or 0.15
+						local bombR = ({ 0, 0.06, 0.10, 0.16, 0.23, 0.26 })[i] or 0.26
+						local vanishR = hardStep and (i >= 5 and 0.04 or 0) or (i == 1 and 0.06 or i >= 5 and 0.12 or 0.07)
+						local ashR = hardStep and 0 or (i == 1 and 0.05 or 0.06)
+						if roll < vanishR then
 							kind = "vanish"
-						elseif roll < 0.15 then
+						elseif roll < vanishR + ashR then
 							kind = "ash"
-						elseif i >= 3 and roll < 0.25 then
+						elseif roll < vanishR + ashR + moveR then
 							kind = "moving"
-						elseif i >= 3 and roll < 0.25 + (i == 4 and 0.14 or 0.03) then
-							kind = "bomb" -- the highest climb is seeded with them
+						elseif roll < vanishR + ashR + moveR + fadeMoveR then
+							kind = "moving_fade"
+						elseif roll < vanishR + ashR + moveR + fadeMoveR + bombR then
+							kind = "bomb"
 						end
 					end
 					cloud(m, n.p - Vector3.new(0, 0.8, 0), 16, kind):SetAttribute("Row", L)
@@ -1491,8 +1510,29 @@ local function skyPaths(world)
 			for _, cl in clouds do
 				cl.t += dt
 				local target = cl.home
-				if cl.kind == "moving" then
-					target = cl.home + Vector3.new(math.sin(cl.t * 0.9) * 6, 0, math.cos(cl.t * 0.9) * 6)
+				if cl.kind == "moving" or cl.kind == "moving_fade" then
+					target = cl.home + Vector3.new(math.sin(cl.t * 1.05) * 8, 0, math.cos(cl.t * 1.05) * 8)
+					if cl.kind == "moving_fade" then
+						-- 6s cycle: 2.2s solid, 1.2s fading warning (still solid), 1.7s gone (passable), 0.9s fading back in
+						local ph = cl.t % 6
+						local tr = 0
+						local gone = false
+						if ph >= 2.2 and ph < 3.4 then
+							tr = 0.25 + (ph - 2.2) / 1.2 * 0.55
+						elseif ph >= 3.4 and ph < 5.1 then
+							tr = 1
+							gone = true
+						elseif ph >= 5.1 then
+							tr = 0.75 * (1 - (ph - 5.1) / 0.9)
+						end
+						if math.abs(cl.part.Transparency - tr) > 0.02 or cl.part.CanCollide == gone then
+							cl.part.Transparency = tr
+							cl.part.CanCollide = not gone
+							for _, pf in cl.puffs do
+								pf.part.Transparency = tr
+							end
+						end
+					end
 				elseif cl.kind == "ash" then
 					local sink = cl.touched and math.min(9, (os.clock() - cl.touched) * 4.5) or 0
 					if cl.touched and os.clock() - cl.touched > 3.5 then
@@ -1500,17 +1540,16 @@ local function skyPaths(world)
 					end
 					target = cl.home - Vector3.new(0, sink, 0)
 				elseif cl.kind == "bomb" then
-					-- bomb cloud: the fuse starts when you land on it. It turns red and beeps, the beeps speed up,
-					-- then it blows up and throws anyone still close (the client picks sideways, up or down). It
-					-- comes back a few seconds later. The whole fuse is 2.4 seconds, so moving on at once is safe.
+					-- v34 bomb cloud: a quick BOMB_FUSE (0.7s) fuse when touched, then a big BOMB_RADIUS blast. Running off
+					-- the cloud and using two air jumps at once just clears it; hesitate and you are thrown.
 					local age = cl.touched and os.clock() - cl.touched
 					local state = "idle"
 					if age then
-						if age < 0.5 then
+						if age < 0.12 then
 							state = "flashA"
-						elseif age < 2.4 then
-							state = math.floor((age - 0.5) * (3 + age * 3)) % 2 == 0 and "flashB" or "flashA"
-						elseif age < 8 then
+						elseif age < Config.BOMB_FUSE then
+							state = math.floor((age - 0.12) * (12 + age * 22)) % 2 == 0 and "flashB" or "flashA"
+						elseif age < 6.5 then
 							state = "gone"
 						else
 							cl.touched = nil
@@ -1520,14 +1559,14 @@ local function skyPaths(world)
 						cl.state = state
 						local gone = state == "gone"
 						if state == "flashA" then
-							R.Fx:FireAllClients("bombbeep", cl.part.Position, 1 + (age or 0) * 0.35)
+							R.Fx:FireAllClients("bombbeep", cl.part.Position, 1.2 + (age or 0) * 1.4)
 						elseif gone then
 							R.Fx:FireAllClients("bombblast", cl.part.Position)
 						end
 						if gone then
 							local ex = Instance.new("Explosion")
 							ex.Position = cl.part.Position
-							ex.BlastRadius = 14
+							ex.BlastRadius = Config.BOMB_RADIUS
 							ex.BlastPressure = 0
 							ex.DestroyJointRadiusPercent = 0
 							ex.Parent = workspace
@@ -1565,7 +1604,7 @@ local function skyPaths(world)
 		end
 	end)
 	for _, cl in clouds do
-		if cl.kind ~= "moving" then
+		if cl.kind == "vanish" or cl.kind == "ash" or cl.kind == "bomb" then
 			cl.part.Touched:Connect(function(hit)
 				if not cl.touched and hit.Parent and hit.Parent:FindFirstChildOfClass("Humanoid") then
 					cl.touched = os.clock()

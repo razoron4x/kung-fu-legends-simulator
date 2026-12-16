@@ -18,6 +18,7 @@ local C = Color3.fromRGB
 local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
 local rng = Random.new()
 local localPlayer = Players.LocalPlayer
+Vfx.musicVol = 0.3 -- music slider in the menu, 0 to 1
 Vfx.soundOn = not RunService:IsStudio() -- Studio test runs are silent unless a clip session turns sound on
 
 local fx = Instance.new("Folder")

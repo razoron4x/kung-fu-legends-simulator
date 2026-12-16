@@ -76,7 +76,10 @@ local function refresh(stat: string)
 			end
 		end)
 		if not ok then
-			storeWorks = false
+			local s = tostring(err)
+			if s:find("403") or s:find("Studio access") then
+				storeWorks = false
+			end
 		end
 	end
 	table.sort(rows, function(a, b)

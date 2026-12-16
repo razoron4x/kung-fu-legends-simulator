@@ -159,7 +159,9 @@ function Game.grant(player: Player, d, r, scale: number?): string
 		end
 	end
 	if eggDef then
-		Game.hatch(player, d, eggDef)
+		for _ = 1, r.eggCount or 1 do
+			Game.hatch(player, d, eggDef)
+		end
 		table.insert(parts, eggDef.name)
 	end
 	if r.restore then
@@ -664,13 +666,9 @@ function Game.teleport(player: Player, id: number, force: boolean?)
 	if not d or not def then
 		return false, "No such island"
 	end
-	if not force then
-		if d.rank < def.rank then
-			return false, ("Reach rank %s to enter %s"):format(Config.ranks[def.rank].name, def.name)
-		end
-		if not found(d, id) then
-			return false, "Climb to " .. def.name .. " once to unlock travel"
-		end
+	-- no rank requirement, but an island must be discovered (climbed to) before you can travel to it
+	if not force and id ~= 1 and not found(d, id) then
+		return false, "Climb the sky path to discover " .. def.name .. " first"
 	end
 	local c = player.Character
 	if not c then
@@ -934,6 +932,82 @@ function actions.daily_restore(player, d)
 	return actions.store(player, d, "streak_restore")
 end
 
+-- ===== daily quests: three a day, the same three for a player all day (seeded by day and UserId)
+function Game.rollQuests(player: Player, d)
+	local today = os.time() // 86400
+	if d.questDay == today and type(d.quests) == "table" and #d.quests > 0 then
+		return false
+	end
+	local pool = table.clone(Config.quests)
+	local rng = Random.new(today * 7919 + player.UserId % 100000)
+	for i = #pool, 2, -1 do
+		local j = rng:NextInteger(1, i)
+		pool[i], pool[j] = pool[j], pool[i]
+	end
+	d.quests = {}
+	for i = 1, math.min(Config.QUESTS_PER_DAY, #pool) do
+		local def = pool[i]
+		table.insert(d.quests, { id = def.id, base = d.stats[def.stat] or 0, claimed = false })
+	end
+	d.questDay = today
+	return true
+end
+function actions.quests(player, d)
+	Game.rollQuests(player, d)
+	return true
+end
+function actions.quest_claim(player, d, i)
+	Game.rollQuests(player, d)
+	local q = type(i) == "number" and d.quests[i]
+	if not q then
+		return false, "No such quest"
+	end
+	if q.claimed then
+		return false, "Already claimed"
+	end
+	local p, g = Util.questProgress(d, q)
+	if p < g then
+		return false, ("Not done yet: %d / %d"):format(p, g)
+	end
+	q.claimed = true
+	local def = Util.questDef(q.id)
+	R.Fx:FireClient(player, "chest", "daily")
+	return true, ("Quest done! %s"):format(Game.grant(player, d, def.reward))
+end
+function actions.quest_bonus(player, d)
+	Game.rollQuests(player, d)
+	local s = Util.questBonusState(d, os.time())
+	if s.claimed then
+		return false, "Today's bonus is claimed. New quests tomorrow!"
+	elseif not s.ready then
+		return false, "Finish all three quests first"
+	end
+	local reward = Config.questBonus[s.day]
+	d.questStreak = s.streak + 1
+	d.questLast = os.time() // 86400
+	R.Fx:FireClient(player, "chest", "daily")
+	return true, ("Quest streak day %d: %s"):format(d.questStreak, Game.grant(player, d, reward))
+end
+
+-- ===== one-time reward for joining the game's Roblox group (Roblox cannot see likes, so likes are never rewarded)
+function actions.group_reward(player, d)
+	if Config.GROUP_ID == 0 then
+		return false, "Our group opens soon. Check back!"
+	end
+	if d.flags.groupReward then
+		return false, "You already got the group reward. Thanks for joining!"
+	end
+	local ok, inGroup = pcall(player.IsInGroup, player, Config.GROUP_ID)
+	if not ok then
+		return false, "Could not check the group right now. Try again soon."
+	elseif not inGroup then
+		return false, "Join the group first, then press CLAIM"
+	end
+	d.flags.groupReward = true
+	R.Fx:FireClient(player, "chest", "group")
+	return true, "Thanks for joining! " .. Game.grant(player, d, Config.GROUP_REWARD)
+end
+
 -- ===== boss arena pads
 function actions.arena_tp(player, d, back)
 	local c = player.Character
@@ -1135,6 +1209,7 @@ MarketplaceService.ProcessReceipt = function(info)
 		if product.productId ~= 0 and product.productId == info.ProductId then
 			Game.notify(player, "Thank you! " .. Game.grant(player, d, product), "good")
 			Game.sync(player)
+			Data.saveSoon(player, true)
 			return Enum.ProductPurchaseDecision.PurchaseGranted
 		end
 	end
@@ -1186,6 +1261,9 @@ R.Do.OnServerInvoke = function(player: Player, action: any, arg: any)
 	end
 	local ok, msg = fn(player, d, arg)
 	Game.sync(player)
+	if ok and action ~= "auto" and action ~= "boards" and action ~= "arena_tp" and action ~= "travel" and action ~= "sell_tp" and action ~= "store" then
+		Data.saveSoon(player, action == "rankup" or action == "element" or action == "code")
+	end
 	return ok, msg
 end
 
@@ -1223,7 +1301,7 @@ end
 
 function Game.join(player: Player)
 	local d = Data.load(player)
-	if not player.Parent then
+	if not d or not player.Parent then
 		return
 	end
 	state[player] = { tokens = 3, tokenT = now(), lastT = 0, combo = 0, moveI = 0, lastKind = nil, starT = 0, fullT = 0, auto = false }
@@ -1237,6 +1315,9 @@ function Game.join(player: Player)
 		Game.offline(player, d, os.time() - d.lastSeen, 6)
 	end
 	Game.sync(player)
+	if Data.didFailLoad(player) then
+		Game.notify(player, "Cloud save failed to load. Rejoin before playing so your saved rank stays safe.", "bad")
+	end
 	player.CharacterAdded:Connect(function(c)
 		onChar(player, c)
 	end)
@@ -1263,7 +1344,7 @@ task.spawn(function()
 				local pos = h.Position
 				local isl = World.islandAt(pos)
 				if isl and isl.id ~= d.island and not st.duel then
-					if d.rank < isl.rank then
+					if false then
 						Game.notify(p, ("%s needs rank %s"):format(isl.name, Config.ranks[isl.rank].name), "bad")
 						Game.teleport(p, d.island, true)
 					else
@@ -1312,6 +1393,20 @@ task.spawn(function()
 				end
 				d.stats.time = (d.stats.time or 0) + 1
 				d.stats.jump = math.max(d.stats.jump or 0, math.floor(pos.Y - here.pos.Y))
+				-- daily quests: roll at midnight, and say so the moment one is finished
+				if Game.rollQuests(p, d) then
+					Game.sync(p)
+				end
+				for _, q in d.quests do
+					if not q.claimed and not q.told then
+						local prog, goal = Util.questProgress(d, q)
+						if prog >= goal then
+							q.told = true
+							Game.notify(p, "Quest done: " .. Util.questDef(q.id).text .. "! Claim it in REWARDS > QUESTS.", "good")
+							Game.sync(p)
+						end
+					end
+				end
 			end
 		end
 	end

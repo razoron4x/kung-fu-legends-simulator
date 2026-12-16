@@ -69,7 +69,8 @@ end
 local screen = Instance.new("ScreenGui")
 screen.Name = "GameUI"
 screen.ResetOnSpawn = false
-screen.IgnoreGuiInset = true
+-- phones: keep the game UI below Roblox's own top bar (menu/chat buttons)
+screen.IgnoreGuiInset = not game:GetService("UserInputService").TouchEnabled
 screen.DisplayOrder = 5
 screen.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screen.Parent = playerGui
@@ -86,6 +87,31 @@ ctx.hud = Hud.build(app, ctx)
 local hud = ctx.hud
 ctx.panels = Panels.build(app, ctx)
 local panels = ctx.panels
+
+-- phones: smaller, nearer world billboards so signs and boss bars stop piling up over the HUD
+do
+	local UIS = game:GetService("UserInputService")
+	if UIS.TouchEnabled and not UIS.KeyboardEnabled then
+		local function tune(d)
+			if not d:IsA("BillboardGui") or d:GetAttribute("mobileTuned") then
+				return
+			end
+			local s = d.Size
+			local studSized = s.X.Scale > 0
+			local bigPixels = s.X.Offset >= 250
+			if not (studSized or bigPixels) then
+				return -- small floating numbers stay as they are
+			end
+			d:SetAttribute("mobileTuned", true)
+			d.MaxDistance = math.min(d.MaxDistance, bigPixels and 220 or 110)
+			d.Size = UDim2.new(s.X.Scale * 0.6, s.X.Offset * 0.6, s.Y.Scale * 0.6, s.Y.Offset * 0.6)
+		end
+		for _, d in workspace:GetDescendants() do
+			tune(d)
+		end
+		workspace.DescendantAdded:Connect(tune)
+	end
+end
 
 local function hrp()
 	return player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -530,10 +556,11 @@ R.Fx.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 			if dist < 150 then
 				Vfx.sound("rbxasset://sounds/impact_explosion_03.mp3", 0.8)
 			end
-			if dist < 17 then
-				-- caught in the blast: thrown sideways, launched up or slammed down, at random
+			if dist < Config.BOMB_RADIUS then
+				-- caught in the blast: thrown outwards, launched up or slammed down, at random
+				local flat = Vector3.new(root.Position.X - a.X, 0, root.Position.Z - a.Z)
 				local ang = math.random() * math.pi * 2
-				local side = Vector3.new(math.cos(ang), 0, math.sin(ang))
+				local side = flat.Magnitude > 1 and flat.Unit or Vector3.new(math.cos(ang), 0, math.sin(ang))
 				local roll = math.random(3)
 				local v = roll == 1 and side * 85 + Vector3.new(0, 35, 0) or roll == 2 and side * 15 + Vector3.new(0, 120, 0) or side * 30 + Vector3.new(0, -110, 0)
 				hum:ChangeState(Enum.HumanoidStateType.Freefall)
@@ -837,3 +864,31 @@ R.Demo.OnClientEvent:Connect(function(what, args)
 end)
 
 hud.setAuto(false)
+
+-- ===== background music: free Roblox-made tracks, looped as a playlist, follows the Sound setting
+task.spawn(function()
+	local list = { 9043656661, 1836039989, 9043656044, 106588436672968, 1847032373, 83697719339009, 113554213644551, 1848298444, 9043796484 }
+	local music = Instance.new("Sound")
+	music.Name = "BgMusic"
+	music.Volume = 0.18 * Vfx.musicVol
+	music.Parent = game:GetService("SoundService")
+	local i = 0
+	while true do
+		if Vfx.soundOn then
+			i = i % #list + 1
+			music.SoundId = "rbxassetid://" .. list[i]
+			music:Play()
+			local ended = false
+			local c = music.Ended:Connect(function() ended = true end)
+			local t = os.clock()
+			while not ended and os.clock() - t < 240 and Vfx.soundOn do
+				music.Volume = 0.18 * Vfx.musicVol
+				task.wait(0.2)
+			end
+			c:Disconnect()
+			music:Stop()
+		else
+			task.wait(2)
+		end
+	end
+end)

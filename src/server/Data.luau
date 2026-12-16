@@ -7,6 +7,13 @@ local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
 
 local Data = {}
 local profiles: { [Player]: any } = {}
+local loadFailed: { [Player]: boolean } = {}
+local saving: { [Player]: boolean } = {}
+local releasing: { [Player]: boolean } = {}
+local dirty: { [Player]: boolean } = {}
+local pendingSave: { [Player]: boolean } = {}
+local lastSaveT: { [Player]: number } = {}
+local SAVE_COOLDOWN = 6
 local store
 do
 	local ok, s = pcall(function()
@@ -26,6 +33,7 @@ local function defaults()
 		pets = {}, equipped = {}, nextUid = 1,
 		boosts = { coins = 0, chi = 0, autosell = 0 }, auto = 300, chests = {}, streak = 0,
 		spinDay = 0, spinsUsed = 0, extraSpins = 0, dailyDay = 0, dailyLast = 0,
+		friendsOn = 0, quests = {}, questDay = 0, questStreak = 0, questLast = 0,
 		skin = nil, skins = {}, codes = {}, lastSeen = 0, tut = 1, auraHide = false, flags = {}, testFlags = {},
 		stats = { might = 0, coins = 0, chi = 0, bossHits = 0, bossKills = 0, duels = 0, clones = 0, hatched = 0, evolves = 0, jump = 0, strikes = 0, time = 0, sold = 0 },
 	}
@@ -41,33 +49,60 @@ local function fill(dst, src)
 	end
 end
 
+local function isAccessError(err: any): boolean
+	local s = tostring(err)
+	return s:find("403") ~= nil or s:find("Studio access") ~= nil
+end
+
 function Data.load(player: Player)
+	if profiles[player] then
+		return profiles[player]
+	end
 	local key = "u" .. player.UserId
 	local data
+	local okLoad = true
 	if store and storeWorks then
-		for _ = 1, 3 do
+		okLoad = false
+		for attempt = 1, 3 do
 			local ok, res = pcall(function()
 				return store:GetAsync(key)
 			end)
 			if ok then
 				data = res
+				okLoad = true
 				break
 			end
-			if tostring(res):find("403") or tostring(res):find("Studio access") then
+			if isAccessError(res) then
 				storeWorks = false
+				okLoad = true
 				break
 			end
-			task.wait(1.5)
+			warn(("[Data] Load attempt %d failed for %s (%d): %s"):format(attempt, player.Name, player.UserId, tostring(res)))
+			if attempt < 3 then
+				task.wait(1.5)
+			end
 		end
 	end
-	data = data or {}
+	if not player.Parent then
+		return nil
+	end
+	loadFailed[player] = not okLoad or nil
+	data = if type(data) == "table" then data else {}
 	fill(data, defaults())
+	data.rank = math.clamp(math.floor(tonumber(data.rank) or 1), 1, #Config.ranks)
 	profiles[player] = data
+	lastSaveT[player] = nil
 	return data
 end
 
+function Data.didFailLoad(player: Player): boolean
+	return loadFailed[player] == true
+end
+
 function Data.reset(player: Player)
+	loadFailed[player] = nil
 	profiles[player] = defaults()
+	dirty[player] = true
 	return profiles[player]
 end
 
@@ -75,45 +110,113 @@ function Data.get(player: Player)
 	return profiles[player]
 end
 
-function Data.save(player: Player)
+function Data.save(player: Player, isClosing: boolean?): boolean
 	local data = profiles[player]
-	if not data or not store or not storeWorks then
-		return
+	if not data or not store or not storeWorks or loadFailed[player] then
+		return false
 	end
+	while saving[player] do
+		task.wait(0.05)
+	end
+	data = profiles[player]
+	if not data or not storeWorks or loadFailed[player] then
+		return false
+	end
+	saving[player] = true
+	dirty[player] = nil
 	data.lastSeen = os.time()
-	for _ = 1, 3 do
+	local retries = isClosing and 0.5 or 1.5
+	for attempt = 1, 3 do
 		local ok, err = pcall(function()
 			store:SetAsync("u" .. player.UserId, data)
 		end)
 		if ok then
-			return
+			lastSaveT[player] = os.clock()
+			saving[player] = nil
+			return true
 		end
-		if tostring(err):find("403") then
+		if isAccessError(err) then
 			storeWorks = false
-			return
+			saving[player] = nil
+			return false
 		end
-		task.wait(1.5)
+		warn(("[Data] Save attempt %d failed for %s (%d): %s"):format(attempt, player.Name, player.UserId, tostring(err)))
+		if attempt < 3 then
+			task.wait(retries)
+		end
 	end
+	dirty[player] = true
+	saving[player] = nil
+	return false
+end
+
+-- Schedule a save for critical milestones (like rank-ups) without exceeding DataStore's 6s per-key cooldown.
+function Data.saveSoon(player: Player, immediate: boolean?)
+	if not profiles[player] or not store or not storeWorks or loadFailed[player] or releasing[player] then
+		return
+	end
+	dirty[player] = true
+	if pendingSave[player] then
+		return
+	end
+	local elapsed = if lastSaveT[player] then (os.clock() - lastSaveT[player]) else SAVE_COOLDOWN
+	local delaySecs = if immediate and elapsed >= SAVE_COOLDOWN and not saving[player]
+		then 0
+		else math.max(0.1, SAVE_COOLDOWN - elapsed)
+	pendingSave[player] = true
+	task.delay(delaySecs, function()
+		pendingSave[player] = nil
+		if profiles[player] and not releasing[player] and dirty[player] then
+			Data.save(player, false)
+		end
+	end)
 end
 
 function Data.release(player: Player)
-	Data.save(player)
+	if releasing[player] then
+		return
+	end
+	releasing[player] = true
+	Data.save(player, true)
 	profiles[player] = nil
+	loadFailed[player] = nil
+	dirty[player] = nil
+	pendingSave[player] = nil
+	lastSaveT[player] = nil
+	releasing[player] = nil
 end
 
 task.spawn(function()
 	while true do
-		task.wait(90)
+		task.wait(60)
+		local list = {}
 		for p in profiles do
-			task.spawn(Data.save, p)
+			if not releasing[p] then
+				table.insert(list, p)
+			end
+		end
+		for _, p in list do
+			if profiles[p] and not releasing[p] and not saving[p] then
+				task.spawn(Data.save, p, false)
+			end
 			task.wait(0.2)
 		end
 	end
 end)
 
 game:BindToClose(function()
+	local list = {}
 	for p in profiles do
-		Data.save(p)
+		if not releasing[p] then
+			table.insert(list, p)
+		end
+	end
+	for _, p in list do
+		task.spawn(Data.release, p)
+	end
+	local deadline = os.clock() + 25
+	while (next(profiles) ~= nil or next(saving) ~= nil) and os.clock() < deadline do
+		task.wait(0.05)
 	end
 end)
 

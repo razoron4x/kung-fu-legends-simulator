@@ -148,7 +148,43 @@ function Util.G(data): number
 	if Util.has(data, "premium") then
 		m *= Config.PREMIUM.mult
 	end
+	m *= 1 + Util.friendBoost(data)
 	return m
+end
+
+-- ===== daily quests. data.quests = { { id, base, claimed } } for the day data.questDay.
+function Util.questDef(id: string)
+	return Util.byId(Config.quests, id)
+end
+function Util.questProgress(data, q): (number, number)
+	local def = Util.questDef(q.id)
+	if not def then
+		return 0, 1
+	end
+	return math.clamp(((data.stats and data.stats[def.stat]) or 0) - (q.base or 0), 0, def.goal), def.goal
+end
+-- the bonus for finishing all of today's quests: which day of the 7 day track it is, and whether it is ready
+function Util.questBonusState(data, nowSecs: number)
+	local today = nowSecs // 86400
+	local claimedToday = (data.questLast or 0) == today
+	local chain = ((data.questLast or 0) == today - 1 or claimedToday) and (data.questStreak or 0) or 0
+	local nextStreak = claimedToday and chain or chain + 1
+	local all = (data.questDay or 0) == today and #(data.quests or {}) > 0
+	for _, q in data.quests or {} do
+		local p, g = Util.questProgress(data, q)
+		if p < g then
+			all = false
+		end
+	end
+	return {
+		streak = chain, day = (nextStreak - 1) % #Config.questBonus + 1,
+		claimed = claimedToday, ready = all and not claimedToday,
+	}
+end
+
+-- Friend Boost: the server sets data.friendsOn to the number of Roblox friends in the same server
+function Util.friendBoost(data): number
+	return math.min(tonumber(data.friendsOn) or 0, Config.FRIEND_MAX) * Config.FRIEND_BOOST
 end
 
 function Util.cap(data): number
@@ -156,7 +192,7 @@ function Util.cap(data): number
 		return math.huge
 	end
 	local belt = Util.byId(Config.belts, data.belt)
-	return math.floor((belt and belt.cap or 300) * Util.G(data))
+	return math.floor((belt and belt.cap or 250) * Util.G(data))
 end
 
 -- per-strike multiplier on top of G: training ring, combo (0..1 doubles), Dual Flow
@@ -260,7 +296,7 @@ function Util.rankPrice(data, rankIndex: number): number
 		return math.huge
 	end
 	local cut = Util.elementSum(data, "rankDiscount") + Util.elementCount(data) * Config.ELEMENT_RANK_CUT
-	return math.floor(r.cost * (1 - math.min(0.6, cut)))
+	return math.floor(r.cost * (1 - math.min(0.35, cut)))
 end
 function Util.clonePrice(data, pet): number
 	local def = Config.petById[pet.id]
