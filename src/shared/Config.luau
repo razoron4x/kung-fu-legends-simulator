@@ -595,7 +595,7 @@ Config.passes = {
 	{ id = "islands", name = "Permanent Islands", desc = "Keep your islands when you rank up.", robux = 499, passId = 2121377106 },
 	{ id = "vip", name = "VIP", desc = "x1.2 everything, +1 pet slot and +1 daily wheel spin, forever. Same perks as Roblox Premium.", robux = 349, passId = 2121652919 },
 	-- v35: placeholder id (0) until Aaron creates the pass on Roblox; the store says "opens at launch" until then
-	{ id = "lucky", name = "Lucky Hatch", desc = "x2 chance for the rare pets in every egg, forever. Stacks with Lucky Potions.", robux = 399, passId = 0 },
+	{ id = "lucky", name = "Lucky Hatch", desc = "x2 chance for the rare pets in every egg, forever. Stacks with Lucky Potions.", robux = 399, passId = 2126550598 },
 }
 Config.products = {
 	{ id = "gems_s", name = "400 Gems", robux = 49, productId = 3744652342, gems = 400 },
@@ -610,13 +610,13 @@ Config.products = {
 	{ id = "skin_oni_warlord", name = "Oni Warlord Skin", robux = 299, productId = 3744654609, skin = "oni_warlord", hidden = true },
 	{ id = "skin_void_emperor", name = "Void Emperor Skin", robux = 499, productId = 3744654698, skin = "void_emperor", hidden = true },
 	-- v35: placeholder ids (0) until Aaron creates the products on Roblox
-	{ id = "lucky_potion", name = "Lucky Potion", robux = 49, productId = 0, boost = "luck", secs = 1800, desc = "30 min of x2 chance for the rare pets in every egg. Stacks with the Lucky Hatch pass." },
-	{ id = "power_hour", name = "Power Hour", robux = 99, productId = 0, boosts = { coins = 3600, chi = 3600 }, desc = "1 hour of x2 Coins AND x2 Chi at the same time." },
+	{ id = "lucky_potion", name = "Lucky Potion", robux = 49, productId = 3746654461, boost = "luck", secs = 1800, desc = "30 min of x2 chance for the rare pets in every egg. Stacks with the Lucky Hatch pass." },
+	{ id = "power_hour", name = "Power Hour", robux = 99, productId = 3746654622, boosts = { coins = 3600, chi = 3600 }, desc = "1 hour of x2 Coins AND x2 Chi at the same time." },
 	-- season pass products (shown in the SEASON window). The pass is a product, not a game pass, because it
 	-- has to be bought again each season.
-	{ id = "season_premium", name = "Season Pass", robux = 399, productId = 0, seasonPremium = true, hidden = true },
-	{ id = "season_plus", name = "Season Pass + 10 Tiers", robux = 899, productId = 0, seasonPremium = true, seasonTiers = 10, hidden = true },
-	{ id = "season_tiers5", name = "+5 Season Tiers", robux = 149, productId = 0, seasonTiers = 5, hidden = true },
+	{ id = "season_premium", name = "Season Pass", robux = 399, productId = 3746654014, seasonPremium = true, hidden = true },
+	{ id = "season_plus", name = "Season Pass + 10 Tiers", robux = 899, productId = 3746654141, seasonPremium = true, seasonTiers = 10, hidden = true },
+	{ id = "season_tiers5", name = "+5 Season Tiers", robux = 149, productId = 3746654321, seasonTiers = 5, hidden = true },
 }
 -- ===== v35 Season Pass: a free track and a premium track (bought per season with the season_premium product).
 -- Season XP comes from play (strikes, selling, hatching, boss hits, time trained, capped per day) and from Daily
