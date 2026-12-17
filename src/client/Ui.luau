@@ -346,9 +346,40 @@ function Ui.tabs(parent, list, onPick, props)
 	return select
 end
 
+-- true when the gui and every gui above it are shown (a closed window keeps its size, so size alone says nothing)
+function Ui.onScreen(gui: Instance): boolean
+	local g = gui
+	while g do
+		if g:IsA("GuiObject") then
+			if not g.Visible then
+				return false
+			end
+		elseif g:IsA("LayerCollector") then
+			return g.Enabled
+		else
+			return false
+		end
+		g = g.Parent
+	end
+	return false
+end
+
+-- spinning 3D previews: only the ones on screen re-render, and the on-screen check runs a few times a second
+-- instead of every frame, which matters on phones
+local live, liveCheck = {}, 0
 RunService.RenderStepped:Connect(function(dt)
-	for _, p in previews do
-		if p.vp.Parent and p.vp.AbsoluteSize.X > 0 then
+	liveCheck -= dt
+	if liveCheck <= 0 then
+		liveCheck = 0.25
+		table.clear(live)
+		for _, p in previews do
+			if p.vp.Parent and Ui.onScreen(p.vp) then
+				table.insert(live, p)
+			end
+		end
+	end
+	for _, p in live do
+		if p.vp.Parent then
 			p.t += dt * p.spin
 			local d = p.radius * 1.25 * p.zoom + 1
 			p.cam.CFrame = CFrame.new(p.center + Vector3.new(math.sin(p.t) * d, p.radius * p.tilt, math.cos(p.t) * d), p.center)

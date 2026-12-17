@@ -27,6 +27,8 @@ local MENU = {
 	{ "trade", "TRADE", "orange", "trade" }, { "boards", "TOP", "pink", "crown" },
 	{ "store", "STORE", "yellow", "gems" }, { "settings", "MENU", "grey", "gear" },
 }
+-- menu buttons left off the compact (phone) layout; they are still reachable from the SHOP and MENU windows
+local MOBILE_HIDDEN = { styles = true, pets = true, auras = true, boards = true }
 local HINTS = {
 	"Click to swing your blade and fill your belt with Might!",
 	"Belt full! Press SELL NOW to turn Might into Coins.",
@@ -121,14 +123,27 @@ function Hud.build(app, ctx)
 	end)
 
 	-- ===== right: menu buttons, two columns
+	-- Phones get six buttons instead of ten so the column stays clear of Roblox's jump button: Kung Fu, Pets
+	-- and Auras are tabs inside the SHOP, and TOP moved into the MENU window.
+	local list = MENU
+	if compact then
+		list = {}
+		for _, m in MENU do
+			if not MOBILE_HIDDEN[m[1]] then
+				table.insert(list, m)
+			end
+		end
+	end
 	local menu = new("Frame", { Name = "Menu", Position = UDim2.new(1, -12, 0.5, -36), AnchorPoint = Vector2.new(1, 0.5), Size = UDim2.fromOffset(170, 430), BackgroundTransparency = 1 }, root)
 	new("UIGridLayout", { CellSize = UDim2.fromOffset(78, 78), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Right }, menu)
 	hud.menu = {}
-	shrink(menu, 1.15)
 	if compact then
-		menu.Position = UDim2.new(1, -2, 0.5, -56) -- hard against the right edge
+		-- three rows, sitting in the upper half of the right edge, well above the jump button
+		menu.Size = UDim2.fromOffset(170, 254)
+		menu.Position = UDim2.new(1, -2, 0.5, -120)
+		shrink(menu, 1.1) -- a touch smaller than before (1.15), still an easy thumb target
 	end
-	for i, m in MENU do
+	for i, m in list do
 		local b = Ui.button(menu, { Name = m[1], Text = "", Color = m[3], LayoutOrder = i, Radius = 18, Click = function()
 			ctx.open(m[1])
 		end })
@@ -599,11 +614,28 @@ function Hud.build(app, ctx)
 		-- optional scroll banner behind the text (island unlock); skipped if the art is missing
 		local banner = plate and Icons.image("unlock_banner")
 		if banner then
-			new("ImageLabel", { Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(820, 294), BackgroundTransparency = 1, Image = banner, ScaleType = Enum.ScaleType.Fit, ZIndex = 34 }, t)
+			-- the scroll stays hidden until its picture has fully loaded, then fades in, so a phone never shows a
+			-- blurry half-loaded banner. The art is also fetched at start-up (Preload), so normally it is instant.
+			local img = new("ImageLabel", { Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(820, 294), BackgroundTransparency = 1, Image = banner, ImageTransparency = 1, ScaleType = Enum.ScaleType.Fit, ZIndex = 34 }, t)
+			local function reveal()
+				Ui.tween(img, 0.15, { ImageTransparency = 0 })
+			end
+			if img.IsLoaded then
+				img.ImageTransparency = 0
+			else
+				local c
+				c = img:GetPropertyChangedSignal("IsLoaded"):Connect(function()
+					if img.IsLoaded then
+						c:Disconnect()
+						reveal()
+					end
+				end)
+			end
 		end
 		local s = new("UIScale", { Scale = 0.3 }, t)
 		Ui.tween(s, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
-		task.delay(1.6, function()
+		-- the unlock moment holds a little longer than a plain message so the banner can be read
+		task.delay(plate and 2.6 or 1.6, function()
 			Ui.tween(s, 0.2, { Scale = 0 })
 			task.wait(0.2)
 			t:Destroy()
