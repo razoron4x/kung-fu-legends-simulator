@@ -332,6 +332,7 @@ function Panels.build(app, ctx)
 		local pane = Ui.card(frame, { Position = UDim2.new(0.6, 6, 0, 0), Size = UDim2.new(0.4, -6, 1, 0) }, C(70, 120, 214))
 		local holder
 		local cells, sig, selected = {}, nil, nil
+		local lastList -- the list from the last refresh, so picking a cell does not rebuild (and re-sort) it
 		local self = { frame = frame }
 		local bucket = { frame = frame, items = {} }
 		table.insert(tiered, bucket)
@@ -343,7 +344,7 @@ function Panels.build(app, ctx)
 			holder = new("Frame", { Size = UDim2.new(1, -20, 1, -16), Position = UDim2.fromOffset(10, 8), BackgroundTransparency = 1 }, pane)
 			new("UIListLayout", { Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Center }, holder)
 			local entry
-			for _, e in spec.list() do
+			for _, e in lastList or spec.list() do
 				if tostring(spec.key(e)) == selected then
 					entry = e
 				end
@@ -399,8 +400,52 @@ function Panels.build(app, ctx)
 		end
 		self.select = select
 
+		-- one grid cell. Cells are kept by key and reused, so a re-sort (new pet, level up) only moves them
+		local function makeCell(e, key)
+			local b = new("TextButton", { Text = "", AutoButtonColor = false, BackgroundColor3 = C(214, 232, 255) }, grid)
+			Ui.corner(b, 14)
+			local stroke = Ui.stroke(b, 3, Ui.INK)
+			local rar = spec.rarity and spec.rarity(e)
+			local fx
+			if rar then
+				local before = #bucket.items
+				tierFx(b, rar, bucket.items)
+				if #bucket.items > before then
+					fx = bucket.items[#bucket.items]
+				end
+			end
+			local box = new("Frame", { Size = UDim2.new(1, -8, 1, -30), Position = UDim2.fromOffset(4, 2), BackgroundTransparency = 1 }, b)
+			spec.art(e)(box)
+			local tagBack = new("Frame", { Size = UDim2.new(1, 0, 0, 26), Position = UDim2.new(0, 0, 1, -26), BackgroundColor3 = Ui.INK }, b)
+			Ui.corner(tagBack, 12)
+			local tag = Ui.text(tagBack, { Size = UDim2.new(1, -6, 1, 0), Position = UDim2.fromOffset(3, 0), Text = "", TextScaled = true, Outline = false })
+			new("UITextSizeConstraint", { MaxTextSize = 16 }, tag)
+			local check = Ui.icon(b, "check", 26, { Position = UDim2.new(1, -24, 0, -4), Visible = false })
+			local shade = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Ui.INK, BackgroundTransparency = 0.45, Visible = false }, b)
+			Ui.corner(shade, 14)
+			Ui.icon(shade, "lock", 40, { Position = UDim2.fromScale(0.5, 0.42), AnchorPoint = Vector2.new(0.5, 0.5) })
+			b.Activated:Connect(function()
+				select(key)
+			end)
+			return { button = b, stroke = stroke, tag = tag, check = check, shade = shade, back = tagBack, rar = rar, fx = fx }
+		end
+
+		local function paint(c, e, key)
+			local st = spec.cell(e)
+			c.tag.Text = st.tag or ""
+			c.tag.TextColor3 = st.tagColor or Ui.WHITE
+			c.check.Visible = st.state == "owned" or st.state == "equipped"
+			c.shade.Visible = st.state == "locked"
+			c.button.BackgroundColor3 = st.state == "equipped" and C(170, 255, 150) or (st.back or (c.rar and Ui.WHITE) or C(214, 232, 255))
+			c.back.BackgroundColor3 = st.state == "equipped" and C(40, 146, 34) or Ui.INK
+			c.stroke.Color = key == selected and Ui.GOLD or Ui.INK
+			c.stroke.Thickness = key == selected and 5 or 3
+		end
+
+		local building = 0
 		function self.refresh()
 			local list = spec.list()
+			lastList = list
 			local keys = {}
 			for i, e in list do
 				keys[i] = tostring(spec.key(e))
@@ -408,48 +453,76 @@ function Panels.build(app, ctx)
 			local newSig = table.concat(keys, ",")
 			if newSig ~= sig then
 				sig = newSig
-				for _, c in cells do
-					c.button:Destroy()
+				building += 1
+				local token = building
+				-- drop the cells that left the list, keep the rest
+				local keep = {}
+				for _, k in keys do
+					keep[k] = true
 				end
-				cells = {}
-				table.clear(bucket.items)
-				for i, e in list do
-					local key = keys[i]
-					local b = new("TextButton", { Text = "", AutoButtonColor = false, BackgroundColor3 = C(214, 232, 255), LayoutOrder = i }, grid)
-					Ui.corner(b, 14)
-					local stroke = Ui.stroke(b, 3, Ui.INK)
-					local rar = spec.rarity and spec.rarity(e)
-					if rar then
-						tierFx(b, rar, bucket.items)
+				for k, c in cells do
+					if not keep[k] then
+						c.button:Destroy()
+						if c.fx then
+							local at = table.find(bucket.items, c.fx)
+							if at then
+								table.remove(bucket.items, at)
+							end
+						end
+						cells[k] = nil
 					end
-					local box = new("Frame", { Size = UDim2.new(1, -8, 1, -30), Position = UDim2.fromOffset(4, 2), BackgroundTransparency = 1 }, b)
-					spec.art(e)(box)
-					local tagBack = new("Frame", { Size = UDim2.new(1, 0, 0, 26), Position = UDim2.new(0, 0, 1, -26), BackgroundColor3 = Ui.INK }, b)
-					Ui.corner(tagBack, 12)
-					local tag = Ui.text(tagBack, { Size = UDim2.new(1, -6, 1, 0), Position = UDim2.fromOffset(3, 0), Text = "", TextScaled = true, Outline = false })
-					new("UITextSizeConstraint", { MaxTextSize = 16 }, tag)
-					local check = Ui.icon(b, "check", 26, { Position = UDim2.new(1, -24, 0, -4), Visible = false })
-					local shade = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Ui.INK, BackgroundTransparency = 0.45, Visible = false }, b)
-					Ui.corner(shade, 14)
-					Ui.icon(shade, "lock", 40, { Position = UDim2.fromScale(0.5, 0.42), AnchorPoint = Vector2.new(0.5, 0.5) })
-					b.Activated:Connect(function()
-						select(key)
-					end)
-					cells[key] = { button = b, stroke = stroke, tag = tag, check = check, shade = shade, back = tagBack, rar = rar }
 				end
-				if not selected or not cells[selected] then
+				if not selected or not keep[selected] then
 					selected = spec.default and spec.default(list) or keys[1]
 				end
-			end
-			for i, e in list do
-				local c = cells[keys[i]]
-				local st = spec.cell(e)
-				c.tag.Text = st.tag or ""
-				c.tag.TextColor3 = st.tagColor or Ui.WHITE
-				c.check.Visible = st.state == "owned" or st.state == "equipped"
-				c.shade.Visible = st.state == "locked"
-				c.button.BackgroundColor3 = st.state == "equipped" and C(170, 255, 150) or (st.back or (c.rar and Ui.WHITE) or C(214, 232, 255))
-				c.back.BackgroundColor3 = st.state == "equipped" and C(40, 146, 34) or Ui.INK
+				-- the first screenful is made now; the rest follow a batch per frame so a long list opens at once
+				local made = 0
+				for i, e in list do
+					local key = keys[i]
+					local c = cells[key]
+					if not c then
+						if made >= 24 then
+							break
+						end
+						made += 1
+						c = makeCell(e, key)
+						cells[key] = c
+					end
+					c.button.LayoutOrder = i
+					paint(c, e, key)
+				end
+				if made >= 24 then
+					task.defer(function()
+						local n = 0
+						for i, e in list do
+							if token ~= building then
+								return
+							end
+							local key = keys[i]
+							if not cells[key] then
+								cells[key] = makeCell(e, key)
+								n += 1
+								if n % 12 == 0 then
+									task.wait()
+									if token ~= building then
+										-- a newer refresh took over; it will make whatever is still missing
+										return
+									end
+								end
+							end
+							local c = cells[key]
+							c.button.LayoutOrder = i
+							paint(c, e, key)
+						end
+					end)
+				end
+			else
+				for i, e in list do
+					local c = cells[keys[i]]
+					if c then
+						paint(c, e, keys[i])
+					end
+				end
 			end
 			select(selected)
 		end
@@ -773,7 +846,25 @@ function Panels.build(app, ctx)
 			drawRanks()
 		end
 	end
-	shopSelect = Ui.tabs(shop.body, { { "blades", "BLADES", 100 }, { "belts", "BELTS", 92 }, { "kungfu", "KUNG FU", 110 }, { "clothes", "CLOTHES", 112 }, { "auras", "AURAS", 92 }, { "skills", "SKILLS", 100 }, { "ranks", "RANKS", 92 } }, function(id)
+	-- phones have no PETS button on the HUD, so the shop gets a PETS tab that opens the pets window; the tabs are
+	-- a little narrower there to make room for it
+	local compact = ctx.hud and ctx.hud.compact
+	local shopTabs = { { "blades", "BLADES", 100 }, { "belts", "BELTS", 92 }, { "kungfu", "KUNG FU", 110 }, { "clothes", "CLOTHES", 112 }, { "auras", "AURAS", 92 }, { "skills", "SKILLS", 100 }, { "ranks", "RANKS", 92 } }
+	if compact then
+		shopTabs = { { "blades", "BLADES", 86 }, { "belts", "BELTS", 76 }, { "kungfu", "KUNG FU", 96 }, { "clothes", "CLOTHES", 98 }, { "auras", "AURAS", 80 }, { "pets", "PETS", 70 }, { "skills", "SKILLS", 84 }, { "ranks", "RANKS", 78 } }
+		buyAll.Size = UDim2.fromOffset(100, 42)
+		buyAll.Position = UDim2.new(1, -104, 0, 0)
+	end
+	shopSelect = Ui.tabs(shop.body, shopTabs, function(id)
+		if id == "pets" then
+			-- keep the shop's own tab lit for next time, then hand over to the pets window
+			local back = shopTab
+			task.defer(function()
+				shopSelect(back)
+				ctx.open("pets")
+			end)
+			return
+		end
 		shopTab = id
 		for pid, page in shopPages do
 			page.Visible = pid == id
@@ -890,16 +981,22 @@ function Panels.build(app, ctx)
 		act("equip_best")
 	end })
 	local function sortedPets()
-		local list = table.clone(S().pets)
+		local d = S()
+		local list = table.clone(d.pets)
 		local eq = {}
-		for _, uid in S().equipped do
+		for _, uid in d.equipped do
 			eq[uid] = true
+		end
+		-- work each pet's power out once, not on every comparison (a big pet list sorts thousands of times)
+		local power = {}
+		for _, p in list do
+			power[p] = Util.petPower(p, d)
 		end
 		table.sort(list, function(a, b)
 			if (eq[a.uid] or false) ~= (eq[b.uid] or false) then
 				return eq[a.uid] == true
 			end
-			local pa, pb = Util.petPower(a, S()), Util.petPower(b, S())
+			local pa, pb = power[a], power[b]
 			if pa ~= pb then
 				return pa > pb
 			end
@@ -1702,7 +1799,7 @@ function Panels.build(app, ctx)
 				settings.refresh()
 			end } }
 		end
-		setRows.set({
+		local list = {
 			toggle("Sound", "Swings, hits and chimes.", Vfx.soundOn, function()
 				Vfx.soundOn = not Vfx.soundOn
 			end),
@@ -1719,7 +1816,14 @@ function Panels.build(app, ctx)
 			{ height = 62, title = "Altar, wheel and more", sub = "Fortune wheel, Old Master and duels are on the first island.", button = { "WHEEL", "yellow", function()
 				ctx.open("wheel")
 			end } },
-		})
+		}
+		-- phones have no TOP button on the HUD, so the leaderboards open from here
+		if ctx.hud and ctx.hud.compact then
+			table.insert(list, 1, { height = 62, title = "Top Ninjas", sub = "Leaderboards for the whole game.", button = { "TOP", "pink", function()
+				ctx.open("boards")
+			end } })
+		end
+		setRows.set(list)
 	end
 
 	-- ===================================================================== TRADE
@@ -2132,6 +2236,17 @@ function Panels.build(app, ctx)
 		hatchBusy = false
 		if pets.root.Visible then
 			pets.refresh()
+		end
+	end
+
+	-- builds the big catalogs while their windows are still closed, one per frame-gap, so the first open is
+	-- instant. Later opens only touch the cells that changed.
+	function P.warm()
+		for _, cat in { petCat, beltCat, bladeCat, kungfuCat, shopAuraCat, clothesCat, styleCat, auraCat, skinCat } do
+			if cat then
+				pcall(cat.refresh)
+				task.wait(0.2)
+			end
 		end
 	end
 

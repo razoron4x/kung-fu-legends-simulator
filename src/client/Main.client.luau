@@ -16,12 +16,15 @@ local Gear = require(script.Parent.Gear)
 local Pets = require(script.Parent.Pets)
 local Vfx = require(script.Parent.Vfx)
 local Anims = require(script.Parent.Anims)
+local Preload = require(script.Parent.Preload)
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local C = Color3.fromRGB
 
 local ctx = { player = player, R = R, auto = false, clipMode = false }
+-- start fetching the art right away so pictures are ready before the first window opens
+Preload.start()
 -- double-tap of any key (or a double-tap on a touch screen) skips whatever cutscene is playing
 ctx.skipped = Instance.new("BindableEvent")
 do
@@ -449,6 +452,7 @@ task.spawn(function()
 end)
 
 -- ===== remotes
+local warmed = false
 R.Sync.OnClientEvent:Connect(function(data, serverTime)
 	ctx.state = data
 	if serverTime then
@@ -459,6 +463,12 @@ R.Sync.OnClientEvent:Connect(function(data, serverTime)
 		fn(data)
 	end
 	panels.refreshVisible()
+	-- once the first data arrives, build the big lists (pets, blades, belts...) quietly in the background so
+	-- opening them later is instant instead of a short hitch
+	if not warmed then
+		warmed = true
+		task.delay(4, panels.warm)
+	end
 end)
 R.Notify.OnClientEvent:Connect(function(text, kind)
 	hud.toast(text, kind)
