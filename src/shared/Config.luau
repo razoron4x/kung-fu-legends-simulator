@@ -208,6 +208,56 @@ for i, s in SWORDS do
 	}
 end
 
+-- ===== PVP: open sparring and duels. Your gear sets your HP and how hard you hit, but only a little:
+-- a brand new player takes about 10 hits from another new player, and 3 to 5 from a maxed account.
+-- power (0..1) comes from how far up each ladder you are, so the next island over is only slightly stronger.
+Config.PVP = {
+	BASE_HP = 100, -- a new player
+	BONUS_HP = 60, -- added at max belt and rank (so 160 HP at the top)
+	BASE_DMG = 10, -- a balanced blade hit from a new player
+	DMG_SCALE = 1.8, -- a maxed account hits 1 + 1.8 = 2.8x as hard (28 with a balanced blade)
+	RANK_TOP = 15, -- ranks past this add no more PVP power
+	WRATH = 1.2, -- the Wrath karma skill against players
+	BLOCK_CUT = 0.25, -- a block lets this share of a hit from the front through
+	BLOCK_MAX = 3, -- seconds you can hold a block
+	BLOCK_COOLDOWN = 1.5, -- after letting go (or running out)
+	GUARD_BREAK_COOLDOWN = 2.5, -- after a heavy blow breaks your guard
+	GUARD_BREAK_CUT = 0.6, -- share of a guard-breaking hit that goes through the block
+	STAR_DMG = 0.6, -- a throwing star in a duel, as a share of a balanced hit
+}
+-- fighting styles. Every blade has one (picked from its shape); Kung Fu is its own style.
+-- dmg = hit multiplier, rate = seconds between hits that can hurt a player, reach in studs.
+-- moves = the blade's slashes in order (the last one is the finisher), speed = animation speed.
+Config.FIGHT = {
+	balanced = { name = "Balanced", desc = "Steady hits at a steady pace.", dmg = 1, rate = 0.55, reach = 10, speed = 1, col = C(150, 220, 255),
+		moves = { { "Rising Cut", "slashR" }, { "Crosswind", "slashL" }, { "Heaven Splitter", "overhead" } } },
+	swift = { name = "Swift", desc = "Light, fast cuts. The quickest hits in the game.", dmg = 0.8, rate = 0.38, reach = 9, speed = 1.3, col = C(140, 255, 190),
+		moves = { { "Flicker Cut", "slashR" }, { "Back Flicker", "slashL" }, { "Needle Rush", "slashR" }, { "Wind Step", "slashL" } } },
+	heavy = { name = "Heavy", desc = "Slow, crushing blows. Knocks foes back and breaks their guard.", dmg = 1.3, rate = 0.85, reach = 10, speed = 0.8, col = C(255, 150, 90),
+		knock = 55, guardBreak = true,
+		moves = { { "Crushing Arc", "overhead" }, { "Iron Sweep", "slashR" }, { "Earthbreaker", "overhead" } } },
+	reach = { name = "Long Reach", desc = "Long sweeping arcs that hit from further away.", dmg = 1.05, rate = 0.65, reach = 14, speed = 0.9, col = C(210, 170, 255),
+		moves = { { "Reaping Arc", "slashL" }, { "Moon Reach", "slashR" }, { "Skyline Cleave", "overhead" } } },
+	kungfu = { name = "Kung Fu", desc = "Quick strikes. Every 5th strike is a finisher that hits hard and breaks guards.", dmg = 0.85, rate = 0.5, reach = 9, speed = 1, col = C(255, 220, 110),
+		finisher = 1.8, knock = 40 },
+}
+local FIGHT_WORDS = {
+	{ "heavy", { "Cleaver", "Greatsword", "Greatblade", "Executioner", "Breaker", "Log", "Soulrender", "Blade of Legends" } },
+	{ "reach", { "Nodachi", "Odachi", "Glaive", "Scythe", "Staffblade", "Reaver" } },
+	{ "swift", { "Tanto", "Rapier", "Kris", "Wakizashi", "Saber", "Reed", "Fang" } },
+}
+for _, sw in Config.swords do
+	local fight
+	for _, group in FIGHT_WORDS do
+		for _, word in group[2] do
+			if not fight and string.find(sw.name, word, 1, true) then
+				fight = group[1]
+			end
+		end
+	end
+	sw.fight = fight or (sw.w >= 0.75 and "heavy") or (sw.w <= 0.3 and "swift") or "balanced"
+end
+
 -- ===== belts: five per island. cap = how much Might you can carry before selling. price in Coins.
 local BELTS = {
 	{ "white", "White Sash", C(245, 245, 245) }, { "yellow", "Yellow Sash", C(255, 220, 70) }, { "green", "Green Sash", C(90, 210, 100) },
@@ -566,7 +616,7 @@ Config.karma = {
 	dark = {
 		name = "Path of Shadow", col = C(200, 70, 120),
 		skills = {
-			{ id = "wrath", name = "Wrath", desc = "x2 damage in duels and on bosses.", karma = 50, souls = 10 },
+			{ id = "wrath", name = "Wrath", desc = "x2 damage on bosses, +20% damage against players.", karma = 50, souls = 10 },
 			{ id = "reaper", name = "Soul Reaper", desc = "x2 Souls from every source.", karma = 150, souls = 30 },
 			{ id = "greed", name = "Demon's Greed", desc = "x2 Coins when selling.", karma = 400, souls = 80 },
 		},
@@ -760,7 +810,6 @@ Config.HILL_ISLAND = 3 -- King of the Hill zone: stand on it for passive Chi
 Config.PROGRESSION = 0.8
 Config.PETXP_ISLAND = 4 -- pet training ground: x4 pet XP
 Config.PET_TRAINERS = { [4] = 4, [7] = 6 } -- island -> pet XP multiplier of its training ground (v34: x6 on Golden Lotus Heaven)
-Config.DUEL_HP = 100
 
 -- v34: earned Gems follow Config.PROGRESSION too (chests, wheel, daily calendar, quests, the group reward).
 -- Codes, dev products and Gem prices are left alone. Shown texts are rewritten so they match what is paid.

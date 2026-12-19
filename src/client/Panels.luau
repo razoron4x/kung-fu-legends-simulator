@@ -578,6 +578,7 @@ function Panels.build(app, ctx)
 			D.line("Chi per strike", "+" .. Util.fmt(e.chi * Util.G(d)))
 			D.line("Rarity", Config.rarity[e.rarity].name, Config.rarity[e.rarity].color)
 			D.line("Finisher", e.moves[#e.moves][1])
+			D.line("PVP hit", tostring(Util.pvpDamage({ sword = d.sword, style = e.id, belt = d.belt, rank = d.rank }, "fist")) .. " damage", Config.FIGHT.kungfu.col)
 			local lvl = Util.styleLevel(d, e.id)
 			if d.styles[e.id] then
 				local need = lvl < Config.STYLE_MASTERY_MAX and Config.masteryNeed(lvl + 1) or nil
@@ -737,8 +738,13 @@ function Panels.build(app, ctx)
 				if kind == "sword" then
 					D.line("Might per swing", "+" .. Util.fmt(e.might * Util.G(d)))
 					D.line("Needs belt", Config.belts[e.needBelt].name, beltIndex() >= e.needBelt and C(150, 255, 150) or C(255, 150, 150))
+					local fight = Config.FIGHT[e.fight]
+					D.line("Fighting style", fight.name, fight.col)
+					D.line("PVP hit", tostring(Util.pvpDamage({ sword = e.id, style = d.style, belt = d.belt, rank = d.rank }, "blade")) .. " damage", fight.col)
+					D.note(fight.desc)
 				else
 					D.line("Carries", Util.fmt(e.cap * Util.G(d)) .. " Might")
+					D.line("PVP health", tostring(Util.pvpHp({ belt = e.id, rank = d.rank })) .. " HP", C(150, 255, 150))
 					D.note("How much Might you can carry before you sell. Better belts also unlock better blades and Kung Fu.")
 				end
 				local price = kind == "sword" and Util.swordPrice(d, e) or e.price

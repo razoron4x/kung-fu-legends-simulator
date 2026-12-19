@@ -165,18 +165,16 @@ local function strikeOnce(isAuto)
 		end
 		return
 	end
+	if player:GetAttribute("blocking") then
+		return -- no strikes while you hold a block
+	end
 	lastStrike = now
 	R.Train:FireServer(mode, isAuto == true or nil)
 	local style = Util.byId(Config.styles, player:GetAttribute("style") or "wanderer")
-	moveI = moveI % (mode == "fist" and #style.moves or 3) + 1
-	local anim, name
-	if mode == "fist" then
-		local mv = style.moves[moveI]
-		name, anim = mv[1], mv[2]
-	else
-		anim = ({ "slashR", "slashL", "overhead" })[moveI]
-		name = ({ "Rising Cut", "Crosswind", "Heaven Splitter" })[moveI]
-	end
+	-- Kung Fu cycles the style's five moves; a blade cycles its fighting style's slashes (Config.FIGHT)
+	local moves = mode == "fist" and style.moves or Util.fight({ sword = player:GetAttribute("sword") }, "blade").moves
+	moveI = moveI % #moves + 1
+	local name, anim = moves[moveI][1], moves[moveI][2]
 	Vfx.strike(player, mode, anim, name, ctx.lastCombo or 0, false)
 	ctx.petsJoin(player)
 end
@@ -205,6 +203,34 @@ local function throwStar()
 	end
 end
 
+-- ===== block (PVP): hold G, the gamepad's left trigger, or the BLOCK button
+local blockHeld = false
+local function setBlock(on: boolean)
+	if on == blockHeld then
+		return
+	end
+	blockHeld = on
+	R.Block:FireServer(on)
+end
+ctx.setBlock = setBlock
+hud.block.MouseButton1Down:Connect(function()
+	setBlock(true)
+end)
+hud.block.MouseButton1Up:Connect(function()
+	setBlock(false)
+end)
+hud.block.MouseLeave:Connect(function()
+	setBlock(false)
+end)
+-- the server ends a block after a few seconds; let go so the next press starts a fresh one
+player:GetAttributeChangedSignal("blocking"):Connect(function()
+	local on = player:GetAttribute("blocking") == true
+	hud.setBlocking(on)
+	if not on then
+		blockHeld = false
+	end
+end)
+
 -- ===== input
 local freshJump = false
 UserInputService.InputBegan:Connect(function(input, processed)
@@ -230,10 +256,17 @@ UserInputService.InputBegan:Connect(function(input, processed)
 			strikeOnce(false)
 		elseif input.KeyCode == Enum.KeyCode.E then
 			throwStar()
+		elseif input.KeyCode == Enum.KeyCode.G then
+			setBlock(true)
 		end
+	elseif input.KeyCode == Enum.KeyCode.ButtonL2 then
+		setBlock(true)
 	end
 end)
 UserInputService.InputEnded:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.G or input.KeyCode == Enum.KeyCode.ButtonL2 then
+		setBlock(false)
+	end
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.F then
 		holding = false
 	end
@@ -615,7 +648,7 @@ R.Fx.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 			ctx.call("duel_decline")
 		end)
 	elseif kind == "duelStart" then
-		hud.duelStart(a, b, c)
+		hud.duelStart(a, b, c, d)
 	elseif kind == "duelHp" then
 		hud.duelHp(a, b)
 		if c then
@@ -623,6 +656,28 @@ R.Fx.OnClientEvent:Connect(function(kind, a, b, c, d, e)
 		end
 	elseif kind == "duelEnd" then
 		hud.duelEnd(a)
+	elseif kind == "pvpHit" then
+		-- a: where, b: damage, c: tag (BLOCKED, GUARD BREAK!, FINISHER!), d: true when you were the one hit
+		local col = d and C(255, 90, 90) or (c == "BLOCKED" and C(150, 200, 255)) or C(255, 236, 120)
+		Vfx.textAt(a + Vector3.new(0, 2, 0), "-" .. tostring(b), col, c == "FINISHER!" and 34 or 28)
+		if c then
+			Vfx.textAt(a + Vector3.new(0, 4, 0), c, c == "BLOCKED" and C(150, 200, 255) or C(255, 170, 70), 22)
+		end
+		if c == "BLOCKED" then
+			Vfx.burst(a + Vector3.new(0, 1, 0), C(150, 210, 255), C(255, 255, 255), 8, 18, 0.9)
+		end
+		if d then
+			Vfx.shake(c == "GUARD BREAK!" and 0.9 or 0.4, 0.2)
+		end
+	elseif kind == "knock" then
+		local root = hrp()
+		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if root and hum then
+			hum:ChangeState(Enum.HumanoidStateType.Freefall)
+			root.AssemblyLinearVelocity = a
+		end
+	elseif kind == "guard" then
+		hud.toast(("Guard dropped. Block again in %.1fs"):format(b), "info")
 	end
 end)
 

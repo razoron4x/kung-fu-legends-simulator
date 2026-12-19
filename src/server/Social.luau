@@ -1,13 +1,16 @@
 -- Duels: challenge a player (or the Training Rival when you are alone). Both fighters go to the arena with
--- 100 HP; every strike that lands in range takes HP. Winner earns Souls and Karma.
+-- their PVP HP (100 for a new player, up to 160 with the best belt and rank); every strike that lands in range
+-- takes HP, using the same damage, fighting styles and blocking as open sparring (see Combat). Winner earns Souls and Karma.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
 local R = require(ReplicatedStorage.Shared.Remotes)
 local Data = require(script.Parent.Data)
 local Game = require(script.Parent.Game)
 local World = require(script.Parent.World)
+local Combat = require(script.Parent.Combat)
 
 local Social = {}
 local pending: { [Player]: { from: Player, t: number } } = {}
@@ -93,8 +96,14 @@ local function finish(s, winner)
 end
 
 local function start(a: Player, b)
-	local s = { a = a, b = b, hp = {}, live = false, t0 = os.clock() }
-	s.hp[a], s.hp[b] = Config.DUEL_HP, Config.DUEL_HP
+	local s = { a = a, b = b, hp = {}, max = {}, live = false, t0 = os.clock() }
+	-- each fighter brings their own PVP HP; the Training Rival matches yours
+	local da = Data.get(a)
+	local hpA = da and Util.pvpHp(da) or Config.PVP.BASE_HP
+	local db = b ~= "npc" and Data.get(b)
+	local hpB = b == "npc" and hpA or (db and Util.pvpHp(db) or Config.PVP.BASE_HP)
+	s.hp[a], s.hp[b] = hpA, hpB
+	s.max[a], s.max[b] = hpA, hpB
 	local spots = World.duelSpots
 	for i, f in { a, b } do
 		if f == "npc" then
@@ -108,7 +117,7 @@ local function start(a: Player, b)
 			end
 		end
 	end
-	send(s, "duelStart", nameOf(a), nameOf(b), Config.DUEL_HP)
+	send(s, "duelStart", nameOf(a), nameOf(b), hpA, hpB)
 	task.delay(3.2, function()
 		s.live = true
 	end)
@@ -137,8 +146,16 @@ local function start(a: Player, b)
 					s.rival:PivotTo(CFrame.lookAt(s.rivalPos, s.rivalPos + (to.Magnitude > 0.1 and to.Unit or Vector3.zAxis)))
 					if to.Magnitude < 11 and os.clock() - lastHit > 1.1 then
 						lastHit = os.clock()
-						s.hp[s.a] = math.max(0, s.hp[s.a] - 6)
-						send(s, "duelHp", s.hp[s.a], s.hp[s.b], s.rivalPos)
+						-- about 14 hits to beat you; a block from the front takes most of it
+						local dmg = math.floor(s.max[s.a] * 0.07 + 0.5)
+						if Combat.blocking(s.a) then
+							local toRival = (s.rivalPos - h.Position) * Vector3.new(1, 0, 1)
+							if toRival.Magnitude < 0.5 or h.CFrame.LookVector:Dot(toRival.Unit) > -0.1 then
+								dmg = math.max(1, math.floor(dmg * Config.PVP.BLOCK_CUT + 0.5))
+							end
+						end
+						s.hp[s.a] = math.max(0, s.hp[s.a] - dmg)
+						send(s, "duelHp", s.hp[s.a], s.hp[s.b], h.Position)
 						if s.hp[s.a] <= 0 then
 							finish(s, "npc")
 						end
@@ -152,11 +169,11 @@ local function start(a: Player, b)
 	end)
 end
 
--- strikes during a duel
-table.insert(Game.hooks.strike, function(player, d, kind)
+-- strikes during a duel: same damage, styles and blocking as open sparring, no need to face your foe
+table.insert(Game.hooks.strike, function(player, d, kind, isAuto, finisher)
 	local st = Game.state[player]
 	local s = st and st.duel
-	if not s or not s.live or s.done then
+	if isAuto or not s or not s.live or s.done or not Combat.ready(player, d, kind) then
 		return
 	end
 	local foe = s.a == player and s.b or s.a
@@ -165,16 +182,15 @@ table.insert(Game.hooks.strike, function(player, d, kind)
 	if not h or not fpos then
 		return
 	end
-	local reach = kind == "star" and 45 or 11
+	local reach = kind == "star" and 45 or Util.fight(d, kind).reach + 1
 	if (h.Position - fpos).Magnitude > reach then
 		return
 	end
-	local dmg = kind == "blade" and 4 or kind == "star" and 5 or 3
-	if d.kskills.wrath then
-		dmg *= 2
-	end
+	Combat.used(player)
+	local dmg, blocked, broke = Combat.resolve(d, kind, finisher, foe, h.Position)
 	s.hp[foe] = math.max(0, s.hp[foe] - dmg)
 	send(s, "duelHp", s.hp[s.a], s.hp[s.b], fpos)
+	Combat.feedback(player, foe, fpos, dmg, blocked, broke, d, kind, finisher, h.Position)
 	if s.hp[foe] <= 0 then
 		finish(s, player)
 	end

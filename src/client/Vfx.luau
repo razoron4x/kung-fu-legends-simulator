@@ -236,6 +236,15 @@ function Vfx.floatText(adorn: Instance, text: string, color: Color3, size: numbe
 	Debris:AddItem(bb, 1.1)
 end
 
+-- floating text at a spot in the world (PVP damage numbers)
+function Vfx.textAt(pos: Vector3, text: string, color: Color3, size: number?)
+	local at = Instance.new("Attachment")
+	at.WorldPosition = pos
+	at.Parent = workspace.Terrain
+	Vfx.floatText(at, text, color, size)
+	Debris:AddItem(at, 1.2)
+end
+
 -- ===== animation driver: keeps a Poser rig alive while strikes keep coming, then hands the body back
 local rigTimers: { [Model]: number } = {}
 local function play(char: Model, clip, speed: number?)
@@ -428,14 +437,16 @@ function Vfx.strike(player: Player, kind: string, anim: string, moveName: string
 	if not char or not hrp then
 		return
 	end
-	local clip = Anims[anim]
-	if clip then
-		play(char, clip, 1 + math.min(combo, 40) * 0.006)
-	end
 	local isLocal = player == localPlayer
 	local swordId, styleId = player:GetAttribute("sword"), player:GetAttribute("style")
 	local sw = swordId and Util.byId(Config.swords, swordId)
 	local st = styleId and Util.byId(Config.styles, styleId)
+	local clip = Anims[anim]
+	if clip then
+		-- Swift blades swing quicker, Heavy ones slower (Config.FIGHT)
+		local pace = kind == "blade" and Config.FIGHT[(sw and sw.fight) or "balanced"].speed or 1
+		play(char, clip, (1 + math.min(combo, 40) * 0.006) * pace)
+	end
 	local def = kind == "blade" and sw or st
 	local el = Config.elements[(def and def.element) or "spirit"]
 	if kind ~= "blade" and st and st.c1 then
