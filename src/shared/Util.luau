@@ -438,6 +438,57 @@ function Util.dailyState(data, nowSecs: number)
 	return { next = 1, canClaim = true, broken = true, lost = nextDay }
 end
 
+-- ===== PVP. g is any table with sword, belt, style and rank (saved data, or a player's attributes).
+local function ladder(list, id): number
+	local def = id and Util.byId(list, id)
+	return def and #list > 1 and (def.index - 1) / (#list - 1) or 0
+end
+
+-- how far up the ladders you are, 0 (new) .. 1 (maxed). kind picks the weapon that matters most.
+function Util.pvpPower(g, kind: string?): number
+	local P = Config.PVP
+	local sword, style = ladder(Config.swords, g.sword), ladder(Config.styles, g.style)
+	local belt = ladder(Config.belts, g.belt)
+	local rank = math.clamp(((g.rank or 1) - 1) / (P.RANK_TOP - 1), 0, 1)
+	local main, other = sword, style
+	if kind == "fist" then
+		main, other = style, sword
+	end
+	return main * 0.45 + other * 0.2 + belt * 0.15 + rank * 0.2
+end
+
+-- PVP health: belt and rank
+function Util.pvpHp(g): number
+	local P = Config.PVP
+	local belt = ladder(Config.belts, g.belt)
+	local rank = math.clamp(((g.rank or 1) - 1) / (P.RANK_TOP - 1), 0, 1)
+	return math.floor(P.BASE_HP + P.BONUS_HP * (belt * 0.6 + rank * 0.4) + 0.5)
+end
+
+-- the fighting style you use for this kind of strike ("blade" or "fist")
+function Util.fight(g, kind: string)
+	if kind == "fist" then
+		return Config.FIGHT.kungfu, "kungfu"
+	end
+	local sw = g.sword and Util.byId(Config.swords, g.sword)
+	local id = sw and sw.fight or "balanced"
+	return Config.FIGHT[id], id
+end
+
+-- one hit's damage before blocks and Wrath
+function Util.pvpDamage(g, kind: string, finisher: boolean?): number
+	local P = Config.PVP
+	if kind == "star" then
+		return math.floor(P.BASE_DMG * P.STAR_DMG * (1 + P.DMG_SCALE * Util.pvpPower(g, "blade")) + 0.5)
+	end
+	local f = Util.fight(g, kind)
+	local dmg = P.BASE_DMG * f.dmg * (1 + P.DMG_SCALE * Util.pvpPower(g, kind))
+	if finisher and f.finisher then
+		dmg *= f.finisher
+	end
+	return math.floor(dmg + 0.5)
+end
+
 function Util.petName(pet): string
 	local def = Config.petById[pet.id]
 	local evo = Config.EVOS[pet.evo or 0]

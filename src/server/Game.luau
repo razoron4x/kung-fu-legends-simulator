@@ -32,11 +32,25 @@ Game.root = root
 
 -- ===== replication
 local ATTRS = { "might", "coins", "chi", "gems", "souls", "karma", "path", "rank", "sword", "style", "aura", "belt", "island", "star", "auto", "auraHide", "skin" }
+-- PVP health follows your belt and rank (Util.pvpHp). Keeps the share of health you have left when it changes.
+local function applyHealth(player: Player, d)
+	local hp = Util.pvpHp(d)
+	player:SetAttribute("pvpHp", hp)
+	local c = player.Character
+	local hum = c and c:FindFirstChildOfClass("Humanoid")
+	if hum and hum.MaxHealth ~= hp and hum.Health > 0 then
+		local frac = math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
+		hum.MaxHealth = hp
+		hum.Health = math.max(1, hp * frac)
+	end
+end
+
 function Game.push(player: Player)
 	local d = Data.get(player)
 	if not d then
 		return
 	end
+	applyHealth(player, d)
 	for _, k in ATTRS do
 		player:SetAttribute(k, d[k])
 	end
@@ -92,9 +106,12 @@ local function applyHumanoid(player: Player)
 	local c = player.Character
 	local hum = c and c:FindFirstChildOfClass("Humanoid")
 	if d and hum then
-		hum.WalkSpeed = Config.RUN_SPEED * (1 + (d.skills.speed - 1) * 0.1)
+		-- holding a block (see Combat) halves your speed
+		local st = state[player]
+		hum.WalkSpeed = Config.RUN_SPEED * (1 + (d.skills.speed - 1) * 0.1) * (st and st.block and 0.5 or 1)
 		hum.UseJumpPower = true
 		hum.JumpPower = 55
+		applyHealth(player, d)
 	end
 end
 
@@ -233,7 +250,7 @@ function Game.tut(player: Player, d, step: number)
 end
 
 -- ===== training
-Game.hooks = { strike = {} } -- lists of callbacks, filled by Events (boss) and Social (duels)
+Game.hooks = { strike = {} } -- lists of callbacks, filled by Events (boss), Social (duels) and Combat (sparring)
 local function hook(name: string, ...)
 	for _, fn in Game.hooks[name] do
 		fn(...)
@@ -309,7 +326,7 @@ R.Train.OnServerEvent:Connect(function(player: Player, kind: any, isAuto: any)
 		Game.stat(d, "might", add)
 		player:SetAttribute("might", d.might)
 		R.Fx:FireAllClients("star", player, d.star, gain)
-		hook("strike", player, d, "star")
+		hook("strike", player, d, "star", isAuto == true)
 		return
 	end
 
@@ -366,17 +383,12 @@ R.Train.OnServerEvent:Connect(function(player: Player, kind: any, isAuto: any)
 	Game.stat(d, "strikes", 1)
 	petXp(player, d, st.petZone or 1) -- petZone is the training ground's multiplier (x4, x6)
 
-	-- pick the move (cycles through the style's three attacks / blade slashes)
+	-- pick the move: Kung Fu cycles through the style's five attacks, a blade through its fighting style's slashes
 	local style = Util.byId(Config.styles, d.style)
-	st.moveI = (st.moveI % (kind == "fist" and #style.moves or 3)) + 1
-	local moveName, anim
-	if kind == "fist" then
-		local mv = style.moves[st.moveI]
-		moveName, anim = mv[1], mv[2]
-	else
-		anim = ({ "slashR", "slashL", "overhead" })[st.moveI]
-		moveName = ({ "Rising Cut", "Crosswind", "Heaven Splitter" })[st.moveI]
-	end
+	local moves = kind == "fist" and style.moves or Util.fight(d, "blade").moves
+	st.moveI = (st.moveI % #moves) + 1
+	local moveName, anim = moves[st.moveI][1], moves[st.moveI][2]
+	local finisher = st.moveI == #moves
 	local pos = hrp.Position
 	for _, other in Players:GetPlayers() do
 		local oh = root(other)
@@ -385,25 +397,8 @@ R.Train.OnServerEvent:Connect(function(player: Player, kind: any, isAuto: any)
 		end
 	end
 	R.Combo:FireClient(player, st.combo, comboFrac, flow, gainShown, kind, rmult, moveName, full)
-	hook("strike", player, d, kind)
-	-- open sparring: outside the safe plazas a strike hurts another player standing right in front of you
-	if not st.duel and not World.safeAt(hrp.Position) and not World.arenaAt(hrp.Position) then
-		for _, other in Players:GetPlayers() do
-			local oh = other ~= player and root(other)
-			local hum = oh and oh.Parent:FindFirstChildOfClass("Humanoid")
-			local ost = state[other]
-			if oh and hum and hum.Health > 0 and not (ost and ost.duel) and not World.safeAt(oh.Position) then
-				local off = oh.Position - hrp.Position
-				if off.Magnitude < 9 and hrp.CFrame.LookVector:Dot(off.Unit) > 0.2 then
-					hum:TakeDamage(kind == "blade" and 12 or 9)
-					if hum.Health <= 0 then
-						Game.notify(player, "You knocked out " .. other.DisplayName .. "!", "good")
-						Game.notify(other, player.DisplayName .. " knocked you out. The plaza in the middle of each island is safe.", "info")
-					end
-				end
-			end
-		end
-	end
+	-- duels (Social) and open sparring (Combat) hook in here to hurt other players
+	hook("strike", player, d, kind, isAuto == true, finisher)
 end)
 
 -- ===== actions

@@ -357,6 +357,24 @@ function Hud.build(app, ctx)
 		hud.strike.inst.Size = UDim2.fromOffset(120, 120)
 		hud.strike.inst.Position = UDim2.new(1, -250, 1, -24)
 	end
+	-- BLOCK: only shows where other players can hit you (sparring zones and duels). PC also has the G key.
+	-- touch: just left of STRIKE. PC: where the touch STRIKE button would be (it is hidden there).
+	hud.block = Ui.button(root, { Text = touch and "BLOCK" or "BLOCK [G]", Color = "blue", Size = UDim2.fromOffset(touch and 90 or 120, touch and 90 or 56), Position = touch and UDim2.new(1, -350, 1, -150) or UDim2.new(1, -24, 1, -150), AnchorPoint = Vector2.new(1, 1), TextSize = touch and 18 or 17, Radius = touch and 45 or 16 })
+	hud.block.inst.Visible = false
+	if compact then
+		-- phones: stacked right above STRIKE, so it stays clear of the hotbar and the jump button
+		hud.block.inst.Size = UDim2.fromOffset(80, 80)
+		hud.block.inst.Position = UDim2.new(1, -270, 1, -152)
+	end
+	function hud.setBlocking(on)
+		hud.block.setColor(on and "green" or "blue")
+		hud.block.setText(on and "BLOCKING" or (touch and "BLOCK" or "BLOCK [G]"))
+	end
+	-- the zone tag and the duel bar call this
+	local inSpar, inDuel = false, false
+	local function showBlock()
+		hud.block.inst.Visible = inSpar or inDuel
+	end
 	function hud.setMode(m)
 		for key, s in slots do
 			local on = key == m
@@ -388,10 +406,21 @@ function Hud.build(app, ctx)
 						safe = true
 					end
 				end
+				-- the boss isles have no PVP either (same test as World.arenaAt)
+				local home = Config.islands[1].pos
+				for _, a in Config.ARENAS do
+					local dx = hrp.Position.X - (home.X + math.cos(a.angle) * a.dist)
+					local dz = hrp.Position.Z - (home.Z + math.sin(a.angle) * a.dist)
+					if dx * dx + dz * dz <= (a.r + 4) ^ 2 and math.abs(hrp.Position.Y - home.Y) < 70 then
+						safe = true
+					end
+				end
 				if safe ~= last then
 					last = safe
 					zone.BackgroundColor3 = safe and C(70, 200, 110) or C(240, 80, 90)
 					zoneText.Text = safe and "SAFE ZONE" or "SPARRING ZONE"
+					inSpar = not safe
+					showBlock()
 				end
 			end
 		end
@@ -589,22 +618,34 @@ function Hud.build(app, ctx)
 		sides[i] = { fill = fill, name = name }
 	end
 	Ui.text(duel, { Position = UDim2.fromOffset(290, 20), Size = UDim2.fromOffset(40, 34), Text = "VS", TextSize = 24, TextColor3 = Ui.GOLD, ZIndex = 11 })
-	local duelMax = 100
-	function hud.duelStart(a, b, hp)
-		duelMax = hp
-		sides[1].name.Text, sides[2].name.Text = a, b
+	-- each side has its own max HP (better belts and ranks bring more, see Util.pvpHp)
+	local duelMax = { 100, 100 }
+	local names = { "", "" }
+	local function duelLabels(a, b)
+		sides[1].name.Text = ("%s  %d/%d"):format(names[1], a, duelMax[1])
+		sides[2].name.Text = ("%d/%d  %s"):format(b, duelMax[2], names[2])
+	end
+	function hud.duelStart(a, b, hpA, hpB)
+		duelMax = { hpA or 100, hpB or hpA or 100 }
+		names = { a, b }
+		duelLabels(duelMax[1], duelMax[2])
 		sides[1].fill.Size, sides[2].fill.Size = UDim2.fromScale(1, 1), UDim2.fromScale(1, 1)
 		duel.Visible = true
+		inDuel = true
+		showBlock()
 		hud.bigText("DUEL!", C(255, 120, 120))
 	end
 	function hud.duelHp(a, b)
-		Ui.tween(sides[1].fill, 0.15, { Size = UDim2.fromScale(a / duelMax, 1) })
-		Ui.tween(sides[2].fill, 0.15, { Size = UDim2.fromScale(b / duelMax, 1) })
+		Ui.tween(sides[1].fill, 0.15, { Size = UDim2.fromScale(a / duelMax[1], 1) })
+		Ui.tween(sides[2].fill, 0.15, { Size = UDim2.fromScale(b / duelMax[2], 1) })
+		duelLabels(a, b)
 	end
 	function hud.duelEnd(winner)
 		hud.bigText(winner .. " WINS!", Ui.GOLD)
 		task.delay(2.5, function()
 			duel.Visible = false
+			inDuel = false
+			showBlock()
 		end)
 	end
 
